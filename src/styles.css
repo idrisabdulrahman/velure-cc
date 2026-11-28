@@ -1602,16 +1602,24 @@ body {
 }
 
 /* getinboxzero.com CTA treatment: primary = black pill, white type; secondary
- * = white pill with a gray border and a barely-there shadow. */
+ * = white pill with a gray border and a barely-there shadow.
+ *
+ * The fill is `--hm-ink`, which flips to near-white in `.dark .hm-app`, so the
+ * label must flip with it: `--hm-paper` inverts alongside the fill (near-white
+ * on the dark pill in light mode, near-black on the light pill in dark mode).
+ * A hardcoded `#fff` label made the button illegible in dark mode (white on
+ * white). Hover mixes one step toward paper so it darkens the light pill in
+ * light mode and lightens the dark pill in dark mode — never a `dark:` variant
+ * and never a hex (design.md § App surface / CTA voice). */
 .hm-btn--primary {
   background: var(--hm-ink);
-  color: #ffffff;
+  color: var(--hm-paper);
   border: 1px solid var(--hm-ink);
 }
 
 .hm-btn--primary:hover {
-  background: #2f2b28;
-  border-color: #2f2b28;
+  background: color-mix(in oklab, var(--hm-ink) 88%, var(--hm-paper));
+  border-color: color-mix(in oklab, var(--hm-ink) 88%, var(--hm-paper));
 }
 
 .hm-btn--ghost {
