@@ -19,6 +19,20 @@ type MintedSession = {
 	invoiclyUserId: string;
 };
 
+/**
+ * A failed bridge call carries its HTTP status so callers can tell "the
+ * session is gone" (401) apart from a transient failure (500, network). Only
+ * the former should drop the cached client.
+ */
+export class SupabaseSessionError extends Error {
+	readonly status: number;
+	constructor(message: string, status: number) {
+		super(message);
+		this.name = "SupabaseSessionError";
+		this.status = status;
+	}
+}
+
 async function mintSession(): Promise<MintedSession> {
 	const res = await fetch("/api/auth/supabase-session", {
 		method: "POST",
@@ -32,7 +46,7 @@ async function mintSession(): Promise<MintedSession> {
 		} catch {
 			/* non-JSON error body */
 		}
-		throw new Error(detail);
+		throw new SupabaseSessionError(detail, res.status);
 	}
 	const body = (await res.json()) as {
 		ok: boolean;
@@ -71,25 +85,38 @@ function buildUserScopedClient(accessToken: string): SupabaseClient<Database> {
  * user id is provided; the bridge renews the JWT before expiry.
  */
 export function useSupabaseSession(userId: string | null | undefined) {
-	// The server JWT expires after 30 minutes; renew while the tab stays open.
-	const refreshInterval = 25 * 60 * 1000;
+	// The server JWT expires after 5 minutes (AUTH-11/12); re-mint shortly
+	// before so an active tab always holds a live token. Keep in step with
+	// `SUPABASE_SESSION_TTL_SECONDS` in server/supabase-session.ts.
+	const refreshInterval = 4 * 60 * 1000;
 	const { data, error, isPending, isError } = useQuery({
 		queryKey: ["supabase-session", userId ?? "none"],
 		queryFn: mintSession,
 		enabled: Boolean(userId),
 		staleTime: refreshInterval,
 		refetchInterval: refreshInterval,
+		// A sign-out in another tab clears the Better Auth cookie but cannot
+		// reach this tab's cached JWT. Re-mint on focus so the loss is noticed
+		// instead of silently writing under a dead session (AUTH-11/12).
+		refetchOnWindowFocus: true,
 		retry: 1,
 	});
 
+	// A 401 means the Better Auth session behind the bridge is gone. Stop
+	// handing out a usable client so writes fail visibly instead of landing
+	// under a cached token.
+	const sessionExpired =
+		error instanceof SupabaseSessionError && error.status === 401;
+
 	const client = useMemo(() => {
+		if (sessionExpired) return null;
 		if (!data?.accessToken) return null;
 		try {
 			return buildUserScopedClient(data.accessToken);
 		} catch {
 			return null;
 		}
-	}, [data?.accessToken]);
+	}, [data?.accessToken, sessionExpired]);
 	const clientConfigError =
 		data?.accessToken &&
 		(!import.meta.env.VITE_SUPABASE_URL ||
@@ -102,6 +129,7 @@ export function useSupabaseSession(userId: string | null | undefined) {
 		invoiclyUserId: data?.invoiclyUserId ?? null,
 		isPending,
 		isError,
+		sessionExpired,
 		error: error ?? clientConfigError,
 	};
 }

@@ -3,7 +3,10 @@ import {
 	createMiddleware,
 	createStart,
 } from "@tanstack/react-start";
-import { applySecurityHeaders } from "#/server/security-headers";
+import {
+	applyNoIndexHeader,
+	applySecurityHeaders,
+} from "#/server/security-headers";
 
 /**
  * The framework's default CSRF guard. Defining a start instance replaces the
@@ -21,9 +24,10 @@ const csrfMiddleware = createCsrfMiddleware({
  * sniffing protection for SSR documents.
  */
 const securityHeadersMiddleware = createMiddleware({ type: "request" }).server(
-	async ({ next }) => {
+	async ({ request, next }) => {
 		const result = await next();
 		applySecurityHeaders(result.response.headers);
+		applyNoIndexHeader(new URL(request.url).pathname, result.response.headers);
 		return result;
 	},
 );

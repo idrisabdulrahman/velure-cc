@@ -937,6 +937,25 @@ function drawFooter(layout: PdfLayout, doc: Invoice) {
 	}
 }
 
+function drawPageNumbers(pdf: PDFDocument, fonts: Fonts): void {
+	const pages = pdf.getPages();
+	// A single-sheet invoice needs no page label; only multi-page documents
+	// (where "which page am I on" matters) are numbered.
+	if (pages.length <= 1) return;
+	const size = 8;
+	pages.forEach((page, index) => {
+		const label = `Page ${index + 1} of ${pages.length}`;
+		const width = fonts.regular.widthOfTextAtSize(label, size);
+		drawText(page, label, {
+			x: (page.getWidth() - width) / 2,
+			y: MARGIN / 2,
+			font: fonts.regular,
+			size,
+			color: PDF_MUTED,
+		});
+	});
+}
+
 export async function renderInvoicePdfDocument(
 	doc: Invoice,
 ): Promise<Uint8Array> {
@@ -957,6 +976,7 @@ export async function renderInvoicePdfDocument(
 	drawLineItems(layout, doc);
 	drawSummary(layout, doc);
 	drawFooter(layout, doc);
+	drawPageNumbers(pdf, fonts);
 
 	return pdf.save();
 }

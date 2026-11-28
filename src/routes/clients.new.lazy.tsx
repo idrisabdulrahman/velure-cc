@@ -201,6 +201,8 @@ function NewClient() {
 									error={visibleEmailError}
 								>
 									<Input
+										type="email"
+										autoComplete="email"
 										value={state.email}
 										onChange={(event) =>
 											setState((prev) => ({
@@ -214,6 +216,9 @@ function NewClient() {
 								</Field>
 								<Field label="Phone">
 									<Input
+										type="tel"
+										inputMode="tel"
+										autoComplete="tel"
 										value={state.phone}
 										onChange={(event) =>
 											setState((prev) => ({
@@ -367,6 +372,8 @@ function NewClient() {
 										placeholder="Role"
 									/>
 									<Input
+										type="email"
+										autoComplete="email"
 										value={state.contactEmail}
 										onChange={(event) =>
 											setState((prev) => ({
@@ -378,6 +385,9 @@ function NewClient() {
 										placeholder="Contact email"
 									/>
 									<Input
+										type="tel"
+										inputMode="tel"
+										autoComplete="tel"
 										value={state.contactPhone}
 										onChange={(event) =>
 											setState((prev) => ({

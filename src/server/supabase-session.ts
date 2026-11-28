@@ -21,7 +21,15 @@ export async function mintSupabaseAccessToken(
 	// `email_verified`) would otherwise still obtain a Supabase JWT and bypass
 	// both. Deny at the trust boundary, not just in the UI.
 	if (session?.user.emailVerified === false) return null;
-	const expiresAt = Math.floor(Date.now() / 1000) + 60 * 30;
+	// AUTH-11/12: PostgREST accepts this bearer token until `exp`, independent
+	// of the Better Auth session. A browser caches it, so a sign-out in another
+	// tab (or a cleared cookie) would otherwise keep writing for the token's
+	// whole lifetime. Five minutes bounds that window; the client re-mints
+	// every four and drops the client on a 401 so the loss is visible. Keep
+	// these two numbers in step: `SESSION_REFRESH_MS` in lib/supabase-session.
+	const SUPABASE_SESSION_TTL_SECONDS = 5 * 60;
+	const expiresAt =
+		Math.floor(Date.now() / 1000) + SUPABASE_SESSION_TTL_SECONDS;
 	const privateJwk = process.env.SUPABASE_JWT_PRIVATE_JWK;
 	const legacySecret = process.env.SUPABASE_JWT_SECRET;
 	if (!privateJwk && !legacySecret) {
