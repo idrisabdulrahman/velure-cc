@@ -1024,20 +1024,56 @@ function filterInvoiceListRows(invoices: any[], args: InvoiceListArgs) {
 }
 
 /** Fetch the workspace's invoices (RLS-scoped to the active workspace). */
+/**
+ * PostgREST caps a single response at `max-rows` (1,000 in this project), so a
+ * bare `select("*")` silently returned the newest 1,000 rows and the list
+ * reported "Showing 25 of 1000" while a search for invoice 1,500 found nothing
+ * (REL-06). The read now walks explicit `Range` windows until a short page,
+ * which is the documented PostgREST way past the cap.
+ *
+ * `INVOICE_LIST_MAX_ROWS` is a hard ceiling so one pathological workspace
+ * cannot exhaust the Worker's subrequest budget; hitting it logs a warning
+ * instead of truncating silently.
+ */
+const INVOICE_LIST_FETCH_PAGE_SIZE = 1000;
+const INVOICE_LIST_MAX_ROWS = 20_000;
+
 async function fetchWorkspaceInvoiceRows(
 	client: Supabase,
 	workspaceId: string,
 ) {
-	const { data, error } = await client
-		.from("invoices")
-		.select("*")
-		.eq("workspace_id", workspaceId)
-		.is("deleted_at", null)
-		.order("updated_at", { ascending: false });
-	if (error) throw error;
-	return (data ?? []).map((row) =>
-		rowToInvoiceDoc(row as unknown as InvoiceRow),
+	const rows: InvoiceRow[] = [];
+	for (
+		let from = 0;
+		from < INVOICE_LIST_MAX_ROWS;
+		from += INVOICE_LIST_FETCH_PAGE_SIZE
+	) {
+		const { data, error } = await client
+			.from("invoices")
+			.select("*")
+			.eq("workspace_id", workspaceId)
+			.is("deleted_at", null)
+			.order("updated_at", { ascending: false })
+			// Stable tiebreak so paging cannot skip or repeat a row when two
+			// invoices share an `updated_at`.
+			.order("id", { ascending: true })
+			.range(from, from + INVOICE_LIST_FETCH_PAGE_SIZE - 1);
+		if (error) throw error;
+		const batch = (data ?? []) as unknown as InvoiceRow[];
+		rows.push(...batch);
+		if (batch.length < INVOICE_LIST_FETCH_PAGE_SIZE) {
+			return rows.map((row) => rowToInvoiceDoc(row));
+		}
+	}
+	console.warn(
+		JSON.stringify({
+			level: "warn",
+			event: "invoice_list_fetch_truncated",
+			workspaceId,
+			limit: INVOICE_LIST_MAX_ROWS,
+		}),
 	);
+	return rows.map((row) => rowToInvoiceDoc(row));
 }
 
 export function paginateInvoiceRows(

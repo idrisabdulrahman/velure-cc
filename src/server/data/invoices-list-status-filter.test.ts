@@ -13,7 +13,7 @@ vi.mock("#/server/data/audit-client", () => ({
 	recordInvoiceAudit: vi.fn(async () => {}),
 }));
 
-import { listPage, listSummary } from "./invoices";
+import { list, listPage, listSummary } from "./invoices";
 import { createFakeSupabase, type FakeTables } from "./testing/fake-db";
 
 const USER = "user-a";
@@ -126,5 +126,44 @@ describe("invoice list status filter", () => {
 
 		expect(page.page).toHaveLength(2);
 		expect(summaryCount).toBe(2);
+	});
+});
+
+describe("invoice list pagination past the PostgREST row cap (REL-06)", () => {
+	it("reads every live invoice, not only the first 1,000", async () => {
+		const total = 1_005;
+		const tables: FakeTables = {
+			workspaces: [
+				{
+					id: WS,
+					owner_id: USER,
+					name: "Alpha",
+					legal_name: "Alpha Legal",
+					base_currency: "NGN",
+					seller_tax_status: "vat_registered",
+					next_invoice_sequence: total + 1,
+					updated_at: "2026-01-01T00:00:00.000Z",
+				},
+			],
+			active_workspaces: [{ user_id: USER, workspace_id: WS }],
+			workspace_members: [{ workspace_id: WS, user_id: USER, role: "owner" }],
+			clients: [],
+			invoices: Array.from({ length: total }, (_, index) =>
+				invoiceRow(
+					`inv-${String(index).padStart(4, "0")}`,
+					`INV-2026-${String(index).padStart(4, "0")}`,
+					"draft",
+				),
+			),
+		};
+		const { client } = createFakeSupabase(tables);
+
+		const rows = await list(client, USER);
+
+		// The last row (beyond the 1,000-row PostgREST window) is present.
+		expect(rows).toHaveLength(total);
+		expect(
+			rows.some((invoice) => invoice.invoiceNumber === "INV-2026-1004"),
+		).toBe(true);
 	});
 });

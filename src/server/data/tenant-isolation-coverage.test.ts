@@ -376,6 +376,10 @@ const CLASSIFICATIONS: Record<string, Classification> = {
 	// Pure token-shape regex: no client, no query, no tenant id. It only
 	// rejects a malformed share token before the RPC is reached.
 	isWellFormedPublicInvoiceToken: "pure",
+	// Pure header gate: reads only the request's session cookie and
+	// User-Agent to decide whether a first view is real. No client, no query,
+	// no tenant id.
+	shouldTrackPublicInvoiceView: "pure",
 	// Admin client UPDATE on invoices: the target id comes from the RPC result
 	// for the caller's own share token, never from input, so the write stays
 	// on that one invoice.

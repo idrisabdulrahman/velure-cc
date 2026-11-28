@@ -3863,6 +3863,18 @@ export function CreateInvoicePanel({
 							</div>
 
 							<div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-rule bg-paper px-6 py-3 @md:px-7">
+								{/* UX-06 / INV-09: the reason Preview is disabled must be
+								    readable, not hidden in a tooltip or aria-label. */}
+								{!canIssue && submitBlockerText && hasMeaningfulDraft ? (
+									<p
+										role="status"
+										aria-live="polite"
+										data-testid="invoice-submit-blocker"
+										className="w-full text-[12px] leading-snug text-ink-2"
+									>
+										{submitBlockerText}
+									</p>
+								) : null}
 								<div className="flex flex-wrap items-center gap-2">
 									<DropdownMenu>
 										<DropdownMenuTrigger asChild>

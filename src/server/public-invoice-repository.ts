@@ -1,3 +1,4 @@
+import { getSessionCookie } from "better-auth/cookies";
 import type { InvoiceRecord } from "#/features/invoices/types";
 import { consumeFixedWindowRateLimit } from "#/server/http-security";
 import { emitActivation } from "#/server/observability";
@@ -35,6 +36,34 @@ const PUBLIC_INVOICE_TOKEN_PATTERN = /^[A-Za-z0-9._~-]{1,128}$/;
 
 export function isWellFormedPublicInvoiceToken(token: string): boolean {
 	return PUBLIC_INVOICE_TOKEN_PATTERN.test(token);
+}
+
+/**
+ * PUB-07: the first-open signal is meant to mean "the buyer opened the link".
+ * The public view endpoint is unauthenticated, so without a guard the seller
+ * testing their own share link and a link-preview bot both stamp
+ * `firstViewedAt` — the seller's dashboard then reads as if the customer had
+ * seen the invoice.
+ *
+ * Two cheap, server-side gates keep it honest without an extra database call:
+ *   - a request carrying a Better Auth session cookie is a signed-in app user,
+ *     i.e. the seller reviewing their own invoice, not an anonymous buyer;
+ *   - a known crawler / link-preview user agent is not a person reading the
+ *     bill.
+ * Both are read from headers already on the request (no subrequest, no CPU
+ * beyond a regex), so the free-plan budget is untouched.
+ */
+const LINK_PREVIEW_OR_BOT_USER_AGENT =
+	/bot\b|crawler|spider|crawl|slurp|bingpreview|facebookexternalhit|facebookcatalog|whatsapp|telegrambot|slack|discord|embedly|quora|pinterest|vkShare|W3C_Validator|headlesschrome|lighthouse|pingdom|uptime|statuscake|monitoring|preview|curl\/|wget|python-requests|python-urllib|axios\/|node-fetch|go-http-client|okhttp|java\//i;
+
+export function shouldTrackPublicInvoiceView(request: Request): boolean {
+	// A signed-in viewer is the seller (buyers are anonymous on this link).
+	if (getSessionCookie(request)) return false;
+
+	const userAgent = request.headers.get("user-agent")?.trim() ?? "";
+	// No UA at all is a scripted fetch, not a browser.
+	if (userAgent.length === 0) return false;
+	return !LINK_PREVIEW_OR_BOT_USER_AGENT.test(userAgent);
 }
 
 async function getInvoiceByTokenWithClient(
@@ -124,9 +153,18 @@ export async function getInvoiceByToken(token: string) {
 	);
 }
 
-export async function recordPublicInvoiceView(token: string) {
+export async function recordPublicInvoiceView(
+	token: string,
+	request?: Request,
+) {
 	if (!isWellFormedPublicInvoiceToken(token)) {
 		return { ok: false, alreadyTracked: false };
+	}
+	// PUB-07: only a real, anonymous browser open counts as the buyer's first
+	// view. The seller's own signed-in open and a bot/link-preview fetch are
+	// ignored so the dashboard signal stays truthful.
+	if (request && !shouldTrackPublicInvoiceView(request)) {
+		return { ok: true, alreadyTracked: false };
 	}
 	const client = getSupabaseAdminClient();
 	const result = await getInvoiceByTokenWithClient(client, token);

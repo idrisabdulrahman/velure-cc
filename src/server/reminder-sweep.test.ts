@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeSupabase, type FakeTables } from "./data/testing/fake-db";
 import {
+	isWithinReminderSendWindow,
 	REMINDER_SWEEP_DEFAULT_BATCH_SIZE,
 	REMINDER_SWEEP_DEFAULT_BUDGET_MS,
 	runReminderSweep,
+	watDateOnly,
 } from "./reminder-sweep";
 
 /**
@@ -385,5 +387,71 @@ describe("runReminderSweep", () => {
 			);
 			expect(summary.truncated).toBe(false);
 		});
+	});
+});
+
+describe("reminder sending window (EML-07) and WAT calendar day (REL-05)", () => {
+	afterEach(() => {
+		vi.unstubAllEnvs();
+	});
+
+	it("reads the calendar day in WAT, not UTC", () => {
+		// 23:30 UTC is already the next day in Lagos (00:30 WAT).
+		expect(watDateOnly(new Date("2026-10-29T23:30:00.000Z"))).toBe(
+			"2026-10-30",
+		);
+		expect(watDateOnly(new Date("2026-10-29T22:30:00.000Z"))).toBe(
+			"2026-10-29",
+		);
+	});
+
+	it("only sends inside 08:00–18:00 WAT", () => {
+		// Thursday 2026-10-29.
+		expect(isWithinReminderSendWindow(new Date("2026-10-29T06:59:00Z"))).toBe(
+			false, // 07:59 WAT, before the window
+		);
+		expect(isWithinReminderSendWindow(new Date("2026-10-29T07:00:00Z"))).toBe(
+			true, // 08:00 WAT, window opens
+		);
+		expect(isWithinReminderSendWindow(new Date("2026-10-29T16:59:00Z"))).toBe(
+			true, // 17:59 WAT
+		);
+		expect(isWithinReminderSendWindow(new Date("2026-10-29T17:00:00Z"))).toBe(
+			false, // 18:00 WAT, window closed
+		);
+		// 01:00 WAT, the hour the QA sample actually saw — no longer sends.
+		expect(isWithinReminderSendWindow(new Date("2026-10-29T00:00:00Z"))).toBe(
+			false,
+		);
+		// Weekends still send during the window.
+		expect(isWithinReminderSendWindow(new Date("2026-11-01T11:00:00Z"))).toBe(
+			true,
+		);
+	});
+
+	it("can be opted back into 24/7 sending for operators", () => {
+		vi.stubEnv("SCHEDULER_REMINDER_IGNORE_SEND_WINDOW", "true");
+
+		expect(isWithinReminderSendWindow(new Date("2026-11-01T01:00:00Z"))).toBe(
+			true,
+		);
+	});
+
+	it("keeps events queued instead of sending them at night", async () => {
+		const { client, tables } = createFakeSupabase(
+			seed([invoiceRow("inv-a", WS_A)]),
+		);
+		// 02:00 WAT — inside the old 24/7 behaviour, outside the window now.
+		const summary = await runReminderSweep({
+			admin: client,
+			now: new Date("2026-10-29T01:00:00.000Z"),
+			send: true,
+		});
+
+		expect(summary.sendEnabled).toBe(true);
+		expect(summary.sentCount).toBe(0);
+		expect(String(rows(tables, "reminder_runs")[0].notes)).toContain(
+			"WAT reminder window",
+		);
 	});
 });
