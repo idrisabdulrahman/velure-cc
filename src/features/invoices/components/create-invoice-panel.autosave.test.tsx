@@ -87,7 +87,7 @@ function statusText() {
 
 function quantityInput() {
 	return container.querySelector(
-		'input[type="number"][min="1"]',
+		'input[aria-label^="Quantity for line item"]',
 	) as HTMLInputElement;
 }
 

@@ -462,6 +462,24 @@ describe("fiscalization artifacts are server-owned", () => {
 		expect(copied?.fiscalization).toEqual({ status: "not_configured" });
 		expect(copied?.compliance).not.toHaveProperty("fiscalization");
 	});
+
+	it("dates a duplicate today with the workspace payment terms", async () => {
+		// The source draft is dated 2026-01-01 / 2027-02-01. A duplicate is a
+		// NEW invoice, so it must not inherit those dates and be born overdue.
+		const { client, tables } = createFakeSupabase(
+			seed({ invoices: [invoiceRow(DRAFT) as never] }),
+		);
+		const { id } = await duplicate(client, USER, DRAFT);
+		const today = new Date(Date.now() + 60 * 60 * 1000)
+			.toISOString()
+			.slice(0, 10);
+		const due = new Date(`${today}T00:00:00.000Z`);
+		due.setUTCDate(due.getUTCDate() + 14);
+
+		expect(row(tables, id)?.issue_date).toBe(today);
+		expect(row(tables, id)?.due_date).toBe(due.toISOString().slice(0, 10));
+		expect(row(tables, id)?.issue_date).not.toBe("2026-01-01");
+	});
 });
 
 describe("issuance and cancellation are logged", () => {
@@ -484,6 +502,30 @@ describe("issuance and cancellation are logged", () => {
 			message: "Invoice issued when payment was recorded.",
 			resourceType: "invoice",
 		});
+	});
+
+	it("refuses to mark a canceled invoice paid", async () => {
+		const { client, tables } = createFakeSupabase(seed());
+		await updateStatus(client, USER, { id: DRAFT, status: "canceled" });
+
+		await expect(
+			updateStatus(client, USER, { id: DRAFT, status: "paid" }),
+		).rejects.toThrow(/canceled invoice cannot be marked paid/i);
+
+		expect(row(tables, DRAFT)?.status).toBe("canceled");
+		expect(row(tables, DRAFT)?.paid_at).toBeNull();
+	});
+
+	it("refuses to cancel a paid invoice", async () => {
+		const { client, tables } = createFakeSupabase(seed());
+		await updateStatus(client, USER, { id: DRAFT, status: "paid" });
+
+		await expect(
+			updateStatus(client, USER, { id: DRAFT, status: "canceled" }),
+		).rejects.toThrow(/paid invoice cannot be canceled/i);
+
+		expect(row(tables, DRAFT)?.status).toBe("paid");
+		expect(row(tables, DRAFT)?.canceled_at).toBeNull();
 	});
 
 	it("keeps the first invoice reference across later manual payments", async () => {

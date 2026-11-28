@@ -514,7 +514,11 @@ describe("invoice lifecycle wiring", () => {
 	it("updateStatus(canceled) records invoice.cancel and fails closed on update errors", async () => {
 		const { client } = createFakeUserClient({
 			active_workspaces: workspaceResolutions(3),
-			invoices: [{ data: invoiceRow }, { data: null, error: null }],
+			// The conditional update now reads the row it changed.
+			invoices: [
+				{ data: invoiceRow },
+				{ data: [{ id: "inv-1" }], error: null },
+			],
 		});
 		const admin = installAuditEndpoint(client);
 
@@ -673,7 +677,11 @@ describe("material state transitions", () => {
 	it("updateStatus(paid) appends invoice.edit with the settled money state", async () => {
 		const { client } = createFakeUserClient({
 			active_workspaces: workspaceResolutions(6),
-			invoices: [{ data: invoiceRow }, { data: null, error: null }],
+			// The conditional update now reads the row it changed.
+			invoices: [
+				{ data: invoiceRow },
+				{ data: [{ id: "inv-1" }], error: null },
+			],
 		});
 		const admin = installAuditEndpoint(client);
 

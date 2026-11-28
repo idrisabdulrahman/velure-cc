@@ -430,6 +430,11 @@ async function loadAllExportInvoices(
 				"invoice_number, customer_name, customer_id, document_type, currency, payment_amount, status, issue_date, due_date, compliance, line_items, template_settings",
 			)
 			.eq("workspace_id", workspaceId)
+			// Archived (soft-deleted) and canceled invoices must never reach an
+			// export: the invoices list hides them, and the VAT schedule that
+			// feeds tax filing would otherwise overstate sales.
+			.is("deleted_at", null)
+			.neq("status", "canceled")
 			.order("id", { ascending: true })
 			.range(offset, offset + EXPORT_INVOICE_PAGE_SIZE - 1);
 		if (error) throw error;
