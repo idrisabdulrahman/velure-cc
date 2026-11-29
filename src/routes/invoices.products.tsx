@@ -41,7 +41,7 @@ import { toast } from "#/components/ui/use-toast";
 import { formatCompactMoney, formatMoney } from "#/features/invoices/format";
 import { useUnifiedAuth } from "#/lib/auth-hook";
 import { useSupabaseSession } from "#/lib/supabase-session";
-import { canMutateWorkspace, useWorkspaceRole } from "#/lib/workspace-role";
+import { useCanWrite } from "#/lib/use-entitlement";
 import {
 	archiveProduct,
 	duplicateProduct,
@@ -167,7 +167,7 @@ function ProductCatalogPage() {
 	const userId = authState.data?.user?.id;
 	const { client: supabaseClient } = useSupabaseSession(userId);
 	// WP-E: viewers get the catalog and analytics, never the write controls.
-	const canMutate = canMutateWorkspace(useWorkspaceRole());
+	const canMutate = useCanWrite();
 	const {
 		data: productsQuery,
 		isPending: isProductsLoading,

@@ -1,4 +1,5 @@
 import type { Json } from "#/types/database.types";
+import { runBillingRenewalReminders } from "./billing-reminders";
 import { dispatchDueInvoiceSubmissions } from "./data/einvoice-submissions";
 import type { Supabase } from "./data/workspaces";
 import { formatErrorMessage } from "./error-message";
@@ -75,6 +76,13 @@ export const SCHEDULER_JOBS: SchedulerJob[] = [
 		name: "recurring_generation",
 		run: async ({ admin, now }) =>
 			toJobResult(await runRecurringGeneration({ admin, now })),
+	},
+	{
+		// One email per expiring paid period, no auto-renew. Kept before the
+		// heavy reminder sweep so a slow sweep cannot delay it.
+		name: "billing_renewal_reminders",
+		run: async ({ admin, now }) =>
+			toJobResult(await runBillingRenewalReminders({ admin, now })),
 	},
 	{
 		// Last on purpose: the bounded reminder sweep is the heaviest job, so

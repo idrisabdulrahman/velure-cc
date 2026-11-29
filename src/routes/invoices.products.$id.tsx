@@ -24,7 +24,7 @@ import {
 } from "#/features/products/product-form-utils";
 import { useUnifiedAuth } from "#/lib/auth-hook";
 import { useSupabaseSession } from "#/lib/supabase-session";
-import { canMutateWorkspace, useWorkspaceRole } from "#/lib/workspace-role";
+import { useCanWrite } from "#/lib/use-entitlement";
 import { getProductById, updateProduct } from "#/server/data/products";
 
 export const Route = createFileRoute("/invoices/products/$id")({
@@ -38,7 +38,7 @@ function ProductDetailPage() {
 	const userId = authState.data?.user?.id;
 	const { client: supabaseClient } = useSupabaseSession(userId);
 	// WP-E: viewers can open the detail page but not save changes.
-	const canMutate = canMutateWorkspace(useWorkspaceRole());
+	const canMutate = useCanWrite();
 	const { data: product, isPending } = useQuery({
 		queryKey: ["supabase-product", userId ?? "none", id],
 		queryFn: () => {

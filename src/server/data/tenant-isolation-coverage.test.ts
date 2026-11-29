@@ -340,6 +340,12 @@ const CLASSIFICATIONS: Record<string, Classification> = {
 	decryptSensitiveFields: "server-admin",
 	// workspaces.ts
 	normalizeWorkspaceName: "pure",
+	// entitlements.ts — browser-safe own-row read. RLS is the boundary
+	// (`owner_id = app.current_user_id()`); the `.eq` only narrows the query.
+	rowToEntitlement: "pure",
+	getMyEntitlement: "rls-only",
+	// entitlement-grants.ts — service-role RPC called only by the Bachs webhook.
+	grantPaidEntitlement: "server-admin",
 	getInvoiceWorkspaceSettings: "app-scoped",
 	resolveActiveWorkspaceId: "session",
 	listWorkspaces: "app-scoped",
@@ -548,6 +554,9 @@ const ROUTE_CLASSIFICATIONS: Record<string, Classification> = {
 	"auth/$.ts": "session",
 	"auth/$first/$second.ts": "session",
 	"auth/supabase-session.ts": "session",
+	// Plan purchase: identity comes from the verified session; an expired,
+	// read-only account must still be able to pay, so no tenant write gate.
+	"billing/checkout.ts": "session",
 	"email/resend/webhook.ts": "server-admin",
 	// Scheduler entry point: shared secret (INVOICE_SCHEDULER_SECRET), no
 	// session or tenant id in the request.

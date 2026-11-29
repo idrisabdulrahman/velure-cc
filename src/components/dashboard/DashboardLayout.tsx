@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { InvoiclySymbol } from "#/components/brand/invoicly-symbol";
+import { AccountTrialBanner } from "#/components/dashboard/account-trial-banner";
 import { ProfileDropdown } from "#/components/dashboard/profile-dropdown";
 import { CommandPalette } from "#/components/global-search/command-palette";
 import { RouteTransition } from "#/components/navigation/RouteTransition";
@@ -936,6 +937,7 @@ export function DashboardLayout() {
 					className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 pb-10 lg:px-7 lg:py-7 lg:pb-12"
 				>
 					<div ref={contentRef} className="mx-auto w-full max-w-[1180px]">
+						<AccountTrialBanner />
 						<RouteTransition routeKey={location.pathname}>
 							<Outlet />
 						</RouteTransition>

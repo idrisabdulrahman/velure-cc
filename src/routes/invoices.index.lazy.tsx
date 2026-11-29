@@ -104,7 +104,7 @@ import {
 import { useUnifiedAuth } from "#/lib/auth-hook";
 import { assertImportFileSize } from "#/lib/import-limits";
 import { useSupabaseSession } from "#/lib/supabase-session";
-import { canMutateWorkspace, useWorkspaceRole } from "#/lib/workspace-role";
+import { useCanWrite } from "#/lib/use-entitlement";
 import {
 	bulkDeleteOrArchive,
 	convertProformaToInvoice,
@@ -295,7 +295,7 @@ function InvoicesIndex() {
 	const { client: supabaseClient } = useSupabaseSession(userId);
 	// WP-E: viewers get the read/export affordances only; Postgres RLS refuses
 	// their writes regardless, so this is purely a UX floor.
-	const canMutate = canMutateWorkspace(useWorkspaceRole());
+	const canMutate = useCanWrite();
 	const requireSupabase = () => {
 		if (!supabaseClient || !userId)
 			throw new Error("Supabase session unavailable.");

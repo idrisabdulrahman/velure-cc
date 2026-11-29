@@ -16,6 +16,7 @@ import { toast } from "#/components/ui/use-toast";
 import type { BuyerType } from "#/features/clients/buyer-profile";
 import { useUnifiedAuth } from "#/lib/auth-hook";
 import { useSupabaseSession } from "#/lib/supabase-session";
+import { useCanWrite } from "#/lib/use-entitlement";
 import { createClient } from "#/server/data/clients";
 
 export const Route = createLazyFileRoute("/clients/new")({
@@ -65,6 +66,7 @@ function NewClient() {
 	const authState = useUnifiedAuth();
 	const userId = authState.data?.user?.id;
 	const { client: supabaseClient } = useSupabaseSession(userId);
+	const canMutate = useCanWrite();
 	const [state, setState] = useState<FormState>(initialState);
 	const [submitting, setSubmitting] = useState(false);
 	const [attemptedSubmit, setAttemptedSubmit] = useState(false);
@@ -101,7 +103,8 @@ function NewClient() {
 	const onSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
 		setAttemptedSubmit(true);
-		if (!isValid || submitting || !supabaseClient || !userId) return;
+		if (!canMutate || !isValid || submitting || !supabaseClient || !userId)
+			return;
 
 		setSubmitting(true);
 		try {
@@ -167,6 +170,12 @@ function NewClient() {
 			<div className="grid gap-4 lg:grid-cols-[1fr_320px]">
 				<div className="flex max-h-[calc(100vh-7rem)] flex-col overflow-hidden rounded-md border border-rule bg-paper-2">
 					<div data-lenis-prevent className="flex-1 overflow-y-auto p-4 md:p-5">
+						{!canMutate ? (
+							<p className="mb-3 rounded-md border border-warn-line bg-warn-soft px-3 py-2 text-xs leading-5 text-ink">
+								Your free trial ended, so new clients cannot be created. Reading
+								and exports still work. Upgrade from Settings to resume.
+							</p>
+						) : null}
 						<form onSubmit={onSubmit} className="space-y-4">
 							<div className="grid gap-3 md:grid-cols-2">
 								<Field label="Client name *" error={visibleNameError}>
@@ -414,7 +423,7 @@ function NewClient() {
 								</Button>
 								<Button
 									type="submit"
-									disabled={!isValid || submitting}
+									disabled={!isValid || submitting || !canMutate}
 									className="h-10 rounded-md bg-brand text-sm font-medium text-brand-ink hover:bg-brand-hi disabled:bg-brand-line disabled:text-ink-3"
 								>
 									{submitting ? "Creating..." : "Create client"}

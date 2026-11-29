@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Trash2, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { FormField } from "#/components/redesign/form-field";
 import { Panel } from "#/components/redesign/panel";
 import { StatusPill } from "#/components/redesign/status-pill";
 import { MembersPanel } from "#/components/settings/members-panel";
+import { PlanPanel } from "#/components/settings/plan-panel";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -42,6 +43,7 @@ import {
 	normalizeLogoFile,
 } from "#/lib/logo-upload";
 import { useSupabaseSession } from "#/lib/supabase-session";
+import { useEntitlement } from "#/lib/use-entitlement";
 import { isWorkspaceViewer } from "#/lib/workspace-role";
 import {
 	getWorkspaceSettings,
@@ -449,6 +451,7 @@ function SettingsPage() {
 		!form.country.trim();
 	const loaded = Boolean(workspace);
 	const isViewer = isWorkspaceViewer(workspace?.role);
+	const { isReadOnly } = useEntitlement();
 	const nameError =
 		errors.name ??
 		(loaded && !form.name.trim() ? "Business name is required." : undefined);
@@ -487,15 +490,16 @@ function SettingsPage() {
 				</p>
 			</div>
 
-			{isViewer ? (
+			{isViewer || isReadOnly ? (
 				<div
 					role="status"
 					className="rounded-md border border-rule bg-paper-2 px-4 py-3"
 				>
 					<p className="text-sm font-medium text-ink">Read-only access</p>
 					<p className="mt-1 text-sm text-ink-3">
-						You are a viewer in this workspace. You can read everything and run
-						exports, but only the owner can change settings.
+						{isReadOnly
+							? "Your free trial ended. You can read everything and run exports; upgrade your plan to resume editing."
+							: "You are a viewer in this workspace. You can read everything and run exports, but only the owner can change settings."}
 					</p>
 				</div>
 			) : null}
@@ -1025,24 +1029,7 @@ function SettingsPage() {
 			<Panel title="Account info">
 				<div className="grid gap-3 sm:grid-cols-2">
 					<ReadOnlyItem label="Member Since" value={memberSince} />
-					<div className="rounded-md border border-rule bg-paper-2 px-4 py-3">
-						<p className="text-xs text-ink-3">Plan</p>
-						<div className="mt-2 flex items-center justify-between gap-3">
-							<StatusPill tone="ok">Free Plan</StatusPill>
-							<Button
-								asChild
-								type="button"
-								variant="outline"
-								className="h-8 rounded-md border-rule bg-transparent px-3 text-xs text-ink-2 hover:bg-paper-3"
-							>
-								<Link to="/pricing">PRO</Link>
-							</Button>
-						</div>
-						<p className="mt-2 text-xs leading-5 text-ink-3">
-							Status: no plan is enforced yet. Every workspace has full access;
-							paid plans are not billed or gated.
-						</p>
-					</div>
+					<PlanPanel />
 				</div>
 			</Panel>
 
@@ -1143,7 +1130,7 @@ function SettingsPage() {
 				</div>
 			</Panel>
 
-			{!isViewer ? (
+			{!isViewer && !isReadOnly ? (
 				<div
 					className={`pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-5 transition-transform duration-200 ${
 						dirty ? "translate-y-0" : "translate-y-[120%]"

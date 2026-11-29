@@ -193,3 +193,178 @@ it("leaves the invoice untouched when a lifecycle write fails", async () => {
 	expect(response.status).toBe(503);
 	expect(notifySettled).not.toHaveBeenCalled();
 });
+
+const planCheckout = {
+	type: "checkout.completed",
+	organization_id: "acct_sellerA",
+	data: {
+		checkout_id: "chk_planA",
+		status: "completed",
+		mode: "payment",
+		payment_status: "paid",
+		metadata: {
+			kind: "plan",
+			owner_id: "owner-1",
+			plan: "pro",
+			period: "annual",
+			period_end: new Date(
+				Date.now() + 365 * 24 * 60 * 60 * 1000,
+			).toISOString(),
+		},
+		charge: {
+			id: "ch_planA",
+			amount: "115200.00",
+			currency: "NGN",
+			status: "succeeded",
+		},
+	},
+};
+
+it("grants the plan from a signed checkout.completed, never the invoice ledger", async () => {
+	vi.stubEnv("BACHS_LIVE_WEBHOOK_SECRET", "live-secret");
+	stubLiveEnv();
+	rpc.mockResolvedValue({
+		data: {
+			owner_id: "owner-1",
+			status: "active",
+			plan: "pro",
+			paid_until: planCheckout.data.metadata.period_end,
+		},
+		error: null,
+	});
+	const response = await handle({
+		request: deliveryOf("live-secret", planCheckout),
+	});
+	expect(response.status).toBe(200);
+	expect(rpc).toHaveBeenCalledWith("grant_plan_entitlement", {
+		p_owner_id: "owner-1",
+		p_plan: "pro",
+		p_paid_until: planCheckout.data.metadata.period_end,
+	});
+	expect(rpc).not.toHaveBeenCalledWith(
+		"confirm_bachs_payment",
+		expect.anything(),
+	);
+	expect(notifySettled).not.toHaveBeenCalled();
+});
+
+it("asks Bachs to redeliver when plan fulfilment fails", async () => {
+	vi.stubEnv("BACHS_LIVE_WEBHOOK_SECRET", "live-secret");
+	stubLiveEnv();
+	rpc.mockResolvedValue({ data: null, error: { message: "unavailable" } });
+	const response = await handle({
+		request: deliveryOf("live-secret", planCheckout),
+	});
+	expect(response.status).toBe(503);
+	expect(notifySettled).not.toHaveBeenCalled();
+});
+
+it("never grants a real entitlement from a sandbox checkout", async () => {
+	vi.stubEnv("BACHS_WEBHOOK_SECRET", "sandbox-secret");
+	const response = await handle({
+		request: deliveryOf("sandbox-secret", planCheckout),
+	});
+	expect(response.status).toBe(200);
+	expect(await response.json()).toEqual({ received: true, plan: false });
+	expect(rpc).not.toHaveBeenCalled();
+});
+
+it("acknowledges, but never silently drops, a paid plan event the parser rejects", async () => {
+	// A live, signed `checkout.completed` whose period already lapsed (link left
+	// open past expiry). The invoice parser ignores plan metadata by design, so
+	// without the explicit branch this paid event would vanish with a 200.
+	vi.stubEnv("BACHS_LIVE_WEBHOOK_SECRET", "live-secret");
+	const stale = {
+		...planCheckout,
+		data: {
+			...planCheckout.data,
+			metadata: {
+				...planCheckout.data.metadata,
+				period_end: new Date(Date.now() - 60_000).toISOString(),
+			},
+		},
+	};
+	const response = await handle({ request: deliveryOf("live-secret", stale) });
+	expect(response.status).toBe(200);
+	expect(await response.json()).toEqual({
+		received: true,
+		plan: false,
+		reason: "unrecognised_plan_event",
+	});
+	expect(rpc).not.toHaveBeenCalled();
+});
+
+const liveEnv = {
+	BACHS_LIVE_API_KEY: "sk_live_key",
+	BACHS_LIVE_WORKSPACE_ID: "workspace-a",
+	BACHS_LIVE_ACCOUNT_ID: "acct_sellerA",
+	BACHS_LIVE_PRODUCT_ID: "prod_a",
+	BACHS_LIVE_RETURN_ORIGIN: "https://invoicly.cv",
+};
+
+function stubLiveEnv() {
+	for (const [key, value] of Object.entries(liveEnv)) vi.stubEnv(key, value);
+}
+
+it("grants a live plan bound to the deployment's own Bachs account", async () => {
+	vi.stubEnv("BACHS_LIVE_WEBHOOK_SECRET", "live-secret");
+	stubLiveEnv();
+	rpc.mockResolvedValue({
+		data: {
+			owner_id: "owner-1",
+			status: "active",
+			plan: "pro",
+			paid_until: planCheckout.data.metadata.period_end,
+		},
+		error: null,
+	});
+	const response = await handle({
+		request: deliveryOf("live-secret", planCheckout),
+	});
+	expect(response.status).toBe(200);
+	expect(await response.json()).toEqual({ received: true, plan: true });
+	expect(rpc).toHaveBeenCalledWith(
+		"grant_plan_entitlement",
+		expect.objectContaining({ p_owner_id: "owner-1", p_plan: "pro" }),
+	);
+});
+
+it("fails closed when the live secret is set but no live account is configured", async () => {
+	// Only the webhook secret is present, so `bachsConfig()` is null and the
+	// parser cannot bind the event to an account. It must not grant.
+	vi.stubEnv("BACHS_LIVE_WEBHOOK_SECRET", "live-secret");
+	const response = await handle({
+		request: deliveryOf("live-secret", planCheckout),
+	});
+	expect(response.status).toBe(503);
+	expect(rpc).not.toHaveBeenCalledWith(
+		"grant_plan_entitlement",
+		expect.anything(),
+	);
+});
+
+it("rejects a signed live event that names another Bachs account", async () => {
+	vi.stubEnv("BACHS_LIVE_WEBHOOK_SECRET", "live-secret");
+	stubLiveEnv();
+	const foreign = { ...planCheckout, organization_id: "acct_someone_else" };
+	const response = await handle({
+		request: deliveryOf("live-secret", foreign),
+	});
+	expect(response.status).toBe(200);
+	expect(await response.json()).toEqual({
+		received: true,
+		plan: false,
+		reason: "unrecognised_plan_event",
+	});
+	expect(rpc).not.toHaveBeenCalled();
+});
+
+it("rejects a live plan event signed with the sandbox secret", async () => {
+	vi.stubEnv("BACHS_LIVE_WEBHOOK_SECRET", "live-secret");
+	stubLiveEnv();
+	const response = await handle({
+		request: deliveryOf("sandbox-secret", planCheckout),
+	});
+	expect(response.status).toBe(401);
+	expect(rpc).not.toHaveBeenCalled();
+});

@@ -22,6 +22,7 @@ import { toast } from "#/components/ui/use-toast";
 import { formatInvoiceDate, formatMoney } from "#/features/invoices/format";
 import { useUnifiedAuth } from "#/lib/auth-hook";
 import { useSupabaseSession } from "#/lib/supabase-session";
+import { useCanWrite } from "#/lib/use-entitlement";
 import {
 	createExpense,
 	type ExpenseInput,
@@ -82,6 +83,7 @@ export function ExpensesIndex() {
 	const { client: supabaseClient } = useSupabaseSession(userId);
 	const queryClient = useQueryClient();
 	const canRead = Boolean(supabaseClient && userId);
+	const canMutate = useCanWrite();
 
 	const [form, setForm] = useState<FormState>(emptyForm);
 	const [editingId, setEditingId] = useState<string | null>(null);
@@ -130,6 +132,7 @@ export function ExpensesIndex() {
 	};
 
 	const onSubmit = async () => {
+		if (!canMutate) return;
 		if (!supabaseClient || !userId) return;
 		const input: ExpenseInput = {
 			amount: Number(form.amount),
@@ -161,6 +164,7 @@ export function ExpensesIndex() {
 	};
 
 	const onEdit = (row: ExpenseRecord) => {
+		if (!canMutate) return;
 		setEditingId(row.id);
 		setForm({
 			amount: String(row.amount),
@@ -171,6 +175,7 @@ export function ExpensesIndex() {
 	};
 
 	const onVoid = async (row: ExpenseRecord) => {
+		if (!canMutate) return;
 		if (!supabaseClient || !userId) return;
 		setBusy(true);
 		try {
@@ -290,22 +295,26 @@ export function ExpensesIndex() {
 										<span className="font-num text-sm tabular-nums text-ink">
 											{formatMoney(row.amount, row.currency)}
 										</span>
-										<Button
-											variant="ghost"
-											size="icon"
-											aria-label={`Edit ${categoryName.get(row.categoryCode) ?? row.categoryCode} expense`}
-											onClick={() => onEdit(row)}
-										>
-											<Pencil className="h-4 w-4" />
-										</Button>
-										<Button
-											variant="ghost"
-											size="icon"
-											aria-label={`Void ${categoryName.get(row.categoryCode) ?? row.categoryCode} expense`}
-											onClick={() => void onVoid(row)}
-										>
-											<Undo2 className="h-4 w-4" />
-										</Button>
+										{canMutate ? (
+											<>
+												<Button
+													variant="ghost"
+													size="icon"
+													aria-label={`Edit ${categoryName.get(row.categoryCode) ?? row.categoryCode} expense`}
+													onClick={() => onEdit(row)}
+												>
+													<Pencil className="h-4 w-4" />
+												</Button>
+												<Button
+													variant="ghost"
+													size="icon"
+													aria-label={`Void ${categoryName.get(row.categoryCode) ?? row.categoryCode} expense`}
+													onClick={() => void onVoid(row)}
+												>
+													<Undo2 className="h-4 w-4" />
+												</Button>
+											</>
+										) : null}
 									</div>
 								</li>
 							))}
@@ -314,99 +323,116 @@ export function ExpensesIndex() {
 				</Panel>
 
 				<Panel
-					title={editingId ? "Edit expense" : "Log an expense"}
-					sub={editingId ? "Changes apply to the selected entry." : undefined}
+					title={
+						canMutate
+							? editingId
+								? "Edit expense"
+								: "Log an expense"
+							: "Read-only"
+					}
+					sub={
+						canMutate && editingId
+							? "Changes apply to the selected entry."
+							: undefined
+					}
 				>
-					<form
-						className="flex flex-col gap-4"
-						onSubmit={(event) => {
-							event.preventDefault();
-							void onSubmit();
-						}}
-					>
-						<FormField label="Amount">
-							<Input
-								type="number"
-								inputMode="decimal"
-								step="0.01"
-								min="0.01"
-								required
-								value={form.amount}
-								onChange={(event) =>
-									setForm((prev) => ({ ...prev, amount: event.target.value }))
-								}
-								placeholder="0.00"
-							/>
-						</FormField>
-						<FormField label="Category">
-							<Select
-								value={form.categoryCode}
-								onValueChange={(value) =>
-									setForm((prev) => ({ ...prev, categoryCode: value }))
-								}
-							>
-								<SelectTrigger aria-label="Expense category">
-									<SelectValue placeholder="Select a category" />
-								</SelectTrigger>
-								<SelectContent>
-									{categories.map((entry) => (
-										<SelectItem key={entry.code} value={entry.code}>
-											{entry.name}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-						</FormField>
-						<DatePicker
-							label="Date"
-							value={form.incurredOn}
-							onChange={(value) =>
-								setForm((prev) => ({ ...prev, incurredOn: value }))
-							}
-						/>
-						<FormField label="Note" hint="Optional">
-							<Textarea
-								value={form.note}
-								onChange={(event) =>
-									setForm((prev) => ({ ...prev, note: event.target.value }))
-								}
-								placeholder="What was this for?"
-								rows={3}
-							/>
-						</FormField>
-						<div className="flex items-center gap-2">
-							<Button
-								type="submit"
-								className="h-10 rounded-md bg-brand px-4 text-sm font-medium text-brand-ink hover:bg-brand-hi"
-								disabled={
-									busy || form.amount.trim() === "" || !form.categoryCode
-								}
-							>
-								{editingId ? (
-									"Save changes"
-								) : (
-									<>
-										<Plus className="mr-2 h-4 w-4" />
-										Log expense
-									</>
-								)}
-							</Button>
-							{editingId ? (
-								<Button
-									type="button"
-									variant="ghost"
-									className="h-10 rounded-md px-4 text-sm"
-									onClick={() => {
-										setEditingId(null);
-										setForm(emptyForm());
-									}}
+					{canMutate ? (
+						<form
+							className="flex flex-col gap-4"
+							onSubmit={(event) => {
+								event.preventDefault();
+								void onSubmit();
+							}}
+						>
+							<FormField label="Amount">
+								<Input
+									type="number"
+									inputMode="decimal"
+									step="0.01"
+									min="0.01"
+									required
+									value={form.amount}
+									onChange={(event) =>
+										setForm((prev) => ({ ...prev, amount: event.target.value }))
+									}
+									placeholder="0.00"
+								/>
+							</FormField>
+							<FormField label="Category">
+								<Select
+									value={form.categoryCode}
+									onValueChange={(value) =>
+										setForm((prev) => ({ ...prev, categoryCode: value }))
+									}
 								>
-									Cancel
+									<SelectTrigger aria-label="Expense category">
+										<SelectValue placeholder="Select a category" />
+									</SelectTrigger>
+									<SelectContent>
+										{categories.map((entry) => (
+											<SelectItem key={entry.code} value={entry.code}>
+												{entry.name}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							</FormField>
+							<DatePicker
+								label="Date"
+								value={form.incurredOn}
+								onChange={(value) =>
+									setForm((prev) => ({ ...prev, incurredOn: value }))
+								}
+							/>
+							<FormField label="Note" hint="Optional">
+								<Textarea
+									value={form.note}
+									onChange={(event) =>
+										setForm((prev) => ({ ...prev, note: event.target.value }))
+									}
+									placeholder="What was this for?"
+									rows={3}
+								/>
+							</FormField>
+							<div className="flex items-center gap-2">
+								<Button
+									type="submit"
+									className="h-10 rounded-md bg-brand px-4 text-sm font-medium text-brand-ink hover:bg-brand-hi"
+									disabled={
+										busy || form.amount.trim() === "" || !form.categoryCode
+									}
+								>
+									{editingId ? (
+										"Save changes"
+									) : (
+										<>
+											<Plus className="mr-2 h-4 w-4" />
+											Log expense
+										</>
+									)}
 								</Button>
-							) : null}
-							{busy ? <Spinner /> : null}
-						</div>
-					</form>
+								{editingId ? (
+									<Button
+										type="button"
+										variant="ghost"
+										className="h-10 rounded-md px-4 text-sm"
+										onClick={() => {
+											setEditingId(null);
+											setForm(emptyForm());
+										}}
+									>
+										Cancel
+									</Button>
+								) : null}
+								{busy ? <Spinner /> : null}
+							</div>
+						</form>
+					) : (
+						<p className="text-sm leading-6 text-ink-3">
+							Your free trial ended, so expenses are read-only. Exporting still
+							works. Upgrade from Settings to log or change expenses.
+						</p>
+					)}
 				</Panel>
 			</div>
 		</div>

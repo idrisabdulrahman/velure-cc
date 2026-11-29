@@ -14,6 +14,42 @@ export type Database = {
   }
   public: {
     Tables: {
+      account_entitlements: {
+        Row: {
+          created_at: string
+          owner_id: string
+          paid_until: string | null
+          plan: string | null
+          renewal_reminder_sent_for: string | null
+          status: Database["public"]["Enums"]["entitlement_status"]
+          trial_ends_at: string
+          trial_started_at: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          owner_id: string
+          paid_until?: string | null
+          plan?: string | null
+          renewal_reminder_sent_for?: string | null
+          status?: Database["public"]["Enums"]["entitlement_status"]
+          trial_ends_at: string
+          trial_started_at?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          owner_id?: string
+          paid_until?: string | null
+          plan?: string | null
+          renewal_reminder_sent_for?: string | null
+          status?: Database["public"]["Enums"]["entitlement_status"]
+          trial_ends_at?: string
+          trial_started_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       active_workspaces: {
         Row: {
           created_at: string
@@ -2208,6 +2244,23 @@ export type Database = {
         Returns: boolean
       }
       custom_access_token_hook: { Args: { event: Json }; Returns: Json }
+      grant_plan_entitlement: {
+        Args: {
+          p_owner_id: string
+          p_paid_until: string
+          p_plan: string
+        }
+        Returns: Database["public"]["Tables"]["account_entitlements"]["Row"]
+      }
+      list_due_renewals: {
+        Args: { p_days?: number; p_limit?: number }
+        Returns: {
+          email: string | null
+          owner_id: string
+          paid_until: string | null
+          plan: string | null
+        }[]
+      }
       has_issued_invoice: { Args: { p_workspace_id: string }; Returns: boolean }
       invoice_is_issued: {
         Args: { r: Database["public"]["Tables"]["invoices"]["Row"] }
@@ -2255,6 +2308,7 @@ export type Database = {
         | "workspace.changed"
         | "workspace.selected"
       audit_result: "success" | "failure"
+      entitlement_status: "trial" | "active" | "expired" | "internal"
       compliance_warning:
         | "missing_seller_tax_id"
         | "missing_buyer_tax_id"

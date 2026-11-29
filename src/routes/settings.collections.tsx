@@ -26,6 +26,7 @@ import { formatInvoiceDate, formatMoney } from "#/features/invoices/format";
 import type { InvoiceStatus } from "#/features/invoices/types";
 import { useUnifiedAuth } from "#/lib/auth-hook";
 import { useSupabaseSession } from "#/lib/supabase-session";
+import { useEntitlement } from "#/lib/use-entitlement";
 import { isWorkspaceViewer, useWorkspaceRole } from "#/lib/workspace-role";
 import {
 	getCollectionOverview,
@@ -128,6 +129,10 @@ function PaymentRemindersSettingsPage() {
 	const { client: supabaseClient } = useSupabaseSession(userId);
 	const role = useWorkspaceRole();
 	const isViewer = isWorkspaceViewer(role);
+	const { isReadOnly } = useEntitlement();
+	// Viewer permissions and an expired account both mean "cannot write"; only
+	// the database guard is authoritative, this just stops dead buttons.
+	const readOnly = isViewer || isReadOnly;
 	const canRead = Boolean(supabaseClient && userId);
 	const requireSupabase = () => {
 		if (!supabaseClient || !userId)
@@ -390,22 +395,23 @@ function PaymentRemindersSettingsPage() {
 				</div>
 				<Button
 					className="min-w-fit whitespace-nowrap bg-brand px-4 text-brand-ink hover:bg-brand-hi"
-					disabled={isViewer}
+					disabled={readOnly}
 					onClick={() => setScheduleOpen(true)}
 				>
 					<Settings2 className="mr-2 h-4 w-4" /> Reminder schedule
 				</Button>
 			</div>
 
-			{isViewer ? (
+			{readOnly ? (
 				<div
 					role="status"
 					className="rounded-md border border-rule bg-paper-2 px-4 py-3"
 				>
 					<p className="text-sm font-medium text-ink">Read-only access</p>
 					<p className="mt-1 text-sm text-ink-3">
-						You are a viewer in this workspace. You can read everything and run
-						exports, but only the owner can change settings.
+						{isReadOnly
+							? "Your free trial ended. You can read everything and run exports; upgrade your plan to resume editing."
+							: "You are a viewer in this workspace. You can read everything and run exports, but only the owner can change settings."}
 					</p>
 				</div>
 			) : null}
@@ -500,7 +506,7 @@ function PaymentRemindersSettingsPage() {
 						label={`Scheduled scanning is ${policy.enabled ? "on" : "off"}`}
 						description={`First reminder ${policy.daysBeforeDue} days before due, then every ${policy.overdueCadenceDays} days.`}
 						checked={policy.enabled}
-						disabled={isViewer || busyAction !== null}
+						disabled={readOnly || busyAction !== null}
 						onChange={async (checked) => {
 							const next = { ...policy, enabled: checked };
 							setPolicy(next);
@@ -528,7 +534,7 @@ function PaymentRemindersSettingsPage() {
 						<Button
 							variant="outline"
 							className="border-rule bg-paper"
-							disabled={isViewer || busyAction !== null}
+							disabled={readOnly || busyAction !== null}
 							onClick={async () => {
 								setBusyAction("find");
 								try {
@@ -554,7 +560,7 @@ function PaymentRemindersSettingsPage() {
 						<Button
 							variant="outline"
 							className="border-rule bg-paper"
-							disabled={isViewer || busyAction !== null || queueEmpty}
+							disabled={readOnly || busyAction !== null || queueEmpty}
 							title={queueEmpty ? "Nothing is ready to send" : undefined}
 							onClick={async () => {
 								setBusyAction("send");
@@ -591,7 +597,7 @@ function PaymentRemindersSettingsPage() {
 							: "Scheduled runs only queue reminders; press Send queue to deliver them."}
 					</span>
 				</div>
-				{isViewer ? (
+				{readOnly ? (
 					<p className="mt-4 rounded-md border border-rule bg-paper-2 px-4 py-3 text-xs text-ink-3">
 						Current schedule: first reminder {policy.daysBeforeDue} days before
 						due, then every {policy.overdueCadenceDays} days · up to{" "}
@@ -643,7 +649,7 @@ function PaymentRemindersSettingsPage() {
 								min={0}
 								step={1}
 								value={policy.daysBeforeDue}
-								disabled={isViewer}
+								disabled={readOnly}
 								aria-invalid={Boolean(errors.daysBeforeDue)}
 								onChange={(event) => {
 									setPolicy((current) => ({
@@ -670,7 +676,7 @@ function PaymentRemindersSettingsPage() {
 								min={1}
 								step={1}
 								value={policy.overdueCadenceDays}
-								disabled={isViewer}
+								disabled={readOnly}
 								aria-invalid={Boolean(errors.overdueCadenceDays)}
 								onChange={(event) => {
 									setPolicy((current) => ({
@@ -698,7 +704,7 @@ function PaymentRemindersSettingsPage() {
 								max={3}
 								step={1}
 								value={policy.maxOverdueReminders}
-								disabled={isViewer}
+								disabled={readOnly}
 								aria-invalid={Boolean(errors.maxOverdueReminders)}
 								onChange={(event) => {
 									setPolicy((current) => ({
@@ -727,7 +733,7 @@ function PaymentRemindersSettingsPage() {
 								max={3}
 								step={1}
 								value={policy.escalateAfterCount}
-								disabled={isViewer}
+								disabled={readOnly}
 								aria-invalid={Boolean(errors.escalateAfterCount)}
 								onChange={(event) => {
 									setPolicy((current) => ({
@@ -753,7 +759,7 @@ function PaymentRemindersSettingsPage() {
 						</p>
 						<Input
 							value={policy.businessSignature}
-							disabled={isViewer}
+							disabled={readOnly}
 							aria-invalid={Boolean(errors.businessSignature)}
 							onChange={(event) => {
 								setPolicy((current) => ({
@@ -784,7 +790,7 @@ function PaymentRemindersSettingsPage() {
 						<Button
 							type="button"
 							className="w-full bg-brand text-brand-ink hover:bg-brand-hi"
-							disabled={isViewer || busyAction !== null}
+							disabled={readOnly || busyAction !== null}
 							onClick={async () => {
 								const nextErrors = validateReminderPolicy(policy);
 								setErrors(nextErrors);
@@ -997,7 +1003,7 @@ function PaymentRemindersSettingsPage() {
 										type="button"
 										className="bg-brand text-brand-ink hover:bg-brand-hi"
 										disabled={
-											isViewer ||
+											readOnly ||
 											sendDisabledReason !== null ||
 											busyAction !== null
 										}
@@ -1051,7 +1057,7 @@ function PaymentRemindersSettingsPage() {
 										type="button"
 										variant="outline"
 										className="border-rule bg-transparent"
-										disabled={isViewer || busyAction !== null}
+										disabled={readOnly || busyAction !== null}
 										onClick={async () => {
 											if (!selectedInvoice) return;
 											if (selectedInvoice.reminder?.paused) {
@@ -1122,7 +1128,7 @@ function PaymentRemindersSettingsPage() {
 									variant="outline"
 									className="mt-2 border-rule bg-transparent"
 									disabled={
-										isViewer || note.trim().length === 0 || busyAction !== null
+										readOnly || note.trim().length === 0 || busyAction !== null
 									}
 									onClick={async () => {
 										if (!selectedInvoice) return;

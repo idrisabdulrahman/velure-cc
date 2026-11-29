@@ -53,7 +53,7 @@ import { formatInvoiceDate, formatMoney } from "#/features/invoices/format";
 import { useUnifiedAuth } from "#/lib/auth-hook";
 import { assertImportFileSize } from "#/lib/import-limits";
 import { useSupabaseSession } from "#/lib/supabase-session";
-import { canMutateWorkspace, useWorkspaceRole } from "#/lib/workspace-role";
+import { useCanWrite } from "#/lib/use-entitlement";
 import {
 	archiveClient,
 	getClientIntelligence,
@@ -268,7 +268,7 @@ export function ClientsIndex() {
 	const canRead = Boolean(supabaseClient && userId);
 	// WP-E: viewers read/export only. RLS is the real boundary; this hides the
 	// affordances that would only end in a refused write.
-	const canMutate = canMutateWorkspace(useWorkspaceRole());
+	const canMutate = useCanWrite();
 	const context =
 		supabaseClient && userId ? { client: supabaseClient, userId } : null;
 	const selectedClientPanelRef = useRef<HTMLElement | null>(null);

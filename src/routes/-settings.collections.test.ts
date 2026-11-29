@@ -33,9 +33,10 @@ function guardBefore(marker: string): string {
 }
 
 function expectViewerGuard(marker: string) {
-	expect(guardBefore(marker), `${marker} must be gated on isViewer`).toContain(
-		"isViewer",
-	);
+	expect(
+		guardBefore(marker),
+		`${marker} must be gated on the derived read-only flag`,
+	).toContain("readOnly");
 }
 
 describe("collections settings viewer guard", () => {
@@ -45,9 +46,15 @@ describe("collections settings viewer guard", () => {
 		expect(source).toContain("const isViewer = isWorkspaceViewer(role);");
 	});
 
-	it("renders the read-only banner for a viewer", () => {
+	it("also treats an expired-trial account as read-only", () => {
+		expect(source).toContain('from "#/lib/use-entitlement"');
+		expect(source).toContain("const readOnly = isViewer || isReadOnly;");
+	});
+
+	it("renders the read-only banner for a viewer or a lapsed account", () => {
 		expect(source).toContain("Read-only access");
 		expect(source).toContain("You are a viewer in this workspace");
+		expect(source).toContain("Your free trial ended.");
 	});
 
 	it("keeps the current schedule values readable by a viewer", () => {

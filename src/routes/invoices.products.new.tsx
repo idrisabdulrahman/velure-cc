@@ -21,7 +21,7 @@ import {
 } from "#/features/products/product-form-utils";
 import { useUnifiedAuth } from "#/lib/auth-hook";
 import { useSupabaseSession } from "#/lib/supabase-session";
-import { canMutateWorkspace, useWorkspaceRole } from "#/lib/workspace-role";
+import { useCanWrite } from "#/lib/use-entitlement";
 import { createProduct } from "#/server/data/products";
 
 export const Route = createFileRoute("/invoices/products/new")({
@@ -70,7 +70,7 @@ function NewProductPage() {
 	const userId = authState.data?.user?.id;
 	const { client: supabaseClient } = useSupabaseSession(userId);
 	// WP-E: viewers cannot create catalog items.
-	const canMutate = canMutateWorkspace(useWorkspaceRole());
+	const canMutate = useCanWrite();
 	const [state, setState] = useState<FormState>(initialState);
 	const [submitting, setSubmitting] = useState(false);
 	const [attemptedSubmit, setAttemptedSubmit] = useState(false);

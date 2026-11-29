@@ -14,7 +14,7 @@ export const Route = createFileRoute("/pricing")({
 });
 
 /** getinboxzero.com's /pricing shape: centered heading + reassurance line +
- * frequency toggle + tier cards, each card carrying its own trial CTA. */
+ * frequency toggle + the single plan card carrying its trial CTA. */
 function PricingPage() {
 	const [annual, setAnnual] = useState(true);
 
@@ -26,10 +26,10 @@ function PricingPage() {
 						className="hm-display font-medium text-[clamp(1.875rem,3.6vw,2.75rem)] leading-[1.12] tracking-[-0.025em]"
 						data-fade-scroll
 					>
-						Try Invoicly free, then pick a plan.
+						Try Invoicly free, then go Pro.
 					</h1>
 					<p className="hm-lede mx-auto mt-4">
-						Naira pricing, two plans. No hidden fees. Cancel anytime.
+						Naira pricing, one plan. No hidden fees. No lock-in.
 					</p>
 				</div>
 				<div className="mt-8">
@@ -37,23 +37,28 @@ function PricingPage() {
 				</div>
 				<PricingCards annual={annual} />
 				<p className="mt-6 text-center text-sm font-medium text-[var(--hm-ink-2)]">
-					Every plan starts with a 3-day free trial. No credit card required.
+					{
+						"Every account starts with a 14-day free trial. No credit card required."
+					}
 				</p>
 				<p className="mx-auto mt-3 max-w-[64ch] text-center text-[13.5px] leading-6 text-[var(--hm-ink-3)]">
-					No plan is billed inside Invoicly yet and no limits are enforced.
-					Everything listed above is built and running today. Bank transfer
-					collection is in pilot and switches on per workspace as Bachs accounts
-					are verified. QuickBooks and Xero connections are coming later.
+					When the 14-day trial ends, your workspace becomes read-only until you
+					upgrade — your data stays readable and exports keep working. Pro is a
+					one-time naira payment by card or bank transfer: no auto-renew, and we
+					email you before access lapses. Bank transfer collection is in pilot
+					and switches on per workspace as Bachs accounts are verified.
+					QuickBooks and Xero connections are coming later.
 				</p>
 			</section>
 			<SplitSection
 				kicker="Plan fit"
-				title="Pay for operational weight, not decoration."
-				body="Invoicly pricing maps to actual finance work: invoicing, getting paid, and the records that back it up."
+				title="One plan. Everything Invoicly does today."
+				body="Pro covers the whole finance loop — invoicing, getting paid, and the records that back it up — with no second tier to compare."
 				points={[
-					"Starter handles professional invoices: clients, VAT and WHT, PDFs, and public invoice links.",
-					"Growth adds the money part: bank transfer collection, recurring invoices, payment reminders, and CSV exports.",
-					"Both plans run in the same focused billing workspace.",
+					"Professional invoices: clients, VAT and WHT, PDFs, and public invoice links.",
+					"Getting paid: bank transfer collection in pilot, recurring invoices, and automatic payment reminders.",
+					"Accountant-ready records: tax summaries, customer ledgers, and CSV exports.",
+					"One plan, one price — a one-time naira payment with no auto-renew.",
 				]}
 			/>
 		</MarketingShell>

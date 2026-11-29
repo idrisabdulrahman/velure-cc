@@ -62,6 +62,20 @@ describe("deleteAccountData", () => {
 		);
 	});
 
+	it("deletes the owner-scoped entitlement row, which no FK cascade reaches", async () => {
+		const { pool, queries } = fakePool();
+
+		await deleteAccountData(pool, USER_ID, () => undefined);
+
+		const statement = queries.find((q) =>
+			q.sql.includes("public.account_entitlements"),
+		);
+		expect(statement?.sql).toBe(
+			"delete from public.account_entitlements where owner_id = $1",
+		);
+		expect(statement?.values).toEqual([USER_ID]);
+	});
+
 	it("rolls the whole deletion back when a statement fails, and rethrows", async () => {
 		const { pool, queries } = fakePool({ failOn: "tax_profiles" });
 

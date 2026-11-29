@@ -329,6 +329,8 @@ export function parseBachsEvent(event: unknown): ParsedBachsEvent | null {
 			amount?: string;
 			currency?: string | null;
 			reason?: string | null;
+			reference?: string | null;
+			metadata?: { kind?: string } | null;
 			charge?: {
 				id?: string;
 				amount?: string;
@@ -339,6 +341,20 @@ export function parseBachsEvent(event: unknown): ParsedBachsEvent | null {
 	};
 	const inputAccount = eventAccount(account, organization_id);
 	if (!inputAccount || !data || typeof data !== "object") return null;
+
+	// Plan purchases share the `checkout.completed` shape with invoice
+	// settlements, but carry `metadata.kind = "plan"`. They are settled by
+	// `parseBachsPlanEvent` (and the entitlement RPC), never by the invoice
+	// ledger — including when the plan parser rejects them as stale.
+	//
+	// `reference` is the belt to the metadata braces: plan checkouts are the
+	// only orders this app creates with a `reference`, and they always start
+	// `plan-`. If Bachs ever drops or truncates `metadata`, the event must still
+	// be recognised as a plan purchase so it is reported (and retried) instead
+	// of being mistaken for an invoice payment or silently ignored.
+	const planReference =
+		typeof data.reference === "string" && data.reference.startsWith("plan-");
+	if (data.metadata?.kind === "plan" || planReference) return null;
 
 	if (type === "collection.succeeded") {
 		const reference = data.checkout_id;

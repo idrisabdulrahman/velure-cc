@@ -105,6 +105,13 @@ export const ACCOUNT_DELETION_STATEMENTS: AccountDeletionStatement[] = [
 		table: "active_workspaces",
 		sql: "delete from public.active_workspaces where user_id = $1",
 	},
+	// The account entitlement row is keyed by owner only, so the workspace FK
+	// cascade can never reach it. Without this the row (plan, paid_until)
+	// outlives a completed account deletion.
+	{
+		table: "account_entitlements",
+		sql: "delete from public.account_entitlements where owner_id = $1",
+	},
 ];
 
 type DeletionLog = (message: string, details: Record<string, unknown>) => void;

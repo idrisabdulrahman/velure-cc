@@ -13,6 +13,18 @@ export function formatErrorMessage(error: unknown): string {
 	if (error instanceof Error) return error.message;
 	if (error && typeof error === "object") {
 		const record = error as Record<string, unknown>;
+		// The account write guard raises PT403 with `ACCOUNT_READ_ONLY` when an
+		// expired trial (read-only account) tries to write. PostgREST surfaces
+		// it as a plain object, so translate it before the generic branch.
+		// Match the message, not the SQLSTATE: the guard also raises PT403 for
+		// a forbidden workspace ownership change, which is not a lapsed trial.
+		const rawMessage = typeof record.message === "string" ? record.message : "";
+		if (rawMessage.includes("ACCOUNT_READ_ONLY")) {
+			return "Your free trial has ended. Upgrade to keep editing — reading, exports, and workspace switching still work.";
+		}
+		if (rawMessage.includes("WORKSPACE_OWNER_CHANGE_FORBIDDEN")) {
+			return "Only the workspace owner can transfer ownership.";
+		}
 		const parts = ["message", "code", "details", "hint"]
 			.map((key) => record[key])
 			.filter(

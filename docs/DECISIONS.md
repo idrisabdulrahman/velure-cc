@@ -1255,3 +1255,79 @@ the earlier CPU concern does not reproduce on the current deployment. The
 `migration-plan.md`, which does not exist in this checkout (`ProductStrategy.md`
 and `Architecture.md` are likewise absent). Fixing those references is a
 separate documented change.
+
+---
+
+## 2026-11-27 — Account trial, read-only expiry, and a single paid plan (T11 pricing)
+
+**Task ID:** `account-trial-entitlements`
+
+**Question.** The marketing surfaces advertised a free trial and two paid plans
+but nothing was gated by plan (`docs/AUDIT-2026-10.md` §6). Three product
+decisions were put to the user.
+
+**Answers (user, 2026-11-27).**
+
+- **Trial length:** **14 days**, cardless, keyed to the **owner account**
+  (`owner_id`), not per workspace. Chosen over 7/3 days so two weekly invoicing
+  cycles pass before the paywall; marginal free-tier cost is ~₦0.
+- **Expiry behavior:** **read-only**, strict at the database for every tenant
+  write from the `authenticated` role. Exempt: exports (`invoice_exports`),
+  workspace switching (`active_workspaces`), workspace creation, and account
+  deletion. Public invoice pages (`anon`) and inbound payment collection
+  (`service_role`/webhooks) stay live.
+- **Paid plan:** **one plan**, "Pro", **₦12,000/month or ₦115,200/year**
+  (20% annual saving, ₦9,600/month equivalent), including the full built
+  feature set. One-time NGN checkout via **Bachs** (card or bank transfer);
+  **no auto-renew** — renewal reminders instead. Bachs has no NGN recurring
+  rail, and its native trial requires a card and is USD-only, which is why the
+  trial is our own DB clock.
+- **Internal accounts:** the operator account (`roxxam01@gmail.com`) and
+  CI/live-test fixture users (ids prefixed `a10-`, `e2e-`, `test-`, `ci-`) get a
+  never-expiring `internal` entitlement in the same migration.
+
+**Changes.** New `account_entitlements` table + `entitlement_status` enum; a
+`SECURITY DEFINER` write guard (`app.assert_account_can_write`, `PT403` /
+`ACCOUNT_READ_ONLY`) on the user-writable tenant tables; an `AFTER INSERT ON
+workspaces` seed and a backfill; `grant_plan_entitlement` for one-time paid
+grants; Bachs plan checkout + webhook branch; entitlement-aware UI
+(`useCanWrite`, dashboard banner, settings plan panel); one-plan pricing copy.
+Migration `20261127000000_account_entitlements.sql` is **not applied to the
+live database** — applying it flips existing accounts read-only after 14 days
+and is a stop-and-ask action (`AGENTS.md` §13.5).
+
+**Residual (noted).** The gate is **per account**, not per workspace. On
+workspace-anchored tables (`clients`, `invoices`, `payment_transactions`, …) the
+guard reads the **workspace owner's** clock, so a member writing into a lapsed
+owner's workspace is refused. On the owner-scoped tables with no `workspace_id`
+(`reminder_rules`/`_runs`/`_events`, `tax_profiles`, `collections_cases`,
+`integration_sync_jobs`/`_logs`) the anchor is the row's own `owner_id`, so a
+member who owns no workspace of their own has no row and their own writes are
+not gated. Those are the member's own per-account rows, not the workspace's
+invoices or clients. The UI banner/plan state is owner-scoped (RLS only exposes
+a user's own entitlement row), so a member's banner may not reflect the owner's
+lapsed state even where the write is blocked.
+
+**Renewal semantics.** Fulfilment is replace-not-stack: `paid_until` is
+`greatest(existing, period_end)` and `period_end` is computed when the checkout
+is created, so renewing more than a few days early forfeits the remaining days.
+The plan panel therefore only offers a **Renew** action inside the same 7-day
+window as the reminder email, and says so explicitly.
+
+**Bachs sandbox→live parity.** Sandbox and live are separate Bachs accounts with
+identical request/response shapes; only the base URL and key change. The code
+pairs each set of env vars with its own API and hosted-checkout host
+(`sandbox-api` / `sandbox-checkout` vs `api` / `checkout`) and rejects a checkout
+response from the other environment. `checkout.completed` is the only event
+carrying `metadata`, and Bachs sends it **once the checkout is paid** — a short
+bank transfer does not complete the checkout, so no fulfilment event fires. A
+live plan grant additionally requires the **complete live config**, so the event
+is bound to this deployment's own Bachs account; a deployment that sets only
+`BACHS_LIVE_WEBHOOK_SECRET` fails closed rather than crediting an unknown
+account. Sandbox plan events are acknowledged but never grant. This is held by
+`src/server/bachs-live-parity.test.ts`, which runs every plan-path behaviour
+under both environments and asserts identical outcomes apart from the documented
+sandbox exception. Executed against the real Bachs sandbox: the exact plan
+checkout body returned `201`, a `chk_` id and a `sandbox-checkout.bachs.io`
+URL, with the plan metadata echoed; the same sandbox key against the live API
+returned `401 UNAUTHORIZED` and created nothing.
