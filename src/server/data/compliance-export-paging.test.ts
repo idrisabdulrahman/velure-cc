@@ -94,6 +94,24 @@ describe("compliance export read", () => {
 		expect(result.content.split("\n")[2]).toContain('"NGN",0,0,0,161250,');
 	});
 
+	it("excludes archived and canceled invoices from an export", async () => {
+		// Archived (`deleted_at`) and canceled invoices are hidden from the
+		// invoices list. They must not leak into the accountant/VAT export,
+		// where they would overstate sales and VAT.
+		const tables = seedTables(4);
+		(tables.invoices[1] as Record<string, unknown>).deleted_at =
+			"2026-02-01T00:00:00.000Z";
+		(tables.invoices[2] as Record<string, unknown>).status = "canceled";
+		const { client } = createFakeSupabase(tables);
+
+		const result = await createInvoiceExport(client, USER, "invoices_csv");
+
+		expect(result.content).toContain("INV-2026-0001");
+		expect(result.content).not.toContain("INV-2026-0002");
+		expect(result.content).not.toContain("INV-2026-0003");
+		expect(result.content).toContain("INV-2026-0004");
+	});
+
 	it("reads document_type so credit notes export signed", async () => {
 		// `document_type` was absent from the export select, so every row looked
 		// like a standard invoice and a credit note exported as positive revenue.

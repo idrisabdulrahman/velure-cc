@@ -12,46 +12,137 @@ import { useSupabaseSession } from "./supabase-session";
 afterEach(() => {
 	vi.useRealTimers();
 	vi.unstubAllGlobals();
+	vi.unstubAllEnvs();
 	document.body.innerHTML = "";
 });
 
-it("renews the Supabase JWT before the server's 30 minute expiry", async () => {
-	vi.useFakeTimers();
-	const fetchSession = vi.fn().mockImplementation(async () =>
-		Response.json({
-			ok: true,
-			accessToken: `token-${fetchSession.mock.calls.length}`,
-			expiresAt: Math.floor(Date.now() / 1000) + 30 * 60,
-			invoiclyUserId: "user-1",
-		}),
-	);
-	vi.stubGlobal("fetch", fetchSession);
+function stubClientEnv() {
+	// The hook builds a real supabase-js client only when these are present;
+	// without them every render would return `client: null` for the wrong
+	// reason and the expiry assertion would prove nothing.
+	vi.stubEnv("VITE_SUPABASE_URL", "https://project.supabase.co");
+	vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "publishable-key");
+}
+
+async function flush() {
+	await act(async () => {
+		await vi.advanceTimersByTimeAsync(0);
+	});
+	for (let i = 0; i < 10; i += 1) {
+		await act(async () => {
+			await Promise.resolve();
+		});
+	}
+}
+
+function mountProbe(userId = "user-1") {
 	const container = document.createElement("div");
 	document.body.append(container);
 	const root = createRoot(container);
 	const queryClient = new QueryClient();
 	function Probe() {
-		const { invoiclyUserId } = useSupabaseSession("user-1");
-		return <span>{invoiclyUserId}</span>;
+		const { invoiclyUserId, client, sessionExpired } =
+			useSupabaseSession(userId);
+		return (
+			<span
+				data-testid="probe"
+				data-ready={client ? "ready" : "none"}
+				data-expired={sessionExpired ? "yes" : "no"}
+			>
+				{invoiclyUserId}
+			</span>
+		);
 	}
-	await act(async () => {
+	const render = () =>
 		root.render(
 			<QueryClientProvider client={queryClient}>
 				<Probe />
 			</QueryClientProvider>,
 		);
-	});
-	expect(fetchSession).toHaveBeenCalledTimes(1);
+	const probe = () =>
+		document.querySelector('[data-testid="probe"]') as HTMLElement;
+	return {
+		render,
+		probe,
+		unmount: async () => {
+			await act(async () => root.unmount());
+			queryClient.clear();
+		},
+		queryData: () =>
+			queryClient.getQueryData<{ accessToken: string }>([
+				"supabase-session",
+				userId,
+			]),
+	};
+}
+
+it("renews the Supabase JWT before the server's 5 minute expiry", async () => {
+	vi.useFakeTimers();
+	stubClientEnv();
+	const fetchSession = vi.fn().mockImplementation(async () =>
+		Response.json({
+			ok: true,
+			accessToken: `token-${fetchSession.mock.calls.length}`,
+			expiresAt: Math.floor(Date.now() / 1000) + 5 * 60,
+			invoiclyUserId: "user-1",
+		}),
+	);
+	vi.stubGlobal("fetch", fetchSession);
+	const view = mountProbe();
 	await act(async () => {
-		await vi.advanceTimersByTimeAsync(25 * 60 * 1000);
+		view.render();
 	});
+	await flush();
+	expect(fetchSession).toHaveBeenCalledTimes(1);
+	expect(view.probe().dataset.ready).toBe("ready");
+
+	await act(async () => {
+		await vi.advanceTimersByTimeAsync(4 * 60 * 1000);
+	});
+	await flush();
 	expect(fetchSession).toHaveBeenCalledTimes(2);
-	expect(
-		queryClient.getQueryData<{ accessToken: string }>([
-			"supabase-session",
-			"user-1",
-		])?.accessToken,
-	).toBe("token-2");
-	await act(async () => root.unmount());
-	queryClient.clear();
+	expect(view.queryData()?.accessToken).toBe("token-2");
+
+	await view.unmount();
+});
+
+it("drops the cached client when the bridge reports the session gone", async () => {
+	vi.useFakeTimers();
+	stubClientEnv();
+	const fetchSession = vi
+		.fn()
+		.mockResolvedValueOnce(
+			Response.json({
+				ok: true,
+				accessToken: "token-1",
+				expiresAt: Math.floor(Date.now() / 1000) + 5 * 60,
+				invoiclyUserId: "user-1",
+			}),
+		)
+		// After a sign-out elsewhere, the bridge answers 401.
+		.mockResolvedValue(
+			Response.json(
+				{ ok: false, error: "No authenticated session." },
+				{ status: 401 },
+			),
+		);
+	vi.stubGlobal("fetch", fetchSession);
+	const view = mountProbe();
+	await act(async () => {
+		view.render();
+	});
+	await flush();
+	expect(view.probe().dataset.ready).toBe("ready");
+	expect(view.probe().dataset.expired).toBe("no");
+
+	// Advance past the re-mint and the query's one retry so the 401 settles.
+	await act(async () => {
+		await vi.advanceTimersByTimeAsync(4 * 60 * 1000 + 10_000);
+	});
+	await flush();
+	// A failed mint (401) must not leave the previous token usable.
+	expect(view.probe().dataset.expired).toBe("yes");
+	expect(view.probe().dataset.ready).toBe("none");
+
+	await view.unmount();
 });

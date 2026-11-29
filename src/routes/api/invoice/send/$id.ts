@@ -7,6 +7,7 @@ import {
 } from "#/features/invoices/customer-gate";
 import { formatInvoiceDate, formatMoney } from "#/features/invoices/format";
 import { assertSendCustomerGate } from "#/server/data/invoices";
+import { resolveSellerReplyTo } from "#/server/email-reply-to";
 import { getServerEnv } from "#/server/env";
 import { safeErrorDetails } from "#/server/http-security";
 import {
@@ -238,6 +239,8 @@ async function sendInvoiceEmail({
 			{
 				from: sanitizeFromAddress(getServerEnv("RESEND_FROM_EMAIL")),
 				to,
+				// EML-08: a reply reaches the seller whose invoice this is.
+				replyTo: resolveSellerReplyTo(invoice),
 				subject: `${mailLabel.replace(/^./, (letter) => letter.toUpperCase())} ${invoice.invoiceNumber}`,
 				text: `Your ${mailLabel} ${invoice.invoiceNumber} for ${invoice.customerName} is attached as a PDF.\n${emailFacts.join("\n")}\nYou can also view it online: ${publicUrl}`,
 				html: `

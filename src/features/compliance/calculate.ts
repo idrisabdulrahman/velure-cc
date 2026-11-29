@@ -3,6 +3,7 @@ import {
 	priceToKobo,
 	subtotalKobo,
 } from "#/features/invoices/line-money";
+import type { VatCategory } from "#/features/invoices/types";
 import {
 	defaultTaxTreatmentForSellerTaxStatus,
 	defaultWithholdingSelection,
@@ -30,6 +31,8 @@ type InvoiceLineLike = {
 	price: number;
 	/** Line-level discount in major units; only used by the `line` mode. */
 	discount?: number;
+	/** Per-line VAT category; absent means "standard". */
+	vatCategory?: VatCategory;
 };
 
 type ComplianceInput = {
@@ -66,6 +69,29 @@ function percentageKobo(amountKobo: number, rate: number, inclusive = false) {
 	return Number(
 		(BigInt(amountKobo) * rateBasisPoints + denominator / 2n) / denominator,
 	);
+}
+
+/** A line is taxable unless it is explicitly zero-rated or exempt. */
+function lineVatCategory(line: InvoiceLineLike): VatCategory {
+	return line.vatCategory === "zero_rated" || line.vatCategory === "exempt"
+		? line.vatCategory
+		: "standard";
+}
+
+/**
+ * Split an invoice-level discount across a category by its share of the net,
+ * rounded half up to the nearest minor unit. When every line is in the same
+ * category the share is the whole discount, so the result is unchanged.
+ */
+function allocateProportion(
+	discountMinor: number,
+	partMinor: number,
+	wholeMinor: number,
+): number {
+	if (wholeMinor <= 0 || partMinor <= 0) return 0;
+	const product = BigInt(discountMinor) * BigInt(partMinor);
+	const whole = BigInt(wholeMinor);
+	return Number((product * 2n + whole) / (whole * 2n));
 }
 
 function resolveTemplateVariant(
@@ -286,16 +312,47 @@ export function calculateInvoiceCompliance(
 				: 0;
 	const taxableBaseMinor = subtotalMinor - beforeTaxDiscountMinor;
 
+	// VAT attaches to standard-rated lines only. Zero-rated and exempt lines
+	// still count toward the subtotal and the amount payable, but they must not
+	// be charged VAT — the line's stored `vatCategory` is the seller's
+	// declaration and the totals have to honour it.
+	const standardNetMinor = input.lineItems.reduce(
+		(sum, line) =>
+			sum + (lineVatCategory(line) === "standard" ? lineTotalKobo(line) : 0),
+		0,
+	);
+	const standardBeforeTaxDiscountMinor =
+		discountMode === "line"
+			? input.lineItems.reduce(
+					(sum, line) =>
+						sum +
+						(lineVatCategory(line) === "standard"
+							? priceToKobo(line.discount ?? 0)
+							: 0),
+					0,
+				)
+			: discountMode === "invoice_before_tax"
+				? allocateProportion(
+						invoiceDiscountMinor,
+						standardNetMinor,
+						subtotalMinor,
+					)
+				: 0;
+	const standardTaxableBaseMinor = Math.max(
+		0,
+		standardNetMinor - standardBeforeTaxDiscountMinor,
+	);
+
 	let totalTaxMinor = 0;
 	let grandTotalMinor = taxableBaseMinor;
 
 	if (taxTreatment === "exclusive_rate") {
-		totalTaxMinor = percentageKobo(taxableBaseMinor, taxRate);
+		totalTaxMinor = percentageKobo(standardTaxableBaseMinor, taxRate);
 		grandTotalMinor = taxableBaseMinor + totalTaxMinor;
 	} else if (taxTreatment === "inclusive_rate" && taxRate > 0) {
 		// Inclusive prices already contain tax; the discount reduces the
 		// inclusive amount, and the included tax is derived from that base.
-		totalTaxMinor = percentageKobo(taxableBaseMinor, taxRate, true);
+		totalTaxMinor = percentageKobo(standardTaxableBaseMinor, taxRate, true);
 		grandTotalMinor = taxableBaseMinor;
 	}
 	if (discountMode === "invoice_after_tax") {

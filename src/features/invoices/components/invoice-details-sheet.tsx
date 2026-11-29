@@ -39,6 +39,16 @@ import {
 } from "react";
 import { FaTelegram, FaWhatsapp } from "react-icons/fa6";
 import { DatePicker } from "#/components/navigation/DatePicker";
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "#/components/ui/alert-dialog";
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
 import {
@@ -527,6 +537,9 @@ export function InvoiceDetailsSheet({
 	const [showCompliance, setShowCompliance] = useState(false);
 	const [showPayment, setShowPayment] = useState(false);
 	const [showNotes, setShowNotes] = useState(false);
+	// Voiding an issued invoice is irreversible (corrections are credit notes),
+	// so it asks first instead of flipping the status on one click (UX-08).
+	const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
 	const lastSavedSnapshotRef = useRef("");
 	const autosaveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const savePillTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1823,28 +1836,64 @@ export function InvoiceDetailsSheet({
 														disabled={
 															!onStatusChange || draft.status === "canceled"
 														}
-														onClick={async () => {
-															if (!onStatusChange) return;
-															try {
-																await onStatusChange(draft.id, "canceled");
-															} catch {
-																// The route already toasted the reason; keep the sheet honest.
-																return;
-															}
-															setDraft((prev) =>
-																prev
-																	? {
-																			...prev,
-																			status: "canceled",
-																			canceledAt: Date.now(),
-																		}
-																	: prev,
-															);
-														}}
+														onClick={() => setCancelConfirmOpen(true)}
 														className="h-9 rounded-md border border-danger-line bg-danger-soft px-3 text-sm text-danger hover:bg-danger-soft"
 													>
 														Cancel invoice
 													</Button>
+													<AlertDialog
+														open={cancelConfirmOpen}
+														onOpenChange={setCancelConfirmOpen}
+													>
+														<AlertDialogContent className="border-rule bg-paper-2 text-ink">
+															<AlertDialogHeader>
+																<AlertDialogTitle>
+																	Cancel this invoice?
+																</AlertDialogTitle>
+																<AlertDialogDescription className="text-ink-3">
+																	The invoice stays on record with its number,
+																	but it can no longer be paid or edited.
+																	Corrections are issued as a credit note — this
+																	cannot be undone.
+																</AlertDialogDescription>
+															</AlertDialogHeader>
+															<AlertDialogFooter>
+																<AlertDialogCancel className="border-rule bg-transparent text-ink-2 hover:bg-paper-3">
+																	Keep invoice
+																</AlertDialogCancel>
+																<AlertDialogAction
+																	onClick={(event) => {
+																		event.preventDefault();
+																		if (!onStatusChange) return;
+																		setCancelConfirmOpen(false);
+																		void (async () => {
+																			try {
+																				await onStatusChange(
+																					draft.id,
+																					"canceled",
+																				);
+																			} catch {
+																				// The route already toasted the reason; keep the sheet honest.
+																				return;
+																			}
+																			setDraft((prev) =>
+																				prev
+																					? {
+																							...prev,
+																							status: "canceled",
+																							canceledAt: Date.now(),
+																						}
+																					: prev,
+																			);
+																		})();
+																	}}
+																	className="bg-danger text-paper hover:bg-danger"
+																>
+																	Cancel invoice
+																</AlertDialogAction>
+															</AlertDialogFooter>
+														</AlertDialogContent>
+													</AlertDialog>
 												</div>
 											</div>
 										</Section>

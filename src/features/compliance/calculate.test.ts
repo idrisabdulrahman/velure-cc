@@ -193,6 +193,81 @@ describe("calculateInvoiceCompliance discounts", () => {
 	});
 });
 
+describe("calculateInvoiceCompliance line VAT categories", () => {
+	const base = {
+		seller: { legalName: "Acme", countryCode: "NG" as const },
+		buyer: { legalName: "Client", countryCode: "NG" as const },
+		sellerTaxStatus: "vat_registered" as const,
+		taxTreatment: "exclusive_rate" as const,
+		taxRate: 7.5,
+	};
+
+	it("charges VAT only on standard-rated lines", () => {
+		const result = calculateInvoiceCompliance({
+			...base,
+			lineItems: [
+				{ quantity: 1, price: 100, vatCategory: "standard" },
+				{ quantity: 1, price: 100, vatCategory: "exempt" },
+			],
+		});
+
+		expect(result.subtotal).toBe(200);
+		expect(result.totalTax).toBe(7.5);
+		expect(result.grandTotal).toBe(207.5);
+	});
+
+	it("does not charge VAT when every line is exempt or zero-rated", () => {
+		for (const vatCategory of ["exempt", "zero_rated"] as const) {
+			const result = calculateInvoiceCompliance({
+				...base,
+				lineItems: [{ quantity: 1, price: 100, vatCategory }],
+			});
+			expect(result.totalTax).toBe(0);
+			expect(result.grandTotal).toBe(100);
+		}
+	});
+
+	it("derives included VAT from standard lines only", () => {
+		const result = calculateInvoiceCompliance({
+			...base,
+			taxTreatment: "inclusive_rate",
+			lineItems: [
+				{ quantity: 1, price: 100, vatCategory: "standard" },
+				{ quantity: 1, price: 100, vatCategory: "exempt" },
+			],
+		});
+
+		// 100 = base incl. tax; included tax = round(100 * 7.5 / 107.5) = 6.98.
+		expect(result.totalTax).toBe(6.98);
+		expect(result.grandTotal).toBe(200);
+	});
+
+	it("bills a fractional quantity in full", () => {
+		const result = calculateInvoiceCompliance({
+			...base,
+			lineItems: [{ quantity: 2.5, price: 1999.99 }],
+		});
+
+		expect(result.subtotal).toBe(4999.98);
+		expect(result.totalTax).toBe(375);
+		expect(result.grandTotal).toBe(5374.98);
+	});
+
+	it("keeps an all-standard invoice identical to the invoice-level rate", () => {
+		const result = calculateInvoiceCompliance({
+			...base,
+			lineItems: [
+				{ quantity: 2, price: 100, vatCategory: "standard" },
+				{ quantity: 1, price: 50, vatCategory: "standard" },
+			],
+		});
+
+		expect(result.subtotal).toBe(250);
+		expect(result.totalTax).toBe(18.75);
+		expect(result.grandTotal).toBe(268.75);
+	});
+});
+
 describe("roundCurrency", () => {
 	it("rounds positive and negative half-cent values", () => {
 		expect(roundCurrency(1.005)).toBe(1.01);

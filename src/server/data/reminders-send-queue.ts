@@ -1,5 +1,10 @@
 import { Resend } from "resend";
 import { getServerEnv } from "../env";
+import {
+	buildReminderEmailInput,
+	isReminderSendable,
+	renderReminderEmail,
+} from "../reminder-email-template";
 import { getSupabaseAdminClient } from "../supabase";
 import { getById as getInvoiceById } from "./invoices";
 import { buyerEmailForInvoice, markReminderEventStatus } from "./reminders";
@@ -84,7 +89,8 @@ export async function sendQueuedEmails(
 	// Nothing queued: return before the quota read. The sweep calls this for
 	// EVERY workspace it scans, and the tick shares one 50-subrequest ceiling,
 	// so an empty queue must cost one request, not three.
-	if (!events?.length) return { sent: 0, skipped: 0, reason: "Queue is empty." };
+	if (!events?.length)
+		return { sent: 0, skipped: 0, reason: "Queue is empty." };
 	const resendKey = getServerEnv("RESEND_API_KEY");
 	if (!resendKey)
 		return {
@@ -138,12 +144,31 @@ export async function sendQueuedEmails(
 			});
 			continue;
 		}
+		// The invoice was collectible when it was queued, but money moves between
+		// the queue and the drain. A paid, canceled, draft or scheduled document
+		// is not payable, so it must never receive a reminder that implies it is.
+		// `skipped` is terminal (nothing to retry); do not mark it `failed`.
+		if (!isReminderSendable(invoice)) {
+			skipped++;
+			await markReminderEventStatus(client, {
+				eventId: event.id,
+				status: "skipped",
+				error: "Invoice is no longer open for payment.",
+			});
+			continue;
+		}
+		const message = await renderReminderEmail(
+			buildReminderEmailInput(invoice, event.stage, {
+				siteUrl: getServerEnv("SITE_URL") ?? "",
+			}),
+		);
 		const result = await resend.emails.send({
 			from:
 				getServerEnv("RESEND_FROM_EMAIL") ?? "Invoicly <onboarding@resend.dev>",
 			to: recipient,
-			subject: `Reminder: ${invoice.invoiceNumber}`,
-			text: `Invoice ${invoice.invoiceNumber} for ${invoice.customerName} is currently ${invoice.status}. View it here: ${getServerEnv("SITE_URL") ?? ""}/i/${invoice.token}`,
+			subject: message.subject,
+			text: message.text,
+			html: message.html,
 		});
 		await markReminderEventStatus(client, {
 			eventId: event.id,

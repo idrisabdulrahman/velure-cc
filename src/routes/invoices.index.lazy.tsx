@@ -1225,6 +1225,7 @@ function InvoicesIndex() {
 					<Button
 						type="button"
 						size="sm"
+						data-tour="new-invoice"
 						onClick={openNewInvoiceSheet}
 						className="h-9 rounded-md bg-brand px-3 text-sm font-medium text-brand-ink hover:bg-brand-hi"
 					>
@@ -1447,6 +1448,7 @@ function InvoicesIndex() {
 							</label>
 							<Button
 								type="button"
+								data-tour="new-invoice"
 								onClick={() => {
 									// Mounting the editor is heavy (line items, tiptap notes);
 									// keep it concurrent so the sheet slide-in keeps compositing.

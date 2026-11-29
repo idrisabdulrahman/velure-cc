@@ -30,6 +30,7 @@ import { InvoiclySymbol } from "#/components/brand/invoicly-symbol";
 import { ProfileDropdown } from "#/components/dashboard/profile-dropdown";
 import { CommandPalette } from "#/components/global-search/command-palette";
 import { RouteTransition } from "#/components/navigation/RouteTransition";
+import { OnboardingTour } from "#/components/onboarding/onboarding-tour";
 import { useLenis } from "#/components/scroll/use-lenis";
 import { TextSizeToggle } from "#/components/text-size/text-size-toggle";
 import { ThemeToggle } from "#/components/theme/theme-toggle";
@@ -677,6 +678,7 @@ export function DashboardLayout() {
 						<DropdownMenuTrigger asChild>
 							<button
 								type="button"
+								data-tour="workspace-switcher"
 								className="mt-4 flex h-10 w-full items-center justify-between gap-2 rounded-[var(--hm-r-btn)] border border-rule bg-paper px-3 text-left text-sm text-ink transition-colors hover:border-brand-line hover:bg-brand-soft"
 							>
 								<span className="flex min-w-0 items-center gap-2">
@@ -724,7 +726,7 @@ export function DashboardLayout() {
 				</div>
 
 				<div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
-					<nav className="space-y-4" aria-label="Primary">
+					<nav className="space-y-4" aria-label="Primary" data-tour="nav">
 						<div>
 							<p className="px-3 pb-1 text-[11px] font-medium uppercase tracking-[0.08em] text-ink-3">
 								Workspace
@@ -872,6 +874,7 @@ export function DashboardLayout() {
 						<div className="flex min-w-0 items-center gap-3">
 							<button
 								type="button"
+								data-tour="nav-toggle"
 								aria-label="Open navigation"
 								onClick={() => setNavOpen(true)}
 								className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--hm-r-btn)] border border-rule bg-paper-2 text-ink-3 transition-colors hover:border-brand-line hover:bg-brand-soft hover:text-ink lg:hidden"
@@ -893,11 +896,12 @@ export function DashboardLayout() {
 							</p>
 						</div>
 
-						<div className="flex items-center gap-2">
+						<div className="flex items-center gap-2" data-tour="account">
 							{/* Below md the search field is hidden, and a phone has no ⌘K.
 							    Without this the palette was unreachable on every phone. */}
 							<button
 								type="button"
+								data-tour="search"
 								onClick={() => setPaletteOpen(true)}
 								aria-label="Search or jump to"
 								title="Search or jump to"
@@ -907,6 +911,7 @@ export function DashboardLayout() {
 							</button>
 							<button
 								type="button"
+								data-tour="search"
 								onClick={() => setPaletteOpen(true)}
 								className="hidden h-[34px] w-[260px] items-center gap-2.5 rounded-[var(--hm-r-input)] border border-rule bg-paper px-3 pl-3 text-left text-[13px] text-ink-3 transition-colors hover:border-brand-line hover:text-ink-2 md:flex"
 							>
@@ -943,6 +948,7 @@ export function DashboardLayout() {
 				</main>
 			</div>
 			<CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+			<OnboardingTour userId={session.user.id} />
 		</div>
 	);
 }

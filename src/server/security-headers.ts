@@ -28,3 +28,19 @@ export function applySecurityHeaders(headers: Headers): void {
 		}
 	}
 }
+
+/**
+ * Public invoice links are private to their buyer: the URL token is a bearer
+ * secret and must never appear in a search index (PUB-03). The route renders a
+ * `robots` meta tag for the HTML document; this header covers the same paths
+ * for responses a crawler fetches without executing the document.
+ */
+export const NO_INDEX_PATH_PREFIXES = ["/i/"] as const;
+
+export function applyNoIndexHeader(pathname: string, headers: Headers): void {
+	if (NO_INDEX_PATH_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
+		if (!headers.has("X-Robots-Tag")) {
+			headers.set("X-Robots-Tag", "noindex, nofollow");
+		}
+	}
+}

@@ -81,6 +81,10 @@ const config = defineConfig({
 			"**/tests/**",
 			"**/e2e/**",
 			"**/.worktrees/**",
+			// Local-only review artifacts (gitignored) that contain a full copy of
+			// the repo at two commits; without this, their duplicated tests are
+			// collected and fail against the wrong root.
+			"**/.ui-diff/**",
 		],
 	},
 	ssr: {

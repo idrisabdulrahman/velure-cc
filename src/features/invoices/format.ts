@@ -74,8 +74,19 @@ export function formatInvoiceDate(
 	value: string | number | Date,
 	format: "iso" | "us" | "ng" = "ng",
 ) {
-	const date =
-		value instanceof Date
+	// A stored date-only value is a calendar date, not an instant. Parsing it
+	// with the local calendar parts keeps the printed day stable on any device
+	// (REL-05: UTC-midnight dates otherwise show the previous day west of UTC).
+	const isoCalendar =
+		typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
+			? value
+			: null;
+	const date = isoCalendar
+		? (() => {
+				const [year, month, day] = isoCalendar.split("-").map(Number);
+				return new Date(year, month - 1, day);
+			})()
+		: value instanceof Date
 			? value
 			: typeof value === "number"
 				? new Date(value)
@@ -93,5 +104,5 @@ export function formatInvoiceDate(
 		return date.toLocaleDateString("en-US");
 	}
 
-	return date.toISOString().slice(0, 10);
+	return isoCalendar ?? date.toISOString().slice(0, 10);
 }

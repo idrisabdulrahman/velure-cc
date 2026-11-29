@@ -1,6 +1,7 @@
 import { Resend } from "resend";
 import { recordInvoiceAudit } from "./data/audit";
 import { mapInvoice, rowToInvoiceDoc } from "./data/invoices";
+import { resolveSellerReplyTo } from "./email-reply-to";
 import { getServerEnv } from "./env";
 import { renderInvoicePdf } from "./pdf";
 import { getSupabaseAdminClient } from "./supabase";
@@ -32,6 +33,8 @@ export async function sendInvoiceWithResend(
 		from:
 			getServerEnv("RESEND_FROM_EMAIL") ?? "Invoicly <onboarding@resend.dev>",
 		to,
+		// EML-08: a reply reaches the seller whose invoice this is.
+		replyTo: resolveSellerReplyTo(invoice),
 		subject: `${proforma ? "Pro-forma" : "Invoice"} ${invoice.invoiceNumber}`,
 		text: `Your ${label} ${invoice.invoiceNumber} for ${invoice.customerName} is attached as a PDF. View it online: ${publicUrl}`,
 		html: `<div style="font-family:Arial,sans-serif;color:#111;line-height:1.5"><h2>${proforma ? "Pro-forma invoice" : "Invoice"} ${number}</h2><p>Hello,</p><p>Your ${label} for <strong>${customer}</strong> is attached.</p><p><a href="${escapeHtml(publicUrl)}">View ${label}</a></p></div>`,
