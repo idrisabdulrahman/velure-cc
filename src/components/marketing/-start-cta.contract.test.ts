@@ -31,7 +31,7 @@ describe("signed-out start CTA contract", () => {
 		expect(marketingLayout).toContain("Start free trial");
 		// The trial is free and cardless — every hero carries the no-card line.
 		expect(marketingLayout).toContain(
-			"Try 14 days free — no credit card required.",
+			"Try 14 days free — up to 10 invoices, no credit card required.",
 		);
 	});
 
@@ -59,7 +59,7 @@ describe("signed-out start CTA contract", () => {
 		expect(pricing).toContain("PricingToggle");
 		// The trial banner stays on the pricing page.
 		expect(pricing).toContain(
-			"Every account starts with a 14-day free trial. No credit card required.",
+			"Every account starts with a 14-day trial of up to 10 invoices. No credit card required.",
 		);
 		// Every plan card carries one real sign-up CTA (source renders per card).
 		expect(pricingSection).toContain("Try 14 days free");

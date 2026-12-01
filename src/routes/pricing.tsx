@@ -38,16 +38,17 @@ function PricingPage() {
 				<PricingCards annual={annual} />
 				<p className="mt-6 text-center text-sm font-medium text-[var(--hm-ink-2)]">
 					{
-						"Every account starts with a 14-day free trial. No credit card required."
+						"Every account starts with a 14-day trial of up to 10 invoices. No credit card required."
 					}
 				</p>
 				<p className="mx-auto mt-3 max-w-[64ch] text-center text-[13.5px] leading-6 text-[var(--hm-ink-3)]">
-					When the 14-day trial ends, your workspace becomes read-only until you
-					upgrade — your data stays readable and exports keep working. Pro is a
-					one-time naira payment by card or bank transfer: no auto-renew, and we
-					email you before access lapses. Bank transfer collection is in pilot
-					and switches on per workspace as Bachs accounts are verified.
-					QuickBooks and Xero connections are coming later.
+					When the 14-day trial ends or the 10-invoice limit is reached, your
+					workspace becomes read-only until you upgrade — your data stays
+					readable and exports keep working. Pro is a one-time naira payment by
+					card or bank transfer: no auto-renew, and we email you before access
+					lapses. Bank transfer collection is in pilot and switches on per
+					workspace as Bachs accounts are verified. QuickBooks and Xero
+					connections are coming later.
 				</p>
 			</section>
 			<SplitSection

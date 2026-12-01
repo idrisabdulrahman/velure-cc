@@ -4,9 +4,13 @@ import {
 	DAY_MS,
 	effectiveStatus,
 	entitlementDisplayStatus,
+	isReminderSendingAllowed,
 	isTrialActive,
+	isTrialInvoiceCapReached,
 	isWriteBlocked,
+	readOnlyReason,
 	TRIAL_DAYS,
+	TRIAL_INVOICE_CAP,
 	trialDaysRemaining,
 } from "./entitlement";
 
@@ -139,6 +143,146 @@ describe("trialDaysRemaining", () => {
 			0,
 		);
 		expect(trialDaysRemaining(null, NOW)).toBe(0);
+	});
+});
+
+describe("trial invoice ceiling", () => {
+	it("is 10 invoices", () => {
+		expect(TRIAL_INVOICE_CAP).toBe(10);
+	});
+
+	it("is not reached while the count is unknown", () => {
+		expect(isTrialInvoiceCapReached(entitlement())).toBe(false);
+		expect(
+			isTrialInvoiceCapReached(entitlement({ issuedInvoiceCount: null })),
+		).toBe(false);
+	});
+
+	it("is reached at the cap and beyond, but not below it", () => {
+		expect(
+			isTrialInvoiceCapReached(entitlement({ issuedInvoiceCount: 9 })),
+		).toBe(false);
+		expect(
+			isTrialInvoiceCapReached(
+				entitlement({ issuedInvoiceCount: TRIAL_INVOICE_CAP }),
+			),
+		).toBe(true);
+		expect(
+			isTrialInvoiceCapReached(
+				entitlement({ issuedInvoiceCount: TRIAL_INVOICE_CAP + 1 }),
+			),
+		).toBe(true);
+	});
+
+	it("only applies to a trial row", () => {
+		expect(
+			isTrialInvoiceCapReached(
+				entitlement({ status: "active", issuedInvoiceCount: 999 }),
+			),
+		).toBe(false);
+	});
+
+	it("flips a live trial to expired once the cap is reached", () => {
+		expect(
+			effectiveStatus(
+				entitlement({ issuedInvoiceCount: TRIAL_INVOICE_CAP }),
+				NOW,
+			),
+		).toBe("expired");
+		expect(
+			isWriteBlocked(
+				entitlement({ issuedInvoiceCount: TRIAL_INVOICE_CAP }),
+				NOW,
+			),
+		).toBe(true);
+	});
+
+	it("lets an upgraded account write past the trial cap", () => {
+		expect(
+			effectiveStatus(
+				entitlement({
+					status: "active",
+					paidUntil: iso(DAY_MS),
+					issuedInvoiceCount: TRIAL_INVOICE_CAP,
+				}),
+				NOW,
+			),
+		).toBe("active");
+	});
+});
+
+describe("readOnlyReason", () => {
+	it("is null when writes are allowed or the row is unknown", () => {
+		expect(readOnlyReason(null, NOW)).toBeNull();
+		expect(readOnlyReason(entitlement(), NOW)).toBeNull();
+		expect(
+			readOnlyReason(
+				entitlement({ status: "active", paidUntil: iso(DAY_MS) }),
+				NOW,
+			),
+		).toBeNull();
+		expect(readOnlyReason(entitlement({ status: "internal" }), NOW)).toBeNull();
+	});
+
+	it("distinguishes the invoice ceiling from a lapsed trial", () => {
+		expect(
+			readOnlyReason(
+				entitlement({ issuedInvoiceCount: TRIAL_INVOICE_CAP }),
+				NOW,
+			),
+		).toBe("invoice_limit");
+		expect(readOnlyReason(entitlement({ trialEndsAt: iso(-1) }), NOW)).toBe(
+			"trial_ended",
+		);
+		expect(
+			readOnlyReason(
+				entitlement({ status: "active", paidUntil: iso(-DAY_MS) }),
+				NOW,
+			),
+		).toBe("plan_ended");
+	});
+});
+
+describe("isReminderSendingAllowed", () => {
+	it("fails open when the row is unknown", () => {
+		expect(isReminderSendingAllowed(null, NOW)).toBe(true);
+		expect(isReminderSendingAllowed(undefined, NOW)).toBe(true);
+	});
+
+	it("allows a live trial, an active period and internal", () => {
+		expect(isReminderSendingAllowed(entitlement(), NOW)).toBe(true);
+		expect(
+			isReminderSendingAllowed(
+				entitlement({ status: "active", paidUntil: iso(DAY_MS) }),
+				NOW,
+			),
+		).toBe(true);
+		expect(
+			isReminderSendingAllowed(entitlement({ status: "internal" }), NOW),
+		).toBe(true);
+	});
+
+	it("pauses a lapsed trial and a lapsed paid period", () => {
+		expect(
+			isReminderSendingAllowed(entitlement({ trialEndsAt: iso(-1) }), NOW),
+		).toBe(false);
+		expect(
+			isReminderSendingAllowed(
+				entitlement({ status: "active", paidUntil: iso(-DAY_MS) }),
+				NOW,
+			),
+		).toBe(false);
+	});
+
+	it("does not pause a live trial that reached the invoice ceiling", () => {
+		// Already-issued invoices should still be followed up until the clock
+		// itself ends; only then does the sweep pause.
+		expect(
+			isReminderSendingAllowed(
+				entitlement({ issuedInvoiceCount: TRIAL_INVOICE_CAP }),
+				NOW,
+			),
+		).toBe(true);
 	});
 });
 

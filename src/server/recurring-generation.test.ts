@@ -107,7 +107,26 @@ function seed(
 		recurring_invoice_runs: runs,
 		invoices: [],
 		invoice_number_sequences: [],
+		// The sweep/generator read entitlement rows to pause a lapsed account.
+		// An EMPTY table is the fail-open case (no row ⇒ keep generating).
+		account_entitlements: [],
 		...extra,
+	};
+}
+
+/** A raw `account_entitlements` row in the shape the generator reads. */
+function entitlementRow(overrides: Record<string, unknown> = {}) {
+	return {
+		owner_id: USER_A,
+		status: "trial",
+		trial_started_at: "2026-10-01T00:00:00.000Z",
+		trial_ends_at: "2026-11-15T00:00:00.000Z",
+		plan: null,
+		paid_until: null,
+		renewal_reminder_sent_for: null,
+		created_at: "2026-10-01T00:00:00.000Z",
+		updated_at: "2026-10-01T00:00:00.000Z",
+		...overrides,
 	};
 }
 
@@ -380,5 +399,97 @@ describe("runRecurringGeneration", () => {
 			(row) => row.id === "sched-bad",
 		);
 		expect(badSchedule?.next_run_date).toBe("2026-10-01");
+	});
+
+	it("pauses draft generation for a lapsed trial owner", async () => {
+		const tables = seed([scheduleRow()], [], {
+			account_entitlements: [
+				entitlementRow({ trial_ends_at: "2026-10-15T00:00:00.000Z" }),
+			],
+		});
+		const { client } = createFakeSupabase(tables);
+
+		const summary = await runRecurringGeneration({
+			admin: client,
+			now: NOW,
+			writeAudit: auditSpy().writeAudit,
+		});
+
+		expect(summary).toMatchObject({
+			createdCount: 0,
+			skippedCount: 0,
+			pausedCount: 1,
+		});
+		expect(rows(tables, "invoices")).toHaveLength(0);
+		expect(rows(tables, "recurring_invoice_runs")).toHaveLength(0);
+		// Nothing was consumed, advanced, or marked failed: the schedule is
+		// still due and resumes on upgrade.
+		expect(rows(tables, "recurring_invoice_schedules")[0]).toMatchObject({
+			status: "active",
+			next_run_date: "2026-10-01",
+			generated_count: 0,
+		});
+	});
+
+	it("still generates for a live trial and for a missing entitlement row", async () => {
+		const live = seed([scheduleRow()], [], {
+			account_entitlements: [entitlementRow()],
+		});
+		const liveSummary = await runRecurringGeneration({
+			admin: createFakeSupabase(live).client,
+			now: NOW,
+			writeAudit: auditSpy().writeAudit,
+		});
+		expect(liveSummary).toMatchObject({ createdCount: 1, pausedCount: 0 });
+		expect(rows(live, "invoices")).toHaveLength(1);
+
+		// No row at all is the fail-open case (a member who owns no workspace).
+		const absent = seed([scheduleRow()]);
+		const absentSummary = await runRecurringGeneration({
+			admin: createFakeSupabase(absent).client,
+			now: NOW,
+			writeAudit: auditSpy().writeAudit,
+		});
+		expect(absentSummary).toMatchObject({ createdCount: 1, pausedCount: 0 });
+	});
+
+	it("anchors the pause on the workspace owner, not the row's owner_id", async () => {
+		// The schedule was created by a member, but the trial clock belongs to
+		// the workspace owner, who has lapsed.
+		const tables = seed([scheduleRow({ owner_id: "user-member" })], [], {
+			workspaces: [workspaceRow(WS_A, USER_A)],
+			account_entitlements: [
+				entitlementRow({ trial_ends_at: "2026-10-15T00:00:00.000Z" }),
+			],
+		});
+		const summary = await runRecurringGeneration({
+			admin: createFakeSupabase(tables).client,
+			now: NOW,
+			writeAudit: auditSpy().writeAudit,
+		});
+
+		expect(summary).toMatchObject({ createdCount: 0, pausedCount: 1 });
+		expect(rows(tables, "invoices")).toHaveLength(0);
+	});
+
+	it("fails open when the entitlement read throws", async () => {
+		const tables = seed([scheduleRow()], [], {
+			account_entitlements: [
+				entitlementRow({ trial_ends_at: "2026-10-15T00:00:00.000Z" }),
+			],
+		});
+		const { client } = createFakeSupabase(tables, {
+			onFrom: (table) => {
+				if (table === "account_entitlements") throw new Error("boom");
+			},
+		});
+
+		const summary = await runRecurringGeneration({
+			admin: client,
+			now: NOW,
+			writeAudit: auditSpy().writeAudit,
+		});
+
+		expect(summary).toMatchObject({ createdCount: 1, pausedCount: 0 });
 	});
 });

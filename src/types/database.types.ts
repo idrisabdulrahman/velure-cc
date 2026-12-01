@@ -2243,6 +2243,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      current_owner_issued_invoice_count: { Args: never; Returns: number }
       custom_access_token_hook: { Args: { event: Json }; Returns: Json }
       grant_plan_entitlement: {
         Args: {

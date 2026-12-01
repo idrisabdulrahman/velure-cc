@@ -429,8 +429,9 @@ export function ExpensesIndex() {
 						</form>
 					) : (
 						<p className="text-sm leading-6 text-ink-3">
-							Your free trial ended, so expenses are read-only. Exporting still
-							works. Upgrade from Settings to log or change expenses.
+							Your free trial ended or you have reached the 10-invoice trial
+							limit, so expenses are read-only. Exporting still works. Upgrade
+							from Settings to log or change expenses.
 						</p>
 					)}
 				</Panel>

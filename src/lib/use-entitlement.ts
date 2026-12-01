@@ -5,6 +5,8 @@ import {
 	type EntitlementStatus,
 	entitlementDisplayStatus,
 	isWriteBlocked,
+	type ReadOnlyReason,
+	readOnlyReason as readOnlyReasonFor,
 	trialDaysRemaining as remainingTrialDays,
 } from "#/lib/entitlement";
 import { useSupabaseSession } from "#/lib/supabase-session";
@@ -16,6 +18,8 @@ export type UseEntitlementResult = {
 	/** Clock-applied status for display; null until the row resolves. */
 	status: EntitlementStatus | null;
 	isReadOnly: boolean;
+	/** Why writes are blocked, for precise copy; null when they are not. */
+	readOnlyReason: ReadOnlyReason;
 	trialDaysRemaining: number;
 	isPending: boolean;
 	isError: boolean;
@@ -27,6 +31,11 @@ export type UseEntitlementResult = {
  * The signed-in owner's entitlement. Read through the RLS-scoped client, so a
  * member who owns no workspace resolves to `null` (the DB write guard still
  * protects the workspace owner's account).
+ *
+ * The trial invoice count is read from `current_owner_issued_invoice_count()`
+ * (own account only) and attached to the row so the UI can explain the
+ * ceiling. If that read fails the count stays unknown and the UI does not
+ * claim the ceiling was reached; the database guard is still the real gate.
  */
 export function useEntitlement(): UseEntitlementResult {
 	const { data: session } = authClient.useSession();
@@ -42,17 +51,37 @@ export function useEntitlement(): UseEntitlementResult {
 		enabled: Boolean(client && invoiclyUserId),
 		staleTime: 60_000,
 	});
+	const usage = useQuery({
+		queryKey: ["account-issued-invoices", invoiclyUserId ?? "none"],
+		queryFn: async () => {
+			if (!client || !invoiclyUserId)
+				throw new Error("Supabase session unavailable.");
+			const { data, error } = await client.rpc(
+				"current_owner_issued_invoice_count",
+			);
+			if (error) throw error;
+			return typeof data === "number" ? data : null;
+		},
+		enabled: Boolean(client && invoiclyUserId),
+		staleTime: 60_000,
+	});
 
-	const entitlement = query.data ?? null;
+	const entitlement: AccountEntitlement | null = query.data
+		? { ...query.data, issuedInvoiceCount: usage.data ?? null }
+		: null;
 	return {
 		entitlement,
 		status: entitlementDisplayStatus(entitlement),
 		isReadOnly: isWriteBlocked(entitlement),
+		readOnlyReason: readOnlyReasonFor(entitlement),
 		trialDaysRemaining: remainingTrialDays(entitlement),
 		isPending: query.isPending,
 		isError: query.isError,
 		// react-query keeps `refetch` stable; expose it as a fire-and-forget.
-		refetch: query.refetch,
+		refetch: () => {
+			void query.refetch();
+			void usage.refetch();
+		},
 	};
 }
 

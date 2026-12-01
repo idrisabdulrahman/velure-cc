@@ -215,7 +215,7 @@ export function MarketingHero({
 						</Link>
 					</div>
 					<p className="hm-lede mt-3 text-sm">
-						Try 14 days free — no credit card required.
+						Try 14 days free — up to 10 invoices, no credit card required.
 					</p>
 				</div>
 				<div
@@ -417,7 +417,7 @@ export function MarketingFooter() {
 						<ArrowRight className="h-4 w-4" />
 					</Link>
 					<p className="text-[13.5px] text-[var(--hm-ink-2)]">
-						Try 14 days free — no credit card required.
+						Try 14 days free — up to 10 invoices, no credit card required.
 					</p>
 				</div>
 

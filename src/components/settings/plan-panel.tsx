@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { StatusPill } from "#/components/redesign/status-pill";
 import { Button } from "#/components/ui/button";
 import { toast } from "#/components/ui/use-toast";
-import { DAY_MS } from "#/lib/entitlement";
+import { DAY_MS, TRIAL_INVOICE_CAP } from "#/lib/entitlement";
 import { useEntitlement } from "#/lib/use-entitlement";
 
 const MONTHLY_NGN = 12_000;
@@ -37,6 +37,7 @@ export function PlanPanel() {
 		status,
 		trialDaysRemaining,
 		entitlement,
+		readOnlyReason,
 		isPending,
 		isError,
 		refetch,
@@ -190,8 +191,9 @@ export function PlanPanel() {
 				</p>
 			) : status === "expired" ? (
 				<p className="mt-2 text-xs leading-5 text-ink-3">
-					Your free trial ended, so editing is paused. Reading, exports, and
-					workspace switching still work. Upgrade to resume editing.
+					{readOnlyReason === "invoice_limit"
+						? `You have used all ${TRIAL_INVOICE_CAP} trial invoices, so editing is paused. Reading, exports, and workspace switching still work. Upgrade to resume editing.`
+						: "Your free trial ended, so editing is paused. Reading, exports, and workspace switching still work. Upgrade to resume editing."}
 				</p>
 			) : status === "trial" ? (
 				<p className="mt-2 text-xs leading-5 text-ink-3">
@@ -201,8 +203,8 @@ export function PlanPanel() {
 							? "1 day left"
 							: `${trialDaysRemaining} days left`}
 					</span>
-					{trialEnds ? ` (ends ${trialEnds})` : ""}. Full access until then,
-					after which the workspace becomes read-only.
+					{trialEnds ? ` (ends ${trialEnds})` : ""}. Up to {TRIAL_INVOICE_CAP}{" "}
+					invoices included, after which the workspace becomes read-only.
 				</p>
 			) : (
 				<p className="mt-2 text-xs leading-5 text-ink-3">

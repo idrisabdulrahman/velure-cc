@@ -1,5 +1,7 @@
+import { isReminderSendingAllowed } from "#/lib/entitlement";
 import { recordInvoiceAudit } from "./data/audit";
 import type { InvoiceAuditWriter } from "./data/audit-client";
+import { rowToEntitlement } from "./data/entitlements";
 import { autosaveDraft, type InvoiceInput } from "./data/invoices";
 import type { Supabase } from "./data/workspaces";
 import { formatErrorMessage } from "./error-message";
@@ -31,6 +33,8 @@ export type RecurringGenerationSummary = {
 	createdCount: number;
 	skippedCount: number;
 	failedCount: number;
+	/** Schedules skipped because the owning account's trial/period has lapsed. */
+	pausedCount: number;
 	errors: string[];
 };
 
@@ -302,6 +306,12 @@ async function generateOne(
 /**
  * Generate drafts for every active schedule whose `next_run_date` is due.
  * Errors are isolated per schedule: one bad row never stops the others.
+ *
+ * A schedule whose owning account's trial or paid period has lapsed is skipped
+ * whole: no draft, no ledger row, and `next_run_date` is left untouched, so the
+ * period is still due and resumes when the account is upgraded. This mirrors
+ * the reminder sweep; both read `isReminderSendingAllowed` so a lapsed account
+ * produces no automatic output of any kind.
  */
 export async function runRecurringGeneration(
 	options: RecurringGenerationOptions = {},
@@ -320,6 +330,7 @@ export async function runRecurringGeneration(
 		createdCount: 0,
 		skippedCount: 0,
 		failedCount: 0,
+		pausedCount: 0,
 		errors: [],
 	};
 
@@ -331,10 +342,63 @@ export async function runRecurringGeneration(
 		.order("next_run_date", { ascending: true })
 		.limit(limit);
 	if (error) throw error;
+	const schedules = (data ?? []) as unknown as RecurringScheduleRow[];
 
-	for (const row of data ?? []) {
-		const schedule = row as unknown as RecurringScheduleRow;
+	// Pause automatic draft generation for an owner whose trial or paid period
+	// has lapsed, matching the reminder sweep. The tenant anchor is the
+	// WORKSPACE owner (the account the trial clock belongs to), not the row's
+	// `owner_id` (which a member could have created), so resolve it in one
+	// batched read rather than per schedule. Two reads total per tick, both
+	// fail-open: a transient failure must not silently stop every schedule.
+	const ownerByWorkspace = new Map<string, string>();
+	const workspaceIds = [...new Set(schedules.map((s) => s.workspace_id))];
+	if (workspaceIds.length > 0) {
+		try {
+			const { data: workspaceRowsData, error: workspaceError } = await admin
+				.from("workspaces")
+				.select("id,owner_id")
+				.in("id", workspaceIds);
+			if (!workspaceError) {
+				for (const workspaceRow of workspaceRowsData ?? []) {
+					ownerByWorkspace.set(workspaceRow.id, workspaceRow.owner_id);
+				}
+			}
+		} catch {
+			// Fail open: fall back to each schedule's own `owner_id`.
+		}
+	}
+	const ownerFor = (schedule: RecurringScheduleRow): string =>
+		ownerByWorkspace.get(schedule.workspace_id) ?? schedule.owner_id;
+
+	const pausedOwners = new Set<string>();
+	const ownerIds = [...new Set(schedules.map(ownerFor))];
+	if (ownerIds.length > 0) {
+		try {
+			const { data: entitlementRowsData, error: entitlementError } = await admin
+				.from("account_entitlements")
+				.select(
+					"owner_id,status,trial_started_at,trial_ends_at,plan,paid_until,renewal_reminder_sent_for,created_at,updated_at",
+				)
+				.in("owner_id", ownerIds);
+			if (!entitlementError) {
+				for (const entitlementRow of entitlementRowsData ?? []) {
+					const entitlement = rowToEntitlement(entitlementRow);
+					if (!isReminderSendingAllowed(entitlement, now.getTime())) {
+						pausedOwners.add(entitlement.ownerId);
+					}
+				}
+			}
+		} catch {
+			// Fail open: the next tick retries.
+		}
+	}
+
+	for (const schedule of schedules) {
 		const periodKey = schedule.next_run_date;
+		if (pausedOwners.has(ownerFor(schedule))) {
+			summary.pausedCount += 1;
+			continue;
+		}
 		try {
 			const outcome = await generateOne(
 				admin,

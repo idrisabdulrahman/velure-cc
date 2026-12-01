@@ -410,7 +410,7 @@ function PaymentRemindersSettingsPage() {
 					<p className="text-sm font-medium text-ink">Read-only access</p>
 					<p className="mt-1 text-sm text-ink-3">
 						{isReadOnly
-							? "Your free trial ended. You can read everything and run exports; upgrade your plan to resume editing."
+							? "Your free trial ended or you have reached the 10-invoice trial limit. You can read everything and run exports; upgrade your plan to resume editing."
 							: "You are a viewer in this workspace. You can read everything and run exports, but only the owner can change settings."}
 					</p>
 				</div>

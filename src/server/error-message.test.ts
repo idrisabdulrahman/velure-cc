@@ -58,6 +58,20 @@ describe("formatErrorMessage", () => {
 		);
 	});
 
+	it("translates the trial invoice ceiling distinctly from a lapsed trial", () => {
+		const friendly =
+			"You have used all 10 trial invoices. Upgrade to keep editing — reading, exports, and workspace switching still work.";
+		expect(
+			formatErrorMessage({
+				code: "PT403",
+				message: "TRIAL_INVOICE_LIMIT_REACHED",
+			}),
+		).toBe(friendly);
+		expect(formatErrorMessage({ message: "TRIAL_INVOICE_LIMIT_REACHED" })).toBe(
+			friendly,
+		);
+	});
+
 	it("falls back to JSON for an object with no known fields", () => {
 		expect(formatErrorMessage({ status: 500, reason: "nope" })).toBe(
 			'{"status":500,"reason":"nope"}',

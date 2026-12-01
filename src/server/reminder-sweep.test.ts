@@ -121,6 +121,9 @@ function seed(
 		reminder_events: [],
 		reminder_runs: [],
 		invoices,
+		// No entitlement rows by default: the sweep's batched entitlement read
+		// returns nothing, so every owner stays swept (the fail-open branch).
+		account_entitlements: [],
 		...extra,
 	};
 }
@@ -340,7 +343,7 @@ describe("runReminderSweep", () => {
 		// pg_net timeout is 10 s, so the sweep's own `job_runs` cursor row — the
 		// very last request — was dropped. These constants must keep the whole
 		// tick under BOTH ceilings with headroom for the other four jobs.
-		const FIXED_SUBREQUESTS_PER_TICK = 10; // cursor read + page + 4 jobs + bookkeeping
+		const FIXED_SUBREQUESTS_PER_TICK = 11; // cursor read + page + entitlement batch + 4 jobs + bookkeeping
 		const SUBREQUESTS_PER_WORKSPACE = 4; // active_workspaces, reminder_rules, invoices, reminder_runs
 
 		it("keeps the worst-case subrequest count well under the free-plan cap of 50", () => {
@@ -387,6 +390,128 @@ describe("runReminderSweep", () => {
 			);
 			expect(summary.truncated).toBe(false);
 		});
+	});
+});
+
+describe("pauses reminders for a lapsed account (free-tier hardening)", () => {
+	// NOW is 2026-10-29.
+	const LIVE = "2026-11-15T00:00:00.000Z"; // trial/period end still ahead
+	const ENDED = "2026-10-01T00:00:00.000Z"; // already lapsed
+
+	function entitlementRow(
+		ownerId: string,
+		overrides: Record<string, unknown> = {},
+	) {
+		return {
+			owner_id: ownerId,
+			status: "trial",
+			trial_started_at: "2026-09-01T00:00:00.000Z",
+			trial_ends_at: LIVE,
+			plan: null,
+			paid_until: null,
+			renewal_reminder_sent_for: null,
+			created_at: "2026-09-01T00:00:00.000Z",
+			updated_at: "2026-09-01T00:00:00.000Z",
+			...overrides,
+		};
+	}
+
+	it("skips a lapsed account but still sweeps a live one in the same batch", async () => {
+		const tables = seed(
+			[invoiceRow("inv-a", WS_A), invoiceRow("inv-b", WS_B)],
+			{
+				account_entitlements: [
+					entitlementRow(USER_A, { trial_ends_at: ENDED }),
+					entitlementRow(USER_B, { trial_ends_at: LIVE }),
+				],
+			},
+		);
+		const { client } = createFakeSupabase(tables);
+
+		const summary = await runReminderSweep({ admin: client, now: NOW });
+
+		expect(summary.workspaceCount).toBe(2);
+		expect(summary.pausedCount).toBe(1);
+		expect(summary.queuedCount).toBe(1);
+		// Only the live account ran: no bookkeeping row for the paused one.
+		expect(rows(tables, "reminder_runs").map((run) => run.owner_id)).toEqual([
+			USER_B,
+		]);
+		expect(rows(tables, "reminder_events")).toHaveLength(1);
+		// The cursor still advanced across the paused workspace and wrapped.
+		expect(summary.nextCursor).toBeNull();
+	});
+
+	it("pauses a lapsed paid period but never an active one", async () => {
+		const tables = seed(
+			[invoiceRow("inv-a", WS_A), invoiceRow("inv-b", WS_B)],
+			{
+				account_entitlements: [
+					entitlementRow(USER_A, {
+						status: "active",
+						trial_ends_at: null,
+						paid_until: ENDED,
+						plan: "pro",
+					}),
+					entitlementRow(USER_B, {
+						status: "active",
+						trial_ends_at: null,
+						paid_until: LIVE,
+						plan: "pro",
+					}),
+				],
+			},
+		);
+		const { client } = createFakeSupabase(tables);
+
+		const summary = await runReminderSweep({ admin: client, now: NOW });
+
+		expect(summary.pausedCount).toBe(1);
+		expect(rows(tables, "reminder_runs").map((run) => run.owner_id)).toEqual([
+			USER_B,
+		]);
+	});
+
+	it("keeps an existing queued event queued for a paused account", async () => {
+		const tables = seed([invoiceRow("inv-a", WS_A)], {
+			account_entitlements: [entitlementRow(USER_A, { trial_ends_at: ENDED })],
+			reminder_events: [
+				{
+					id: "evt-existing",
+					workspace_id: WS_A,
+					invoice_id: "inv-a",
+					stage: "due_date",
+					channel: "email",
+					status: "queued",
+				},
+			],
+		});
+		const { client } = createFakeSupabase(tables);
+
+		const summary = await runReminderSweep({
+			admin: client,
+			now: NOW,
+			send: true,
+		});
+
+		expect(summary.pausedCount).toBe(1);
+		expect(summary.sentCount).toBe(0);
+		expect(rows(tables, "reminder_events")[0].status).toBe("queued");
+	});
+
+	it("fails open when the entitlement read errors", async () => {
+		const tables = seed([invoiceRow("inv-a", WS_A)]);
+		// Delete the table so `.from` throws, standing in for a transient
+		// PostgREST failure. The sweep must still run every workspace.
+		delete tables.account_entitlements;
+		const { client } = createFakeSupabase(tables);
+
+		const summary = await runReminderSweep({ admin: client, now: NOW });
+
+		expect(summary.pausedCount).toBe(0);
+		expect(summary.queuedCount).toBe(1);
+		// Both default active workspaces were swept (fail-open, not paused).
+		expect(rows(tables, "reminder_runs")).toHaveLength(2);
 	});
 });
 

@@ -118,6 +118,8 @@ describe("collections settings read-only parity", () => {
 		const collections = read("../../routes/settings.collections.tsx");
 		expect(collections).toContain("const readOnly = isViewer || isReadOnly;");
 		expect(collections).not.toMatch(/disabled=\{isViewer\b/);
-		expect(collections).toContain("Your free trial ended.");
+		expect(collections).toContain(
+			"Your free trial ended or you have reached the 10-invoice trial limit.",
+		);
 	});
 });

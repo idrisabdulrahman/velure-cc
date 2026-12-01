@@ -111,7 +111,7 @@ export function PricingCards({ annual }: { annual: boolean }) {
 						{annual
 							? `billed annually (${money(plan.annualTotal)}/year, save 20%)`
 							: "billed monthly"}{" "}
-						· every plan starts with a 14-day free trial
+						· every plan starts with 14 days or 10 invoices free
 					</p>
 					<div className="mt-7 border-t border-[var(--hm-rule-soft)] pt-6">
 						<Link
@@ -167,8 +167,8 @@ export function PricingSection() {
 						Try Invoicly free, then go Pro.
 					</h2>
 					<p className="hm-lede mx-auto mt-3.5">
-						One plan, naira pricing. Every account starts with a 14-day free
-						trial. No credit card required.
+						One plan, naira pricing. Every account starts with a 14-day trial of
+						up to 10 invoices. No credit card required.
 					</p>
 				</div>
 

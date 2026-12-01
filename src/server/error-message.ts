@@ -19,6 +19,9 @@ export function formatErrorMessage(error: unknown): string {
 		// Match the message, not the SQLSTATE: the guard also raises PT403 for
 		// a forbidden workspace ownership change, which is not a lapsed trial.
 		const rawMessage = typeof record.message === "string" ? record.message : "";
+		if (rawMessage.includes("TRIAL_INVOICE_LIMIT_REACHED")) {
+			return "You have used all 10 trial invoices. Upgrade to keep editing — reading, exports, and workspace switching still work.";
+		}
 		if (rawMessage.includes("ACCOUNT_READ_ONLY")) {
 			return "Your free trial has ended. Upgrade to keep editing — reading, exports, and workspace switching still work.";
 		}

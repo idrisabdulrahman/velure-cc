@@ -1331,3 +1331,65 @@ sandbox exception. Executed against the real Bachs sandbox: the exact plan
 checkout body returned `201`, a `chk_` id and a `sandbox-checkout.bachs.io`
 URL, with the plan metadata echoed; the same sandbox key against the live API
 returned `401 UNAUTHORIZED` and created nothing.
+
+---
+
+## 2026-12-01 — Trial invoice ceiling, and reminders + recurring drafts pause at expiry (free-tier hardening)
+
+**Task ID:** `trial-invoice-cap`
+
+**Question.** The 14-day trial had no issuance limit, so a free account could
+issue unlimited invoices, and the reminder sweep (which runs as `service_role`)
+kept scanning, queueing and sending after the trial lapsed. Two more product
+decisions were put to the user.
+
+**Answers (user, 2026-12-01).**
+
+- **Free ceiling:** **14-day trial + 10 issued invoices**, whichever comes
+  first. The 10th invoice fills the trial; the next write is refused and a
+  `trial` account at the ceiling is read-only, the same boundary a lapsed clock
+  already enforces.
+- **Automatic reminders at expiry:** **pause immediately**. Scanning, queueing
+  and sending all stop for a lapsed trial or paid period. Already-queued events
+  stay `queued` and resume on upgrade — data is never held hostage.
+
+**Changes.** New migration `20261201000000_trial_invoice_cap.sql`, **applied to
+the linked project on 2026-12-01** (user instruction: "use the live supabase"):
+
+- `app.trial_invoice_cap()` = 10 (one SQL source; `TRIAL_INVOICE_CAP` in
+  `src/lib/entitlement.ts` mirrors it for copy).
+- `app.owner_issued_invoice_count(owner)` counts `document_type = 'standard'`
+  with `status not in ('draft','canceled')` across every workspace the owner
+  owns; a pro-forma quote consumes no slot.
+- `app.owner_is_writable(owner)` is the one allow/deny rule shared by the guard
+  and the sweep: internal → true, active with an unexpired `paid_until` → true,
+  trial with an open clock **and** count < cap → true, else false; no row → true
+  (the WP-1 fail-open).
+- `app.assert_account_can_write()` is replaced in place (same OID, so the WP-1
+  triggers stay attached) and delegates to `owner_is_writable`, raising
+  `TRIAL_INVOICE_LIMIT_REACHED` when a live trial is over the cap and
+  `ACCOUNT_READ_ONLY` otherwise. The workspace-owner anchoring and the
+  workspace-owner-transfer check are preserved byte-for-byte.
+- `public.current_owner_issued_invoice_count()` exposes only the caller's own
+  count, granted to `authenticated`.
+- `runReminderSweep` reads the batch's entitlements in **one** subrequest (not
+  one per workspace) and skips a lapsed owner; the cursor still advances.
+
+**Copy.** In-app read-only notices now name both causes ("trial ended or the
+10-invoice limit reached"); the trial banner and plan panel distinguish the two
+by `readOnlyReason`; marketing says "14 days or 10 invoices".
+
+**Applied impact (verified against the linked project).** 114 trial owners
+exist; exactly **1** is now read-only for the ceiling, and the single `internal`
+owner at/over the cap stays writable. 55 triggers still point at the replaced
+guard function (same OID), `app.trial_invoice_cap()` returns 10, and
+`app.owner_is_writable()` fails open for an unknown owner.
+
+**Residual (resolved 2026-12-01).** `runRecurringGeneration` also runs as
+`service_role` and creates **drafts**. It is now paused for a lapsed account
+too: a due schedule whose workspace owner's trial or paid period has ended is
+skipped whole (no draft, no ledger row, `next_run_date` untouched), so the
+period stays due and resumes on upgrade. The pause anchors on the workspace
+owner, not the schedule row's `owner_id`, and fails open on a read error. With
+this, a lapsed account produces no automatic output at all — no reminders, no
+drafts.

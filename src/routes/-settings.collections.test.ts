@@ -54,7 +54,9 @@ describe("collections settings viewer guard", () => {
 	it("renders the read-only banner for a viewer or a lapsed account", () => {
 		expect(source).toContain("Read-only access");
 		expect(source).toContain("You are a viewer in this workspace");
-		expect(source).toContain("Your free trial ended.");
+		expect(source).toContain(
+			"Your free trial ended or you have reached the 10-invoice trial limit.",
+		);
 	});
 
 	it("keeps the current schedule values readable by a viewer", () => {

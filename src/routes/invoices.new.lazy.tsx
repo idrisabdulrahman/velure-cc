@@ -17,9 +17,9 @@ function NewInvoice() {
 				<CreateInvoicePanel mode="page" />
 			) : (
 				<p className="mt-6 rounded-md border border-warn-line bg-warn-soft px-4 py-3 text-sm leading-6 text-ink">
-					Your free trial ended, so invoices cannot be created. Reading,
-					exports, and workspace switching still work. Upgrade from Settings to
-					resume.
+					Your free trial ended or you have reached the 10-invoice trial limit,
+					so invoices cannot be created. Reading, exports, and workspace
+					switching still work. Upgrade from Settings to resume.
 				</p>
 			)}
 		</div>

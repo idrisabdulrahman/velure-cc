@@ -1,3 +1,5 @@
+import { isReminderSendingAllowed } from "#/lib/entitlement";
+import { rowToEntitlement } from "./data/entitlements";
 import { runReminderBatch } from "./data/reminders";
 import { sendQueuedEmails } from "./data/reminders-send-queue";
 import type { Supabase } from "./data/workspaces";
@@ -50,6 +52,11 @@ export type ReminderSweepSummary = {
 	sentCount: number;
 	skippedCount: number;
 	failedCount: number;
+	/**
+	 * Workspaces skipped because the owner's trial or paid period has lapsed.
+	 * Their queued events stay queued and resume after an upgrade.
+	 */
+	pausedCount: number;
 	sendEnabled: boolean;
 	errors: string[];
 	/**
@@ -259,6 +266,7 @@ export async function runReminderSweep(
 		sentCount: 0,
 		skippedCount: 0,
 		failedCount: 0,
+		pausedCount: 0,
 		sendEnabled,
 		errors: [],
 		nextCursor: cursor,
@@ -278,6 +286,38 @@ export async function runReminderSweep(
 	if (error) throw error;
 	const rows = (data ?? []) as Array<{ user_id: string }>;
 
+	// Pause the sweep for an owner whose trial or paid period has lapsed. This
+	// is ONE batched read per tick rather than one read per workspace, so the
+	// 50-subrequest ceiling is unaffected by the batch size. Owners with no
+	// entitlement row are simply absent from the set and stay swept, matching
+	// the database guard's fail-open on a missing row.
+	const pausedOwners = new Set<string>();
+	if (rows.length > 0) {
+		try {
+			const { data: entitlementRowsData, error: entitlementError } = await admin
+				.from("account_entitlements")
+				.select(
+					"owner_id,status,trial_started_at,trial_ends_at,plan,paid_until,renewal_reminder_sent_for,created_at,updated_at",
+				)
+				.in(
+					"owner_id",
+					rows.map((row) => row.user_id),
+				);
+			if (!entitlementError) {
+				for (const entitlementRow of entitlementRowsData ?? []) {
+					const entitlement = rowToEntitlement(entitlementRow);
+					if (!isReminderSendingAllowed(entitlement, now.getTime())) {
+						pausedOwners.add(entitlement.ownerId);
+					}
+				}
+			}
+		} catch {
+			// Fail open: a read failure must not silently stop every reminder.
+			// The next tick retries, and the database write guard still blocks
+			// any real tenant write for a lapsed account.
+		}
+	}
+
 	const deadline = Date.now() + budgetMs;
 	let processed = 0;
 	for (const row of rows) {
@@ -289,6 +329,16 @@ export async function runReminderSweep(
 		}
 		const userId = row.user_id;
 		summary.workspaceCount += 1;
+		if (pausedOwners.has(userId)) {
+			// Lapsed trial/paid period: skip scan, queue and send entirely. The
+			// cursor still advances and any queued events stay queued for when
+			// the account upgrades. No `reminder_runs` row is written because
+			// nothing ran.
+			summary.pausedCount += 1;
+			summary.nextCursor = userId;
+			processed += 1;
+			continue;
+		}
 		let scannedCount = 0;
 		let queuedCount = 0;
 		let escalatedCount = 0;
