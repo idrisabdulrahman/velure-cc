@@ -2005,6 +2005,37 @@ body {
   cursor: not-allowed;
 }
 
+/* ── Autofilled fields ─────────────────────────────────────────────────────
+ * The browser UA sheet paints an autofilled control with a background it marks
+ * `!important` and resolves from the OS colour scheme (Firefox:
+ * `-moz-autofill-background`; Chrome: `-internal-autofill-selected`), so an
+ * autofilled Email/Password field can render near-black on a light page while
+ * the same field is fine in another browser. Author CSS cannot change that
+ * background, but an inset box-shadow is painted above it, so we cover the
+ * field with the form-surface token and restore the label colour — the UA also
+ * forces `color: FieldText !important`, which `-webkit-text-fill-color`
+ * bypasses.
+ *
+ * This lives in `@layer base` on purpose: for `!important` declarations layer
+ * order is resolved before specificity, and `base` precedes the `utilities`
+ * layer that holds the Input component's own (transparent) `:-webkit-autofill`
+ * override, which Firefox also matches because it treats `:-webkit-autofill`
+ * as an alias of `:autofill`. */
+@layer base {
+  :is(input, textarea, select):autofill {
+    box-shadow: inset 0 0 0 1000px var(--hm-paper-2) !important;
+    -webkit-text-fill-color: var(--hm-ink) !important;
+  }
+
+  /* Keep the field covered while it holds the autofilled value and is focused,
+   * so the focus ring has to be re-added alongside the cover shadow. */
+  :is(input, textarea, select):autofill:focus-visible {
+    box-shadow:
+      inset 0 0 0 1000px var(--hm-paper-2),
+      0 0 0 2px var(--color-focus) !important;
+  }
+}
+
 .hm-btn--danger {
   background: var(--hm-danger);
   color: var(--hm-accent-ink);
