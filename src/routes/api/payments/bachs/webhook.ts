@@ -4,7 +4,10 @@ import {
 	parseBachsEvent,
 	verifyBachsWebhook,
 } from "#/server/bachs-invoices";
-import { parseBachsPlanEvent } from "#/server/bachs-plans";
+import {
+	isSandboxPlanGrantOwner,
+	parseBachsPlanEvent,
+} from "#/server/bachs-plans";
 import { grantPaidEntitlement } from "#/server/data/entitlement-grants";
 import {
 	consumeFixedWindowRateLimit,
@@ -65,12 +68,11 @@ export async function handle({ request }: { request: Request }) {
 	const config = bachsConfig();
 	const plan = parseBachsPlanEvent(event, Date.now(), config?.account);
 	if (plan) {
-		// A sandbox checkout is not a real payment. Only the live endpoint
-		// secret may clear read-only, otherwise a free sandbox purchase in a
-		// staging deployment that shares the production database would grant
-		// a real year of Pro. Acknowledge so Bachs stops retrying, but do not
-		// write an entitlement.
-		if (!liveSecret) {
+		// A sandbox checkout is not a real payment. On a public deployment a
+		// blanket sandbox grant would hand out free Pro, so sandbox fulfilment
+		// is fail-closed by default and only allowed for the explicit test
+		// owners in `BACHS_SANDBOX_PLAN_OWNERS`. A live payment always grants.
+		if (!liveSecret && !isSandboxPlanGrantOwner(plan.ownerId)) {
 			console.warn(
 				JSON.stringify({
 					event: "bachs_plan_ignored_non_live",
@@ -112,6 +114,7 @@ export async function handle({ request }: { request: Request }) {
 					plan: plan.plan,
 					period: plan.period,
 					checkout: plan.checkoutId,
+					mode: liveSecret ? "live" : "sandbox",
 					paidUntil: entitlement.paidUntil,
 					at: new Date().toISOString(),
 				}),

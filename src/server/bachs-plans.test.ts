@@ -3,6 +3,7 @@ import { parseBachsEvent } from "./bachs-invoices";
 import {
 	createBachsPlanCheckout,
 	isPlanPeriod,
+	isSandboxPlanGrantOwner,
 	PLAN_PERIOD_DAYS,
 	PRO_PLAN,
 	parseBachsPlanEvent,
@@ -278,5 +279,25 @@ describe("invoice/plan event separation", () => {
 				},
 			}),
 		).toBeNull();
+	});
+});
+
+describe("sandbox plan grant allowlist", () => {
+	afterEach(() => {
+		vi.unstubAllEnvs();
+	});
+
+	it("is fail-closed when the allowlist is unset or empty", () => {
+		expect(isSandboxPlanGrantOwner("owner-1")).toBe(false);
+		vi.stubEnv("BACHS_SANDBOX_PLAN_OWNERS", "  ,  ");
+		expect(isSandboxPlanGrantOwner("owner-1")).toBe(false);
+	});
+
+	it("matches only the exact owner ids in the comma-separated list", () => {
+		vi.stubEnv("BACHS_SANDBOX_PLAN_OWNERS", "owner-1, owner-2");
+		expect(isSandboxPlanGrantOwner("owner-1")).toBe(true);
+		expect(isSandboxPlanGrantOwner("owner-2")).toBe(true);
+		expect(isSandboxPlanGrantOwner("owner-")).toBe(false);
+		expect(isSandboxPlanGrantOwner("owner-1-extra")).toBe(false);
 	});
 });

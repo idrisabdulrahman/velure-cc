@@ -55,6 +55,23 @@ export function isPlanPeriod(value: unknown): value is PlanPeriod {
 	return value === "monthly" || value === "annual";
 }
 
+/**
+ * Owners that may receive Pro from a *sandbox* checkout.
+ *
+ * Sandbox money is not real, so on a public deployment a blanket sandbox grant
+ * would hand out free Pro. Sandbox fulfilment therefore stays fail-closed by
+ * default and is allowed only for the explicit test owner ids listed in
+ * `BACHS_SANDBOX_PLAN_OWNERS` (comma-separated). Live payments are unaffected.
+ */
+export function isSandboxPlanGrantOwner(ownerId: string): boolean {
+	const raw = process.env.BACHS_SANDBOX_PLAN_OWNERS ?? "";
+	return raw
+		.split(",")
+		.map((value) => value.trim())
+		.filter((value) => value.length > 0)
+		.includes(ownerId);
+}
+
 /** The NGN amount in whole naira for a billing period. */
 export function planAmount(period: PlanPeriod): number {
 	return period === "annual" ? PRO_PLAN.annual : PRO_PLAN.monthly;
@@ -201,7 +218,11 @@ export function parseBachsPlanEvent(
 	// `period_end` is computed at checkout creation and carried in metadata so a
 	// webhook replay maps to the same instant. It must still be bounded by the
 	// period that was actually paid for, otherwise metadata could grant years.
-	if (periodEnd - now > PLAN_PERIOD_DAYS[period] * DAY_MS + PLAN_PERIOD_GRACE_MS) return null;
+	if (
+		periodEnd - now >
+		PLAN_PERIOD_DAYS[period] * DAY_MS + PLAN_PERIOD_GRACE_MS
+	)
+		return null;
 
 	if (
 		data.status !== "completed" ||

@@ -269,6 +269,43 @@ it("never grants a real entitlement from a sandbox checkout", async () => {
 	expect(rpc).not.toHaveBeenCalled();
 });
 
+it("grants a sandbox checkout only for an allowlisted test owner", async () => {
+	vi.stubEnv("BACHS_WEBHOOK_SECRET", "sandbox-secret");
+	vi.stubEnv("BACHS_SANDBOX_PLAN_OWNERS", "owner-1, owner-2");
+	stubSandboxEnv();
+	rpc.mockResolvedValue({
+		data: {
+			owner_id: "owner-1",
+			status: "active",
+			plan: "pro",
+			paid_until: planCheckout.data.metadata.period_end,
+		},
+		error: null,
+	});
+	const response = await handle({
+		request: deliveryOf("sandbox-secret", planCheckout),
+	});
+	expect(response.status).toBe(200);
+	expect(await response.json()).toEqual({ received: true, plan: true });
+	expect(rpc).toHaveBeenCalledWith("grant_plan_entitlement", {
+		p_owner_id: "owner-1",
+		p_plan: "pro",
+		p_paid_until: planCheckout.data.metadata.period_end,
+	});
+});
+
+it("refuses a sandbox grant for an owner outside the allowlist", async () => {
+	vi.stubEnv("BACHS_WEBHOOK_SECRET", "sandbox-secret");
+	vi.stubEnv("BACHS_SANDBOX_PLAN_OWNERS", "owner-9");
+	stubSandboxEnv();
+	const response = await handle({
+		request: deliveryOf("sandbox-secret", planCheckout),
+	});
+	expect(response.status).toBe(200);
+	expect(await response.json()).toEqual({ received: true, plan: false });
+	expect(rpc).not.toHaveBeenCalled();
+});
+
 it("acknowledges, but never silently drops, a paid plan event the parser rejects", async () => {
 	// A live, signed `checkout.completed` whose period already lapsed (link left
 	// open past expiry). The invoice parser ignores plan metadata by design, so
@@ -304,6 +341,18 @@ const liveEnv = {
 
 function stubLiveEnv() {
 	for (const [key, value] of Object.entries(liveEnv)) vi.stubEnv(key, value);
+}
+
+const sandboxEnv = {
+	BACHS_API_KEY: "sk_sandbox_key",
+	BACHS_SANDBOX_WORKSPACE_ID: "workspace-a",
+	BACHS_SANDBOX_ACCOUNT_ID: "acct_sellerA",
+	BACHS_SANDBOX_PRODUCT_ID: "prod_a",
+	BACHS_SANDBOX_RETURN_ORIGIN: "https://invoicly.cv",
+};
+
+function stubSandboxEnv() {
+	for (const [key, value] of Object.entries(sandboxEnv)) vi.stubEnv(key, value);
 }
 
 it("grants a live plan bound to the deployment's own Bachs account", async () => {
