@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
 import { Resend } from "resend";
 import { formatMoney } from "#/features/invoices/format";
-import { escapeHtml, logEmailDeliveryFailure } from "./email-delivery";
+import { logEmailDeliveryFailure } from "./email-delivery";
 import { getServerEnv } from "./env";
 import { getMemberDirectoryPool } from "./member-directory";
+import { renderPlanActivatedEmail } from "./plan-notification-email";
 
 /**
  * Purchase confirmation for the one-time Invoicly Pro plan.
@@ -94,18 +95,20 @@ export async function notifyPlanActivated(input: PlanActivatedNotice) {
 		const until = formatPaidUntil(input.paidUntil);
 		const period = input.period === "annual" ? "annual" : "monthly";
 		const settingsUrl = `${getServerEnv("SITE_URL") ?? ""}/settings`;
+		const message = await renderPlanActivatedEmail({
+			planLabel: name,
+			period,
+			amount,
+			activeUntil: until,
+			manageUrl: settingsUrl,
+		});
 		const result = await new Resend(apiKey).emails.send(
 			{
 				from,
 				to,
-				subject: `${name} is active`,
-				text: [
-					`Thanks for upgrading — your ${name} plan is active until ${until}.`,
-					`Payment received: ${amount} for the ${period} period.`,
-					"Invoicly does not auto-renew, so nothing is charged again automatically.",
-					`We will email you before your access lapses. Manage your plan: ${settingsUrl}`,
-				].join("\n\n"),
-				html: `<div style="font-family:Arial,sans-serif;color:#111;line-height:1.5"><h2>${name} is active</h2><p>Thanks for upgrading — your <strong>${name}</strong> plan is active until <strong>${escapeHtml(until)}</strong>.</p><p>Payment received: <strong>${escapeHtml(amount)}</strong> for the ${escapeHtml(period)} period.</p><p>Invoicly does not auto-renew, so nothing is charged again automatically.</p><p>We will email you before your access lapses. <a href="${escapeHtml(settingsUrl)}">Manage your plan</a></p></div>`,
+				subject: message.subject,
+				text: message.text,
+				html: message.html,
 				tags: [{ name: "source", value: "plan-activated" }],
 			},
 			{ idempotencyKey: idempotencyKey(input.checkoutId) },

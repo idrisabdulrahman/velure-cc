@@ -28,6 +28,7 @@ import {
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { InvoiclySymbol } from "#/components/brand/invoicly-symbol";
 import { AccountTrialBanner } from "#/components/dashboard/account-trial-banner";
+import { PlanBadge } from "#/components/dashboard/plan-badge";
 import { ProfileDropdown } from "#/components/dashboard/profile-dropdown";
 import { CommandPalette } from "#/components/global-search/command-palette";
 import { RouteTransition } from "#/components/navigation/RouteTransition";
@@ -669,8 +670,9 @@ export function DashboardLayout() {
 					>
 						<InvoiclySymbol className="h-7 w-auto" />
 						<div>
-							<p className="text-[11px] font-bold uppercase tracking-[0.24em] text-ink">
+							<p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.24em] text-ink">
 								Invoicly
+								<PlanBadge />
 							</p>
 							<p className="text-xs text-ink-3">Operations workspace</p>
 						</div>

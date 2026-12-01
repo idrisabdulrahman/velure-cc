@@ -18,6 +18,7 @@ import {
 	isCollectibleStatus,
 } from "./data/invoice-balance";
 import type { Invoice } from "./data/invoices";
+import { FONT_BODY, FONT_NUM, T } from "./email-tokens";
 
 /**
  * Customer-facing reminder email templates, authored as React Email components.
@@ -90,33 +91,7 @@ export type RenderedReminderEmail = {
 	text: string;
 };
 
-/**
- * Inline hex mirrors of the light `.hm` tokens in `src/styles.css`. Email
- * clients do not understand oklch or CSS custom properties, so the brand
- * colours are re-encoded as the same values the light marketing surface ships.
- */
-const T = {
-	page: "#f4f4f2",
-	paper: "#ffffff",
-	paperSoft: "#fafaf9",
-	rule: "#e5e3e0",
-	ruleSoft: "#efedeb",
-	ink: "#171412",
-	ink2: "#57514b",
-	ink3: "#7d766f",
-	accent: "#e5483b",
-	warn: "#b07508",
-	warnSoft: "rgba(176,117,8,0.10)",
-	danger: "#d2392d",
-	dangerSoft: "rgba(210,57,45,0.08)",
-	info: "#1f7fb8",
-	infoSoft: "rgba(31,127,184,0.09)",
-} as const;
-
-const FONT_BODY =
-	"-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-const FONT_NUM =
-	"'IBM Plex Sans Condensed',ui-monospace,SFMono-Regular,Menlo,monospace";
+// Brand colours/type are shared with the billing emails (./email-tokens).
 
 function asTrimmedString(value: unknown): string | undefined {
 	return typeof value === "string" && value.trim() ? value.trim() : undefined;
