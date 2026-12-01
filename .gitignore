@@ -79,6 +79,8 @@ GEMINI.md
 
 # AI workflows, prompts, generated contracts and analysis
 prompts/
+# /brag launch-video output (Hyperframes composition + render, generated locally)
+brag-output/
 .bachs-research/
 EGM.md
 2026-11-05_DRIFT_REPORT.md
