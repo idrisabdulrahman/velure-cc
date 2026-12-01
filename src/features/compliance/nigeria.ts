@@ -459,8 +459,19 @@ export function normalizeNigeriaPhone(value?: string | null) {
 }
 
 export function formatNigerianDate(value: string | number | Date) {
-	const date =
-		value instanceof Date
+	// Stored invoice dates are calendar dates ("2026-12-01"), not instants.
+	// `new Date("2026-12-01")` is UTC midnight, so reading it with local
+	// getters shows the previous day on a negative-offset device (REL-05).
+	// Build the date from its calendar parts instead so 01/12 stays 01/12.
+	const calendarMatch =
+		typeof value === "string" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
+	const date = calendarMatch
+		? new Date(
+				Number(calendarMatch[1]),
+				Number(calendarMatch[2]) - 1,
+				Number(calendarMatch[3]),
+			)
+		: value instanceof Date
 			? value
 			: typeof value === "number"
 				? new Date(value)

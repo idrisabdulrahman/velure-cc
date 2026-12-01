@@ -126,7 +126,7 @@ describe("invoice editor rows", () => {
 			),
 		).toBe(5140);
 		const quantity = container.querySelector(
-			'input[type="number"][min="1"]',
+			'input[aria-label^="Quantity for line item"]',
 		) as HTMLInputElement;
 		await act(async () => {
 			Object.getOwnPropertyDescriptor(

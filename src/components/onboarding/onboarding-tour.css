@@ -1,0 +1,212 @@
+/*
+ * Invoicly onboarding tour — driver.js themed onto the locked --hm-* tokens.
+ *
+ * The popover and the checklist widget mount on <body>, which sits inside
+ * `<html class="dark">` in dark mode, so the `.dark` token overrides apply and
+ * both themes read correctly without a second palette here.
+ *
+ * Every rule is scoped by popoverClass / className (`.invoicly-tour`,
+ * `.invoicly-checklist`) so it outranks driver.js's own single-class rules
+ * regardless of stylesheet order.
+ */
+
+/* ── Tour popover ──────────────────────────────────────────────────────── */
+
+.driver-popover.invoicly-tour {
+	--driver-popover-font-family: var(--hm-font-body);
+	--driver-popover-bg: var(--hm-paper);
+	background-color: var(--hm-paper);
+	color: var(--hm-ink);
+	border: 1px solid var(--hm-rule);
+	border-radius: var(--hm-r-card);
+	box-shadow: var(--hm-shadow-lift);
+	max-width: min(360px, calc(100vw - 32px));
+	padding: 16px;
+}
+
+.driver-popover.invoicly-tour .driver-popover-title {
+	font-family: var(--hm-font-body);
+	font-size: 15px;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+	color: var(--hm-ink);
+}
+
+.driver-popover.invoicly-tour .driver-popover-description {
+	font-size: 13px;
+	line-height: 1.5;
+	color: var(--hm-ink-3);
+}
+
+.driver-popover.invoicly-tour .driver-popover-progress-text {
+	font-family: var(--hm-font-num);
+	font-size: 11px;
+	letter-spacing: 0.02em;
+	color: var(--hm-ink-3);
+}
+
+.driver-popover.invoicly-tour .driver-popover-close-btn {
+	color: var(--hm-ink-3);
+}
+
+.driver-popover.invoicly-tour .driver-popover-close-btn:hover,
+.driver-popover.invoicly-tour .driver-popover-close-btn:focus-visible {
+	color: var(--hm-ink);
+}
+
+.driver-popover.invoicly-tour .driver-popover-footer-btn {
+	background-color: var(--hm-paper-3);
+	color: var(--hm-ink);
+	border: 1px solid var(--hm-rule);
+	border-radius: var(--hm-r-btn);
+	font-family: var(--hm-font-body);
+	font-size: 12px;
+	font-weight: 500;
+	padding: 6px 12px;
+	text-shadow: none;
+}
+
+.driver-popover.invoicly-tour .driver-popover-footer-btn:hover,
+.driver-popover.invoicly-tour .driver-popover-footer-btn:focus-visible {
+	border-color: var(--hm-accent-line);
+	background-color: var(--hm-paper-4);
+}
+
+.driver-popover.invoicly-tour .driver-popover-next-btn,
+.driver-popover.invoicly-tour .driver-popover-done-btn {
+	background-color: var(--hm-accent);
+	border-color: var(--hm-accent);
+	color: var(--hm-accent-ink);
+}
+
+.driver-popover.invoicly-tour .driver-popover-next-btn:hover,
+.driver-popover.invoicly-tour .driver-popover-done-btn:hover,
+.driver-popover.invoicly-tour .driver-popover-next-btn:focus-visible,
+.driver-popover.invoicly-tour .driver-popover-done-btn:focus-visible {
+	background-color: var(--hm-accent-hi);
+	border-color: var(--hm-accent-hi);
+}
+
+.driver-popover.invoicly-tour .driver-popover-btn-disabled {
+	opacity: 0.5;
+}
+
+/* The arrow is a border, one rule per side; it must match the surface. */
+.driver-popover.invoicly-tour .driver-popover-arrow-side-left {
+	border-left-color: var(--hm-paper);
+}
+
+.driver-popover.invoicly-tour .driver-popover-arrow-side-right {
+	border-right-color: var(--hm-paper);
+}
+
+.driver-popover.invoicly-tour .driver-popover-arrow-side-top {
+	border-top-color: var(--hm-paper);
+}
+
+.driver-popover.invoicly-tour .driver-popover-arrow-side-bottom {
+	border-bottom-color: var(--hm-paper);
+}
+
+/* ── Get started checklist ─────────────────────────────────────────────── */
+
+.driver-checklist.invoicly-checklist {
+	--driver-checklist-color: var(--hm-accent);
+	--driver-popover-font-family: var(--hm-font-body);
+}
+
+.driver-checklist.invoicly-checklist .driver-checklist-launcher {
+	background-color: var(--hm-paper);
+	color: var(--hm-ink);
+	border: 1px solid var(--hm-rule);
+	border-radius: var(--hm-r-pill);
+	box-shadow: var(--hm-shadow-lift);
+	font-family: var(--hm-font-body);
+	font-size: 12px;
+	font-weight: 500;
+	padding: 8px 14px;
+}
+
+.driver-checklist.invoicly-checklist .driver-checklist-launcher:hover,
+.driver-checklist.invoicly-checklist .driver-checklist-launcher:focus-visible {
+	border-color: var(--hm-accent-line);
+	background-color: var(--hm-paper-2);
+}
+
+.driver-checklist.invoicly-checklist .driver-checklist-launcher-count {
+	font-family: var(--hm-font-num);
+	color: var(--hm-ink-3);
+}
+
+.driver-checklist.invoicly-checklist .driver-checklist-panel {
+	background-color: var(--hm-paper);
+	color: var(--hm-ink);
+	border: 1px solid var(--hm-rule);
+	border-radius: var(--hm-r-card);
+	box-shadow: var(--hm-shadow-lift);
+}
+
+.driver-checklist.invoicly-checklist .driver-checklist-title {
+	font-family: var(--hm-font-body);
+	font-size: 15px;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+	color: var(--hm-ink);
+}
+
+.driver-checklist.invoicly-checklist .driver-checklist-description,
+.driver-checklist.invoicly-checklist .driver-checklist-progress-text {
+	font-size: 12px;
+	color: var(--hm-ink-3);
+}
+
+.driver-checklist.invoicly-checklist .driver-checklist-close-btn {
+	color: var(--hm-ink-3);
+}
+
+.driver-checklist.invoicly-checklist .driver-checklist-close-btn:hover,
+.driver-checklist.invoicly-checklist .driver-checklist-close-btn:focus-visible {
+	color: var(--hm-ink);
+}
+
+.driver-checklist.invoicly-checklist .driver-checklist-item-trigger {
+	color: var(--hm-ink);
+	font-family: var(--hm-font-body);
+}
+
+.driver-checklist.invoicly-checklist .driver-checklist-item-title {
+	font-size: 13px;
+	font-weight: 500;
+}
+
+.driver-checklist.invoicly-checklist .driver-checklist-item-description {
+	font-size: 12px;
+	color: var(--hm-ink-3);
+}
+
+.driver-checklist.invoicly-checklist
+	.driver-checklist-item-done
+	.driver-checklist-item-title {
+	color: var(--hm-ink-3);
+	text-decoration: line-through;
+}
+
+.driver-checklist.invoicly-checklist .driver-checklist-check {
+	border-color: var(--hm-rule);
+}
+
+.driver-checklist.invoicly-checklist
+	.driver-checklist-item-done
+	.driver-checklist-check {
+	background-color: var(--hm-accent);
+	border-color: var(--hm-accent);
+	color: var(--hm-accent-ink);
+}
+
+.driver-checklist.invoicly-checklist .driver-checklist-progress-bar {
+	background-color: var(--hm-paper-3);
+}
+
+.driver-checklist.invoicly-checklist .driver-checklist-progress-fill {
+	background-color: var(--hm-accent);
+}

@@ -45,6 +45,27 @@ describe("local Supabase session token", () => {
 		).toBeNull();
 	});
 
+	it("bounds the minted JWT lifetime to five minutes", async () => {
+		// AUTH-11/12: the browser caches this bearer token and PostgREST accepts
+		// it until `exp`, independent of the Better Auth session. The lifetime
+		// is the server-side bound on how long a dead session can keep writing.
+		getAuthSessionFromRequest.mockResolvedValue({
+			user: { id: "k5-ttl" },
+			session: { id: "session" },
+		});
+		const { mintSupabaseAccessToken } = await import("./supabase-session");
+		const minted = await mintSupabaseAccessToken(
+			new Request("http://localhost"),
+		);
+		const publicKey = (globalThis as { testPublicKey?: CryptoKey })
+			.testPublicKey;
+		if (!publicKey) throw new Error("missing test public key");
+		const verified = await jwtVerify(minted?.accessToken ?? "", publicKey);
+		const iat = verified.payload.iat as number;
+		const exp = verified.payload.exp as number;
+		expect(exp - iat).toBe(5 * 60);
+	});
+
 	it("supports the project's legacy JWT secret", async () => {
 		delete process.env.SUPABASE_JWT_PRIVATE_JWK;
 		process.env.SUPABASE_JWT_SECRET = "legacy-supabase-jwt-secret";

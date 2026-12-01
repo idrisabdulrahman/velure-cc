@@ -374,20 +374,28 @@ type StoredExportLine = {
 	classificationCode: string;
 };
 
+/** Quantities carry up to three decimal places (hours, metres, kilograms). */
+const EXPORT_QUANTITY_SCALE = 1000n;
+
 function lineTotalKoboExact(quantity: number, unitPriceKobo: number): number {
-	return assertKobo(
-		Number(BigInt(quantity) * BigInt(unitPriceKobo)),
-		"line gross",
+	const scaledQuantity = BigInt(
+		Math.round(Math.max(0, quantity) * Number(EXPORT_QUANTITY_SCALE)),
 	);
+	const product = scaledQuantity * BigInt(unitPriceKobo);
+	const negative = product < 0n;
+	const magnitude = negative ? -product : product;
+	const rounded =
+		(magnitude * 2n + EXPORT_QUANTITY_SCALE) / (EXPORT_QUANTITY_SCALE * 2n);
+	return assertKobo(Number(negative ? -rounded : rounded), "line gross");
 }
 
 function storedLinesOf(row: ComplianceExportInvoiceRow): StoredExportLine[] {
 	const raw = Array.isArray(row.line_items) ? row.line_items : [];
 	return raw.map((entry) => {
 		const item = (entry ?? {}) as Record<string, unknown>;
-		// Legacy rows may carry malformed quantities; truncation keeps the
-		// money conservative (documented in EXPORT-FORMATS.md).
-		const quantity = Math.max(0, Math.trunc(numeric(item.quantity) ?? 0));
+		// Legacy rows may carry malformed quantities; keep a non-negative value and
+		// preserve the decimals (a 2.5-hour line must not export as 2).
+		const quantity = Math.max(0, numeric(item.quantity) ?? 0);
 		const unitPriceKobo = koboOfStored(item.price);
 		return {
 			name: typeof item.name === "string" ? item.name : "",

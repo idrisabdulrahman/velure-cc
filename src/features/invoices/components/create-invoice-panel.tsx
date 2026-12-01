@@ -307,6 +307,17 @@ function buildDueDate(termDays = 14, fromValue = buildIssueDate()) {
 	return toIsoDate(baseDate);
 }
 
+/**
+ * Quantities are decimals (hours, metres, kilograms), not whole numbers — a
+ * 2.5-hour line must bill 2.5 × price, not 2 × price. Round to three decimal
+ * places to keep the stored value exact and reject zero/negative/NaN.
+ */
+const MIN_QUANTITY = 0.001;
+function clampQuantity(value: number, fallback = 1): number {
+	if (!Number.isFinite(value) || value < MIN_QUANTITY) return fallback;
+	return Math.round(value * 1000) / 1000;
+}
+
 function generateInvoiceNumber(
 	settings?: {
 		name?: string;
@@ -779,6 +790,9 @@ export function CreateInvoicePanel({
 	const [autosaveStatus, setAutosaveStatus] = useState<AutosaveStatus>("idle");
 	const [blurredTaxLineIds, setBlurredTaxLineIds] = useState<string[]>([]);
 	const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({});
+	const [quantityDrafts, setQuantityDrafts] = useState<Record<string, string>>(
+		{},
+	);
 	const [lineItems, setLineItems] = useState<LineItem[]>([
 		createEmptyLineItem(),
 	]);
@@ -1016,7 +1030,7 @@ export function CreateInvoicePanel({
 			initialDraft.lineItems.map((item) => ({
 				id: `li-${crypto.randomUUID()}`,
 				name: item.name,
-				quantity: Math.max(1, Math.trunc(item.quantity)),
+				quantity: clampQuantity(item.quantity),
 				price: Math.max(0, item.price),
 				unit: item.unit,
 				vatCategory: item.vatCategory,
@@ -1472,7 +1486,7 @@ export function CreateInvoicePanel({
 		lineItems: lineItems.map((item) => ({
 			id: item.id,
 			name: item.name.trim(),
-			quantity: Math.max(1, item.quantity),
+			quantity: clampQuantity(item.quantity),
 			price: Math.max(0, item.price),
 			productId: item.productId,
 			unit: item.unit,
@@ -1844,7 +1858,7 @@ export function CreateInvoicePanel({
 		setLineItems((prev) =>
 			prev.map((item, itemIndex) =>
 				itemIndex === index
-					? { ...item, quantity: Math.max(1, item.quantity - 1) }
+					? { ...item, quantity: clampQuantity(item.quantity - 1) }
 					: item,
 			),
 		);
@@ -1853,7 +1867,9 @@ export function CreateInvoicePanel({
 	const incrementQuantity = (index: number) => {
 		setLineItems((prev) =>
 			prev.map((item, itemIndex) =>
-				itemIndex === index ? { ...item, quantity: item.quantity + 1 } : item,
+				itemIndex === index
+					? { ...item, quantity: clampQuantity(item.quantity + 1) }
+					: item,
 			),
 		);
 	};
@@ -1883,6 +1899,29 @@ export function CreateInvoicePanel({
 		const draft = priceDrafts[lineId] ?? String(fallbackPrice);
 		updateLine(index, { price: parsePriceInput(draft) });
 		setPriceDrafts((prev) => {
+			const next = { ...prev };
+			delete next[lineId];
+			return next;
+		});
+	};
+
+	const onQuantityFocus = (lineId: string, quantity: number) => {
+		setQuantityDrafts((prev) => ({ ...prev, [lineId]: String(quantity) }));
+	};
+
+	const onQuantityChange = (lineId: string, index: number, value: string) => {
+		const raw = sanitizeDecimalInput(value);
+		setQuantityDrafts((prev) => ({ ...prev, [lineId]: raw }));
+		const parsed = Number(raw);
+		if (Number.isFinite(parsed) && parsed >= MIN_QUANTITY) {
+			updateLine(index, { quantity: clampQuantity(parsed) });
+		}
+	};
+
+	const commitQuantityDraft = (lineId: string, index: number) => {
+		const draft = quantityDrafts[lineId] ?? "";
+		updateLine(index, { quantity: clampQuantity(Number(draft)) });
+		setQuantityDrafts((prev) => {
 			const next = { ...prev };
 			delete next[lineId];
 			return next;
@@ -2188,7 +2227,7 @@ export function CreateInvoicePanel({
 					.map((item) => ({
 						id: item.id,
 						name: item.name.trim(),
-						quantity: Math.max(1, item.quantity),
+						quantity: clampQuantity(item.quantity),
 						price: Math.max(0, item.price),
 						productId: item.productId,
 						unit: item.unit,
@@ -3393,31 +3432,25 @@ export function CreateInvoicePanel({
 																			<Minus className="h-3 w-3" />
 																		</button>
 																		<Input
-																			type="number"
-																			min={1}
-																			step={1}
+																			type="text"
+																			inputMode="decimal"
 																			aria-label={`Quantity for line item ${index + 1}`}
-																			value={item.quantity}
-																			onFocus={(e) => e.target.select()}
-																			onChange={(event) =>
-																				updateLine(index, {
-																					quantity: Math.max(
-																						1,
-																						Math.trunc(
-																							Number(event.target.value),
-																						) || 1,
-																					),
-																				})
+																			value={
+																				quantityDrafts[item.id] ??
+																				String(item.quantity)
 																			}
-																			onBlur={(event) =>
-																				updateLine(index, {
-																					quantity: Math.max(
-																						1,
-																						Math.trunc(
-																							Number(event.target.value),
-																						) || 1,
-																					),
-																				})
+																			onFocus={() =>
+																				onQuantityFocus(item.id, item.quantity)
+																			}
+																			onChange={(event) =>
+																				onQuantityChange(
+																					item.id,
+																					index,
+																					event.target.value,
+																				)
+																			}
+																			onBlur={() =>
+																				commitQuantityDraft(item.id, index)
 																			}
 																			className="h-9 w-[42px] border-rule bg-paper px-0 text-center text-[13px] font-mono text-ink"
 																		/>
@@ -3830,6 +3863,18 @@ export function CreateInvoicePanel({
 							</div>
 
 							<div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-rule bg-paper px-6 py-3 @md:px-7">
+								{/* UX-06 / INV-09: the reason Preview is disabled must be
+								    readable, not hidden in a tooltip or aria-label. */}
+								{!canIssue && submitBlockerText && hasMeaningfulDraft ? (
+									<p
+										role="status"
+										aria-live="polite"
+										data-testid="invoice-submit-blocker"
+										className="w-full text-[12px] leading-snug text-ink-2"
+									>
+										{submitBlockerText}
+									</p>
+								) : null}
 								<div className="flex flex-wrap items-center gap-2">
 									<DropdownMenu>
 										<DropdownMenuTrigger asChild>

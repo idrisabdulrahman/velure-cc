@@ -93,6 +93,48 @@ const BUDGET_SWITCH = "SCHEDULER_REMINDER_SWEEP_BUDGET_MS";
 const SWEEP_JOB_NAME = "reminder_sweep";
 
 /**
+ * EML-07: Nigeria is UTC+1 year-round (WAT, no DST), but the cron fires every
+ * 10 minutes in UTC and used to send reminders around the clock — a live sample
+ * showed 14 of the last 17 delivered reminders landing 00:00–06:00 UTC
+ * (01:00–04:00 WAT). Automatic sending now waits for Nigerian business hours,
+ * and the scan calendar day is read in WAT too so a reminder due "today" is not
+ * queued a day early between 23:00 and midnight UTC (REL-05).
+ */
+const REMINDER_WAT_OFFSET_MS = 60 * 60 * 1000;
+/** 08:00 WAT, inclusive. */
+const REMINDER_SEND_WINDOW_START_HOUR = 8;
+/** 18:00 WAT, exclusive. */
+const REMINDER_SEND_WINDOW_END_HOUR = 18;
+const IGNORE_SEND_WINDOW_SWITCH = "SCHEDULER_REMINDER_IGNORE_SEND_WINDOW";
+
+/** The WAT (UTC+1) calendar date `YYYY-MM-DD` for an instant. */
+export function watDateOnly(now: Date): string {
+	return new Date(now.getTime() + REMINDER_WAT_OFFSET_MS)
+		.toISOString()
+		.slice(0, 10);
+}
+
+/**
+ * Whether automatic reminder email may leave right now: 08:00–18:00 WAT, any
+ * day. Events that come due overnight stay `queued` and drain on the first
+ * in-window tick; the scan still runs so the queue is ready. Setting
+ * `SCHEDULER_REMINDER_IGNORE_SEND_WINDOW=true` restores 24/7 sending.
+ *
+ * Weekends are deliberately not excluded: the defect was night-time delivery,
+ * and a blanket weekend gap would strand reminders queued on Saturday evening
+ * until Monday.
+ */
+export function isWithinReminderSendWindow(now: Date): boolean {
+	if (process.env[IGNORE_SEND_WINDOW_SWITCH] === "true") return true;
+	const wat = new Date(now.getTime() + REMINDER_WAT_OFFSET_MS);
+	const hour = wat.getUTCHours();
+	return (
+		hour >= REMINDER_SEND_WINDOW_START_HOUR &&
+		hour < REMINDER_SEND_WINDOW_END_HOUR
+	);
+}
+
+/**
  * The ONE read of the automatic-sending switch, so the settings UI and the
  * sweep can never disagree. Returns a plain boolean; the raw env value never
  * leaves the server.
@@ -174,9 +216,15 @@ export async function runReminderSweep(
 	const admin =
 		options.admin ?? (getSupabaseAdminClient() as unknown as Supabase);
 	const now = options.now ?? new Date();
-	const today = now.toISOString().slice(0, 10);
+	// The business calendar is Nigerian, so "today" is the WAT day, not the UTC
+	// day (REL-05): otherwise a reminder is queued a day early between 23:00 and
+	// midnight UTC and the run is filed under the wrong date.
+	const today = watDateOnly(now);
 	const timestamp = now.toISOString();
 	const sendEnabled = options.send ?? isAutomaticReminderSendingEnabled();
+	// Sends wait for Nigerian business hours; scans run around the clock so the
+	// queue is ready when the window opens (EML-07).
+	const sendWindowOpen = sendEnabled && isWithinReminderSendWindow(now);
 	const batchSize =
 		options.batchSize ??
 		positiveInt(
@@ -195,7 +243,10 @@ export async function runReminderSweep(
 		positiveInt(process.env[BUDGET_SWITCH], REMINDER_SWEEP_DEFAULT_BUDGET_MS);
 	const sendBudget =
 		options.sendBudget ??
-		positiveInt(process.env[SEND_BUDGET_SWITCH], REMINDER_SWEEP_DEFAULT_SEND_BUDGET);
+		positiveInt(
+			process.env[SEND_BUDGET_SWITCH],
+			REMINDER_SWEEP_DEFAULT_SEND_BUDGET,
+		);
 	const cursor =
 		options.cursor === undefined
 			? await readPreviousCursor(admin)
@@ -250,13 +301,16 @@ export async function runReminderSweep(
 			let sentCount = 0;
 			let skippedCount = 0;
 			let note: string | null = null;
-			if (sendEnabled) {
+			if (sendWindowOpen) {
 				const delivery = await sendQueuedEmails(admin, userId, {
 					maxSends: Math.max(0, sendBudget - summary.sentCount),
 				});
 				sentCount = delivery.sent;
 				skippedCount = delivery.skipped;
 				note = (delivery as { reason?: string }).reason ?? "Automatic sweep.";
+			} else if (sendEnabled) {
+				note =
+					"Outside the 08:00–18:00 WAT reminder window; queued for the next in-window tick.";
 			} else {
 				note = `Automatic sending is off (${SEND_SWITCH}).`;
 			}

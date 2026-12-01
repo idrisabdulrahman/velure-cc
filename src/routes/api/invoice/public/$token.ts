@@ -18,8 +18,11 @@ const get = withRequestObservability(
 );
 
 const post = withRequestObservability(
-	async (_requestId: string, { params }: { params: { token: string } }) => {
-		const result = await recordPublicInvoiceView(params.token);
+	async (
+		_requestId: string,
+		{ request, params }: { request: Request; params: { token: string } },
+	) => {
+		const result = await recordPublicInvoiceView(params.token, request);
 		return Response.json(result, { status: result.ok ? 200 : 404 });
 	},
 );

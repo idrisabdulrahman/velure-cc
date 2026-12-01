@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { LogOut, Settings } from "lucide-react";
+import { Compass, LogOut, Settings } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "#/components/ui/avatar";
 import {
 	DropdownMenu,
@@ -8,6 +8,7 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "#/components/ui/dropdown-menu";
+import { startProductTour } from "#/lib/onboarding/tour-bus";
 
 type ProfileDropdownProps = {
 	name: string | null | undefined;
@@ -68,6 +69,14 @@ export function ProfileDropdown({
 				</div>
 
 				<DropdownMenuSeparator className="my-2 bg-rule" />
+
+				<DropdownMenuItem
+					onClick={() => startProductTour()}
+					className="group flex cursor-pointer items-center gap-2 rounded-[var(--hm-r-input)] border border-transparent p-3 transition-colors hover:border-rule hover:bg-paper-2 focus:bg-brand-soft"
+				>
+					<Compass className="h-4 w-4 text-ink-3 group-hover:text-ink" />
+					<span className="text-sm font-medium leading-tight">Take a tour</span>
+				</DropdownMenuItem>
 
 				<DropdownMenuItem asChild>
 					<Link

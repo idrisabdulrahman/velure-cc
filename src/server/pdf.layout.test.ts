@@ -342,6 +342,46 @@ describe("invoice PDF layout", () => {
 		expect(text).toContain("₦519,400.00");
 	});
 
+	it("numbers every page of a multi-page invoice", async () => {
+		const longName = Array.from(
+			{ length: 40 },
+			(_, index) => `Deliverable ${index + 1} with a detailed description`,
+		).join(" ");
+		const bytes = await renderInvoicePdfDocument(
+			await render(
+				buildIssuedInvoice({
+					lineItems: [
+						{
+							id: "line-1",
+							name: longName,
+							quantity: 1,
+							price: 530_000,
+						},
+					],
+				}),
+			),
+		);
+
+		const pdf = await PDFDocument.load(bytes);
+		const pageCount = pdf.getPageCount();
+		expect(pageCount).toBeGreaterThan(1);
+
+		const text = await extractPdfText(bytes);
+		for (let index = 1; index <= pageCount; index += 1) {
+			expect(text).toContain(`Page ${index} of ${pageCount}`);
+		}
+	});
+
+	it("omits the page label on a single-sheet invoice", async () => {
+		const bytes = await renderInvoicePdfDocument(
+			await render(buildIssuedInvoice()),
+		);
+
+		const pdf = await PDFDocument.load(bytes);
+		expect(pdf.getPageCount()).toBe(1);
+		expect(await extractPdfText(bytes)).not.toContain("Page 1 of 1");
+	});
+
 	it("prints on A4 by default and switches to US Letter when selected", async () => {
 		const a4 = await pageSizes(
 			await renderInvoicePdfDocument(await render(buildIssuedInvoice())),

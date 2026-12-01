@@ -28,6 +28,11 @@ import type {
 } from "#/server/data/payments";
 
 export const Route = createFileRoute("/i/$token")({
+	// A buyer's invoice link carries a bearer token. It must never be indexed,
+	// so the document declares noindex even if a crawler finds the URL.
+	head: () => ({
+		meta: [{ name: "robots", content: "noindex, nofollow" }],
+	}),
 	component: PublicInvoicePage,
 });
 

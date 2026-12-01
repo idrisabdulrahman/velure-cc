@@ -1602,16 +1602,24 @@ body {
 }
 
 /* getinboxzero.com CTA treatment: primary = black pill, white type; secondary
- * = white pill with a gray border and a barely-there shadow. */
+ * = white pill with a gray border and a barely-there shadow.
+ *
+ * The fill is `--hm-ink`, which flips to near-white in `.dark .hm-app`, so the
+ * label must flip with it: `--hm-paper` inverts alongside the fill (near-white
+ * on the dark pill in light mode, near-black on the light pill in dark mode).
+ * A hardcoded `#fff` label made the button illegible in dark mode (white on
+ * white). Hover mixes one step toward paper so it darkens the light pill in
+ * light mode and lightens the dark pill in dark mode — never a `dark:` variant
+ * and never a hex (design.md § App surface / CTA voice). */
 .hm-btn--primary {
   background: var(--hm-ink);
-  color: #ffffff;
+  color: var(--hm-paper);
   border: 1px solid var(--hm-ink);
 }
 
 .hm-btn--primary:hover {
-  background: #2f2b28;
-  border-color: #2f2b28;
+  background: color-mix(in oklab, var(--hm-ink) 88%, var(--hm-paper));
+  border-color: color-mix(in oklab, var(--hm-ink) 88%, var(--hm-paper));
 }
 
 .hm-btn--ghost {
@@ -1995,6 +2003,37 @@ body {
   background: var(--hm-paper-2);
   color: var(--hm-ink-3);
   cursor: not-allowed;
+}
+
+/* ── Autofilled fields ─────────────────────────────────────────────────────
+ * The browser UA sheet paints an autofilled control with a background it marks
+ * `!important` and resolves from the OS colour scheme (Firefox:
+ * `-moz-autofill-background`; Chrome: `-internal-autofill-selected`), so an
+ * autofilled Email/Password field can render near-black on a light page while
+ * the same field is fine in another browser. Author CSS cannot change that
+ * background, but an inset box-shadow is painted above it, so we cover the
+ * field with the form-surface token and restore the label colour — the UA also
+ * forces `color: FieldText !important`, which `-webkit-text-fill-color`
+ * bypasses.
+ *
+ * This lives in `@layer base` on purpose: for `!important` declarations layer
+ * order is resolved before specificity, and `base` precedes the `utilities`
+ * layer that holds the Input component's own (transparent) `:-webkit-autofill`
+ * override, which Firefox also matches because it treats `:-webkit-autofill`
+ * as an alias of `:autofill`. */
+@layer base {
+  :is(input, textarea, select):autofill {
+    box-shadow: inset 0 0 0 1000px var(--hm-paper-2) !important;
+    -webkit-text-fill-color: var(--hm-ink) !important;
+  }
+
+  /* Keep the field covered while it holds the autofilled value and is focused,
+   * so the focus ring has to be re-added alongside the cover shadow. */
+  :is(input, textarea, select):autofill:focus-visible {
+    box-shadow:
+      inset 0 0 0 1000px var(--hm-paper-2),
+      0 0 0 2px var(--color-focus) !important;
+  }
 }
 
 .hm-btn--danger {

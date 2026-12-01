@@ -775,8 +775,21 @@ export function rowToInvoiceDoc(row: InvoiceRow) {
 
 /** Port of convex/invoices.ts mapInvoice — derived status + amounts. */
 export function mapInvoice(invoice: any): Invoice {
-	const total = invoiceAmount(invoice);
-	const paymentAmount = legacyPaymentAmount(invoice, total);
+	// Resolve the effective compliance snapshot ONCE, before deriving the total,
+	// so a legacy/imported row with a NULL compliance column is valued with the
+	// same default (VAT applied) that the UI, PDF and payment snapshot use.
+	// Deriving `total` from the raw NULL compliance first would map a pre-VAT
+	// total while `compliance.netPayable` / `collectionAmount` show the
+	// VAT-inclusive value, splitting the money path.
+	const compliance =
+		invoice.compliance ??
+		defaultCompliance({
+			customerName: invoice.customerName,
+			lineItems: invoice.lineItems ?? [],
+		});
+	const valued = { ...invoice, compliance };
+	const total = invoiceAmount(valued);
+	const paymentAmount = legacyPaymentAmount(valued, total);
 	// WP8/C2: expose the TRUTHFUL delivery evidence only (stored `delivered_at`
 	// plus lifecycle delivery), mirroring `public.invoice_is_issued`
 	// (20261020000000). The status-based `updatedAt` fallback in
@@ -789,7 +802,7 @@ export function mapInvoice(invoice: any): Invoice {
 		invoice.deliveredAt ??
 		invoice.lifecycle?.emailDeliveredAt ??
 		invoice.lifecycle?.sentAt;
-	const status = getDerivedInvoiceStatus(invoice);
+	const status = getDerivedInvoiceStatus(valued);
 
 	return {
 		id: invoice.id,
@@ -844,12 +857,7 @@ export function mapInvoice(invoice: any): Invoice {
 		notes: invoice.notes,
 		internalNotes: invoice.internalNotes,
 		lineItems: invoice.lineItems,
-		compliance:
-			invoice.compliance ??
-			defaultCompliance({
-				customerName: invoice.customerName,
-				lineItems: invoice.lineItems ?? [],
-			}),
+		compliance,
 		fiscalization:
 			invoice.fiscalization ??
 			((
@@ -958,17 +966,6 @@ export function parseFutureSchedule(value: string | undefined, now: number) {
 // List / summary helpers
 // ---------------------------------------------------------------------------
 
-function hasInvoiceListPostFilters(args: InvoiceListArgs) {
-	const status = args.status && args.status !== "all" ? args.status : null;
-	return Boolean(
-		(args.q ?? "").trim() ||
-			(args.customer ?? "").trim() ||
-			(args.type && args.type !== "all") ||
-			(args.documentType && args.documentType !== "all") ||
-			(status !== null && (args.dueDateFrom || args.dueDateTo)),
-	);
-}
-
 function offsetFromCursor(cursor: string | null | undefined) {
 	if (!cursor?.startsWith("offset:")) return 0;
 	const offset = Number(cursor.slice("offset:".length));
@@ -1027,20 +1024,56 @@ function filterInvoiceListRows(invoices: any[], args: InvoiceListArgs) {
 }
 
 /** Fetch the workspace's invoices (RLS-scoped to the active workspace). */
+/**
+ * PostgREST caps a single response at `max-rows` (1,000 in this project), so a
+ * bare `select("*")` silently returned the newest 1,000 rows and the list
+ * reported "Showing 25 of 1000" while a search for invoice 1,500 found nothing
+ * (REL-06). The read now walks explicit `Range` windows until a short page,
+ * which is the documented PostgREST way past the cap.
+ *
+ * `INVOICE_LIST_MAX_ROWS` is a hard ceiling so one pathological workspace
+ * cannot exhaust the Worker's subrequest budget; hitting it logs a warning
+ * instead of truncating silently.
+ */
+const INVOICE_LIST_FETCH_PAGE_SIZE = 1000;
+const INVOICE_LIST_MAX_ROWS = 20_000;
+
 async function fetchWorkspaceInvoiceRows(
 	client: Supabase,
 	workspaceId: string,
 ) {
-	const { data, error } = await client
-		.from("invoices")
-		.select("*")
-		.eq("workspace_id", workspaceId)
-		.is("deleted_at", null)
-		.order("updated_at", { ascending: false });
-	if (error) throw error;
-	return (data ?? []).map((row) =>
-		rowToInvoiceDoc(row as unknown as InvoiceRow),
+	const rows: InvoiceRow[] = [];
+	for (
+		let from = 0;
+		from < INVOICE_LIST_MAX_ROWS;
+		from += INVOICE_LIST_FETCH_PAGE_SIZE
+	) {
+		const { data, error } = await client
+			.from("invoices")
+			.select("*")
+			.eq("workspace_id", workspaceId)
+			.is("deleted_at", null)
+			.order("updated_at", { ascending: false })
+			// Stable tiebreak so paging cannot skip or repeat a row when two
+			// invoices share an `updated_at`.
+			.order("id", { ascending: true })
+			.range(from, from + INVOICE_LIST_FETCH_PAGE_SIZE - 1);
+		if (error) throw error;
+		const batch = (data ?? []) as unknown as InvoiceRow[];
+		rows.push(...batch);
+		if (batch.length < INVOICE_LIST_FETCH_PAGE_SIZE) {
+			return rows.map((row) => rowToInvoiceDoc(row));
+		}
+	}
+	console.warn(
+		JSON.stringify({
+			level: "warn",
+			event: "invoice_list_fetch_truncated",
+			workspaceId,
+			limit: INVOICE_LIST_MAX_ROWS,
+		}),
 	);
+	return rows.map((row) => rowToInvoiceDoc(row));
 }
 
 export function paginateInvoiceRows(
@@ -1304,15 +1337,11 @@ export async function listPage(
 	);
 	const rows = await fetchWorkspaceInvoiceRows(client, workspaceId);
 
-	if (hasInvoiceListPostFilters(args)) {
-		return paginateInvoiceRows(
-			filterInvoiceListRows(rows, args),
-			args,
-			pageSize,
-		);
-	}
-
-	return paginateInvoiceRows(rows, args, pageSize);
+	// `fetchWorkspaceInvoiceRows` reads every live row and pushes no filter to
+	// SQL, so the list must post-filter on every path. A status-only filter
+	// used to skip this branch, which left the table showing mixed statuses
+	// while the summary counts were filtered (INV-15).
+	return paginateInvoiceRows(filterInvoiceListRows(rows, args), args, pageSize);
 }
 
 export async function listSummary(
@@ -2400,7 +2429,7 @@ export async function updateStatus(
 			throw new Error("A paid invoice cannot be canceled.");
 		}
 		const canceledAt = current.canceledAt ?? Date.now();
-		const { error } = await client
+		const { data: canceledRows, error } = await client
 			.from("invoices")
 			.update(
 				toUpdate({
@@ -2410,10 +2439,18 @@ export async function updateStatus(
 				}),
 			)
 			.eq("id", args.id)
-			.eq("workspace_id", workspaceId);
+			.eq("workspace_id", workspaceId)
+			// Atomic against a concurrent payment: only a still-unpaid,
+			// still-live invoice can be canceled.
+			.is("paid_at", null)
+			.is("canceled_at", null)
+			.select("id");
 		// Was unchecked before G1; fail-closed now so the cancel audit row
 		// only records a cancel that actually committed.
 		if (error) throw error;
+		if (!canceledRows || canceledRows.length === 0) {
+			throw new Error("A paid invoice cannot be canceled.");
+		}
 		await recordInvoiceAudit(client, userId, {
 			action: "invoice.cancel",
 			resourceId: args.id,
@@ -2425,9 +2462,16 @@ export async function updateStatus(
 	}
 
 	if (args.status === "paid") {
+		// Symmetric with the cancel guard below: settling a canceled invoice
+		// would leave it both paid and canceled. The `.is("canceled_at", null)`
+		// filter makes the check atomic against a concurrent void, so the
+		// winning writer is the only one that commits.
+		if (getDerivedInvoiceStatus(current) === "canceled") {
+			throw new Error("A canceled invoice cannot be marked paid.");
+		}
 		const total = invoiceAmount(current);
 		const existingPayment = legacyPaymentAmount(current, total);
-		const { error } = await client
+		const { data: paidRows, error } = await client
 			.from("invoices")
 			.update(
 				toUpdate({
@@ -2449,8 +2493,13 @@ export async function updateStatus(
 				}),
 			)
 			.eq("id", args.id)
-			.eq("workspace_id", workspaceId);
+			.eq("workspace_id", workspaceId)
+			.is("canceled_at", null)
+			.select("id");
 		if (error) throw error;
+		if (!paidRows || paidRows.length === 0) {
+			throw new Error("A canceled invoice cannot be marked paid.");
+		}
 		// C3: money crossing into a not-yet-issued invoice takes it past the
 		// draft boundary — that first crossing is an issuance and is logged as
 		// one; settling an already-issued invoice stays an edit. Marking an
@@ -3011,6 +3060,23 @@ export async function deleteEmptyDrafts(
 	return { deleted: candidates.length };
 }
 
+/**
+ * Duplicating an invoice produces a NEW draft dated today, never a copy of the
+ * source's dates — otherwise a duplicate of an old invoice is born overdue and
+ * silently wrong. Matches what the builder does for a new invoice: issue today,
+ * due after the workspace's payment terms.
+ */
+function todayInWestAfrica(now: number): string {
+	// Africa/Lagos is UTC+01:00 all year; there is no daylight-saving shift.
+	return new Date(now + 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+function addDaysToIsoDate(isoDate: string, days: number): string {
+	const date = new Date(`${isoDate}T00:00:00.000Z`);
+	date.setUTCDate(date.getUTCDate() + Math.max(0, Math.round(days)));
+	return date.toISOString().slice(0, 10);
+}
+
 export async function duplicate(
 	client: Supabase,
 	userId: string,
@@ -3032,6 +3098,8 @@ export async function duplicate(
 		candidateInvoiceNumber(plan),
 	);
 	const now = Date.now();
+	const issueDate = todayInWestAfrica(now);
+	const dueDate = addDaysToIsoDate(issueDate, source.paymentTermsDays ?? 14);
 
 	const doc: DraftDoc = {
 		token: `pub-${crypto.randomUUID()}`,
@@ -3050,8 +3118,8 @@ export async function duplicate(
 		dateFormat: source.dateFormat ?? "iso",
 		paymentTermsDays: source.paymentTermsDays ?? 14,
 		template: source.template ?? "Default",
-		issueDate: source.issueDate,
-		dueDate: source.dueDate,
+		issueDate,
+		dueDate,
 		paymentAmount: 0,
 		paymentDetails: source.paymentDetails,
 		paymentLink: source.paymentLink,

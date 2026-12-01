@@ -4,6 +4,7 @@ import {
 	getInvoiceByToken,
 	isWellFormedPublicInvoiceToken,
 	recordPublicInvoiceView,
+	shouldTrackPublicInvoiceView,
 } from "./public-invoice-repository";
 
 vi.mock("#/server/supabase", () => ({
@@ -98,7 +99,7 @@ describe("public invoice repository", () => {
 					template_settings: null,
 					top_block: null,
 					bottom_block: null,
-					compliance: null,
+					compliance: { netPayable: 100 },
 					fiscalization: null,
 					lifecycle: {},
 					created_at: "2026-08-27T09:00:00.000Z",
@@ -233,6 +234,68 @@ describe("public invoice repository", () => {
 		expect(result).toEqual({ ok: true, alreadyTracked: true });
 		expect(from).not.toHaveBeenCalled();
 		expect(log).not.toHaveBeenCalled();
+	});
+
+	describe("shouldTrackPublicInvoiceView (PUB-07)", () => {
+		function requestWith(headers: Record<string, string>) {
+			return new Request("https://invoicly.cv/api/invoice/public/tok", {
+				method: "POST",
+				headers,
+			});
+		}
+
+		it("ignores the seller opening their own signed-in invoice", () => {
+			const request = requestWith({
+				"user-agent": "Mozilla/5.0 (Macintosh)",
+				cookie: "better-auth.session_token=abc.def",
+			});
+
+			expect(shouldTrackPublicInvoiceView(request)).toBe(false);
+		});
+
+		it("ignores link-preview and crawler traffic", () => {
+			for (const userAgent of [
+				"",
+				"Googlebot/2.1 (+http://www.google.com/bot.html)",
+				"WhatsApp/2.23",
+				"facebookexternalhit/1.1",
+				"TelegramBot (like TwitterBot)",
+				"curl/8.4.0",
+				"node-fetch/1.0",
+			]) {
+				expect(
+					shouldTrackPublicInvoiceView(
+						requestWith({ "user-agent": userAgent }),
+					),
+					JSON.stringify(userAgent),
+				).toBe(false);
+			}
+		});
+
+		it("counts an anonymous browser open", () => {
+			const request = requestWith({
+				"user-agent":
+					"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) AppleWebKit/605.1.15 Safari/604.1",
+			});
+
+			expect(shouldTrackPublicInvoiceView(request)).toBe(true);
+		});
+	});
+
+	it("does not record a view the gate rejects", async () => {
+		const rpc = vi.fn(() => {
+			throw new Error("a gated view must not reach the RPC");
+		});
+		vi.mocked(getSupabaseAdminClient).mockReturnValue({ rpc } as never);
+		const botRequest = new Request("https://invoicly.cv/x", {
+			method: "POST",
+			headers: { "user-agent": "Googlebot/2.1" },
+		});
+
+		await expect(
+			recordPublicInvoiceView("public-token", botRequest),
+		).resolves.toEqual({ ok: true, alreadyTracked: false });
+		expect(rpc).not.toHaveBeenCalled();
 	});
 
 	describe("isWellFormedPublicInvoiceToken", () => {

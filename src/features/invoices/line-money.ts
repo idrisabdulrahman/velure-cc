@@ -20,11 +20,33 @@ export function priceToKobo(value: string | number): number {
 	return Number(signed);
 }
 
-export function lineTotalKobo({ quantity, price }: PricedLine): number {
-	if (!Number.isSafeInteger(quantity) || quantity < 0) {
-		throw new RangeError("Quantity must be a non-negative whole number.");
+/**
+ * Quantities are decimals with up to three places (hours, metres, kilograms),
+ * not whole numbers. They are scaled to integers before the line total is
+ * computed so `quantity × price` never goes through binary floating point.
+ */
+const QUANTITY_SCALE = 1000n;
+
+function quantityToScaled(value: number): bigint {
+	if (!Number.isFinite(value) || value < 0) {
+		throw new RangeError("Quantity must be a non-negative number.");
 	}
-	const total = BigInt(quantity) * BigInt(priceToKobo(price));
+	const scaled = BigInt(Math.round(value * Number(QUANTITY_SCALE)));
+	if (scaled < 0n) {
+		throw new RangeError("Quantity must be a non-negative number.");
+	}
+	return scaled;
+}
+
+export function lineTotalKobo({ quantity, price }: PricedLine): number {
+	const scaledQuantity = quantityToScaled(quantity);
+	const priceMinor = BigInt(priceToKobo(price));
+	const product = scaledQuantity * priceMinor;
+	const negative = product < 0n;
+	const magnitude = negative ? -product : product;
+	// Round half away from zero back to minor units.
+	const rounded = (magnitude * 2n + QUANTITY_SCALE) / (QUANTITY_SCALE * 2n);
+	const total = negative ? -rounded : rounded;
 	if (
 		total > BigInt(Number.MAX_SAFE_INTEGER) ||
 		total < BigInt(Number.MIN_SAFE_INTEGER)

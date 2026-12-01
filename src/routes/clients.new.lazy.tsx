@@ -70,6 +70,10 @@ function NewClient() {
 	const [state, setState] = useState<FormState>(initialState);
 	const [submitting, setSubmitting] = useState(false);
 	const [attemptedSubmit, setAttemptedSubmit] = useState(false);
+	// UX-06: the submit button is disabled while the name is empty, so a click
+	// can never set `attemptedSubmit`. Track the field being left (or cleared)
+	// so "Client name is required" is actually reachable.
+	const [nameTouched, setNameTouched] = useState(false);
 
 	const nameError =
 		state.name.trim().length === 0 ? "Client name is required" : "";
@@ -81,7 +85,7 @@ function NewClient() {
 			: /^\S+@\S+\.\S+$/.test(state.email.trim())
 				? ""
 				: "Please enter a valid email";
-	const visibleNameError = attemptedSubmit ? nameError : "";
+	const visibleNameError = attemptedSubmit || nameTouched ? nameError : "";
 	const visibleEmailError =
 		attemptedSubmit || state.email.trim().length > 0 ? emailError : "";
 
@@ -187,6 +191,7 @@ function NewClient() {
 												name: event.target.value,
 											}))
 										}
+										onBlur={() => setNameTouched(true)}
 										className={inputClass}
 										placeholder="Client name"
 									/>
@@ -210,6 +215,8 @@ function NewClient() {
 									error={visibleEmailError}
 								>
 									<Input
+										type="email"
+										autoComplete="email"
 										value={state.email}
 										onChange={(event) =>
 											setState((prev) => ({
@@ -223,6 +230,9 @@ function NewClient() {
 								</Field>
 								<Field label="Phone">
 									<Input
+										type="tel"
+										inputMode="tel"
+										autoComplete="tel"
 										value={state.phone}
 										onChange={(event) =>
 											setState((prev) => ({
@@ -376,6 +386,8 @@ function NewClient() {
 										placeholder="Role"
 									/>
 									<Input
+										type="email"
+										autoComplete="email"
 										value={state.contactEmail}
 										onChange={(event) =>
 											setState((prev) => ({
@@ -387,6 +399,9 @@ function NewClient() {
 										placeholder="Contact email"
 									/>
 									<Input
+										type="tel"
+										inputMode="tel"
+										autoComplete="tel"
 										value={state.contactPhone}
 										onChange={(event) =>
 											setState((prev) => ({
