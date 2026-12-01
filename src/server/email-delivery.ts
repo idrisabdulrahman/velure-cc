@@ -36,6 +36,17 @@ export function redactEmailAddresses(value: string) {
 	return value.replace(EMAIL_PATTERN, "[redacted-address]");
 }
 
+/** HTML-escapes text interpolated into a transactional email body. */
+export function escapeHtml(value: string) {
+	return value.replace(
+		/[&<>"']/g,
+		(char) =>
+			({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+				char
+			] ?? char,
+	);
+}
+
 /**
  * Normalizes the two shapes a Resend failure arrives in: the `error` field of
  * the resolved `{ data, error }` result (an `ErrorResponse`), and a thrown

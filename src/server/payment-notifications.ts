@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { Resend } from "resend";
 import { formatMoney } from "#/features/invoices/format";
-import { logEmailDeliveryFailure } from "./email-delivery";
+import { escapeHtml, logEmailDeliveryFailure } from "./email-delivery";
 import { getServerEnv } from "./env";
 import { getMemberDirectoryPool } from "./member-directory";
 import { getSupabaseAdminClient } from "./supabase";
@@ -43,16 +43,6 @@ async function resolveSellerEmail(workspaceId: string): Promise<string | null> {
 	);
 	const email = (rows?.[0] as { email?: unknown } | undefined)?.email;
 	return typeof email === "string" && email.trim() ? email.trim() : null;
-}
-
-function escapeHtml(value: string) {
-	return value.replace(
-		/[&<>"']/g,
-		(char) =>
-			({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
-				char
-			] ?? char,
-	);
 }
 
 type SellerEmail = {

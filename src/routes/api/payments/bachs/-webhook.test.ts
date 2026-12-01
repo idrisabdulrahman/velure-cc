@@ -4,16 +4,21 @@ import { handle } from "./webhook";
 
 const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }));
 const { notifySettled } = vi.hoisted(() => ({ notifySettled: vi.fn() }));
+const { notifyPlan } = vi.hoisted(() => ({ notifyPlan: vi.fn() }));
 vi.mock("#/server/supabase", () => ({
 	getSupabaseAdminClient: () => ({ rpc }),
 }));
 vi.mock("#/server/payment-notifications", () => ({
 	notifySellerPaymentSettled: notifySettled,
 }));
+vi.mock("#/server/plan-notifications", () => ({
+	notifyPlanActivated: notifyPlan,
+}));
 afterEach(() => {
 	vi.unstubAllEnvs();
 	rpc.mockReset();
 	notifySettled.mockReset();
+	notifyPlan.mockReset();
 });
 
 function deliveryOf(secret: string, event: unknown) {
@@ -192,6 +197,7 @@ it("leaves the invoice untouched when a lifecycle write fails", async () => {
 	});
 	expect(response.status).toBe(503);
 	expect(notifySettled).not.toHaveBeenCalled();
+	expect(notifyPlan).not.toHaveBeenCalled();
 });
 
 const planCheckout = {
@@ -257,6 +263,7 @@ it("asks Bachs to redeliver when plan fulfilment fails", async () => {
 	});
 	expect(response.status).toBe(503);
 	expect(notifySettled).not.toHaveBeenCalled();
+	expect(notifyPlan).not.toHaveBeenCalled();
 });
 
 it("never grants a real entitlement from a sandbox checkout", async () => {
@@ -267,6 +274,7 @@ it("never grants a real entitlement from a sandbox checkout", async () => {
 	expect(response.status).toBe(200);
 	expect(await response.json()).toEqual({ received: true, plan: false });
 	expect(rpc).not.toHaveBeenCalled();
+	expect(notifyPlan).not.toHaveBeenCalled();
 });
 
 it("grants a sandbox checkout only for an allowlisted test owner", async () => {
@@ -304,6 +312,7 @@ it("refuses a sandbox grant for an owner outside the allowlist", async () => {
 	expect(response.status).toBe(200);
 	expect(await response.json()).toEqual({ received: true, plan: false });
 	expect(rpc).not.toHaveBeenCalled();
+	expect(notifyPlan).not.toHaveBeenCalled();
 });
 
 it("acknowledges, but never silently drops, a paid plan event the parser rejects", async () => {
@@ -376,6 +385,14 @@ it("grants a live plan bound to the deployment's own Bachs account", async () =>
 		"grant_plan_entitlement",
 		expect.objectContaining({ p_owner_id: "owner-1", p_plan: "pro" }),
 	);
+	expect(notifyPlan).toHaveBeenCalledWith({
+		ownerId: "owner-1",
+		checkoutId: "chk_planA",
+		plan: "pro",
+		period: "annual",
+		amount: 115200,
+		paidUntil: planCheckout.data.metadata.period_end,
+	});
 });
 
 it("fails closed when the live secret is set but no live account is configured", async () => {

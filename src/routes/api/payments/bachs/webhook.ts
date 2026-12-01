@@ -15,6 +15,7 @@ import {
 	readRequestText,
 } from "#/server/http-security";
 import { notifySellerPaymentSettled } from "#/server/payment-notifications";
+import { notifyPlanActivated } from "#/server/plan-notifications";
 import { getSupabaseAdminClient } from "#/server/supabase";
 
 export async function handle({ request }: { request: Request }) {
@@ -119,6 +120,20 @@ export async function handle({ request }: { request: Request }) {
 					at: new Date().toISOString(),
 				}),
 			);
+			// The buyer hears from Bachs (its own receipt) but never from
+			// Invoicly, so confirm the activation on our side too. Internal
+			// accounts never expire and are not sold a plan, so they are
+			// skipped. Best-effort: the call swallows its own failures.
+			if (entitlement.status !== "internal" && entitlement.paidUntil) {
+				await notifyPlanActivated({
+					ownerId: plan.ownerId,
+					checkoutId: plan.checkoutId,
+					plan: plan.plan,
+					period: plan.period,
+					amount: plan.amount,
+					paidUntil: entitlement.paidUntil,
+				});
+			}
 			return Response.json({ received: true, plan: true });
 		} catch (error) {
 			console.error(
