@@ -37,7 +37,7 @@ function PricingPage() {
 				</div>
 				<PricingCards annual={annual} />
 				<p className="mt-6 text-center text-sm font-medium text-[var(--hm-ink-2)]">
-					Every plan starts with a 3-day free trial. No credit card required.
+					Every plan starts with a 14-day free trial. No credit card required.
 				</p>
 				<p className="mx-auto mt-3 max-w-[64ch] text-center text-[13.5px] leading-6 text-[var(--hm-ink-3)]">
 					No plan is billed inside Invoicly yet and no limits are enforced.

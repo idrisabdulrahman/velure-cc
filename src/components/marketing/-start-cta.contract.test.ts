@@ -31,7 +31,7 @@ describe("signed-out start CTA contract", () => {
 		expect(marketingLayout).toContain("Start free trial");
 		// The trial is free and cardless — every hero carries the no-card line.
 		expect(marketingLayout).toContain(
-			"Try 3 days free — no credit card required.",
+			"Try 14 days free — no credit card required.",
 		);
 	});
 
@@ -50,7 +50,7 @@ describe("signed-out start CTA contract", () => {
 		expect(landing.match(signUpSearch)?.length).toBeGreaterThanOrEqual(1);
 		expect(pricingSection.match(signUpSearch)?.length).toBe(1);
 		expect(landing).toContain("Start free trial");
-		expect(pricingSection).toContain("Try 3 days free");
+		expect(pricingSection).toContain("Try 14 days free");
 	});
 
 	it("gives pricing working trial CTAs in the shared tier cards, not inert price blocks", () => {
@@ -59,10 +59,10 @@ describe("signed-out start CTA contract", () => {
 		expect(pricing).toContain("PricingToggle");
 		// The trial banner stays on the pricing page.
 		expect(pricing).toContain(
-			"Every plan starts with a 3-day free trial. No credit card required.",
+			"Every plan starts with a 14-day free trial. No credit card required.",
 		);
 		// Every tier card carries one real sign-up CTA (source renders per card).
-		expect(pricingSection).toContain("Try 3 days free");
+		expect(pricingSection).toContain("Try 14 days free");
 		expect(pricingSection).toMatch(signUpSearchOnce);
 		// The old per-plan button ("Start Starter"/"Start Growth"/...) did nothing.
 		expect(pricing).not.toContain("Start {plan.name}");

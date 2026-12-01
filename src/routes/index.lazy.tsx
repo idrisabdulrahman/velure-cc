@@ -240,7 +240,7 @@ function LandingPage() {
 										</a>
 									</div>
 									<p className="text-[13.5px] text-[var(--hm-ink-2)]">
-										Try 3 days free — no credit card required.
+										Try 14 days free — no credit card required.
 									</p>
 								</div>
 							</div>

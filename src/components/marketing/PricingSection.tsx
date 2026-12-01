@@ -119,7 +119,7 @@ export function PricingCards({ annual }: { annual: boolean }) {
 					</p>
 					<p className="mt-2 text-xs text-[var(--hm-ink-3)]">
 						{annual ? "billed annually" : "billed monthly"} · every plan starts
-						with a 3-day free trial
+						with a 14-day free trial
 					</p>
 					<div className="mt-7 border-t border-[var(--hm-rule-soft)] pt-6">
 						<Link
@@ -129,7 +129,7 @@ export function PricingCards({ annual }: { annual: boolean }) {
 								plan.featured ? "hm-btn--primary" : "hm-btn--ghost"
 							}`}
 						>
-							Try 3 days free
+							Try 14 days free
 							<ArrowRight className="h-4 w-4" />
 						</Link>
 					</div>
@@ -175,8 +175,8 @@ export function PricingSection() {
 						Try Invoicly free, then pick a plan.
 					</h2>
 					<p className="hm-lede mx-auto mt-3.5">
-						Two plans, naira pricing. Every plan starts with a 3-day free trial.
-						No credit card required.
+						Two plans, naira pricing. Every plan starts with a 14-day free
+						trial. No credit card required.
 					</p>
 				</div>
 
