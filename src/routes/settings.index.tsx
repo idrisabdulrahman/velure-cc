@@ -618,6 +618,7 @@ function SettingsPage() {
 							<div className="grid gap-5 sm:grid-cols-2">
 								<FormField label="Workspace name *" error={nameError}>
 									<Input
+										data-tour="settings-business-name"
 										value={form.name}
 										onChange={(event) =>
 											updateField("name", event.target.value)
@@ -803,6 +804,7 @@ function SettingsPage() {
 									<Input
 										value={form.invoiceNumberPrefix}
 										disabled={!isPrefixMode}
+										data-tour="settings-invoice-number"
 										onChange={(event) =>
 											updateField(
 												"invoiceNumberPrefix",

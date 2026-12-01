@@ -32,6 +32,7 @@ import { PlanBadge } from "#/components/dashboard/plan-badge";
 import { ProfileDropdown } from "#/components/dashboard/profile-dropdown";
 import { CommandPalette } from "#/components/global-search/command-palette";
 import { RouteTransition } from "#/components/navigation/RouteTransition";
+import { GuidedFlows } from "#/components/onboarding/guided-flows";
 import { OnboardingTour } from "#/components/onboarding/onboarding-tour";
 import { useLenis } from "#/components/scroll/use-lenis";
 import { TextSizeToggle } from "#/components/text-size/text-size-toggle";
@@ -953,6 +954,7 @@ export function DashboardLayout() {
 			</div>
 			<CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
 			<OnboardingTour userId={session.user.id} />
+			<GuidedFlows />
 		</div>
 	);
 }

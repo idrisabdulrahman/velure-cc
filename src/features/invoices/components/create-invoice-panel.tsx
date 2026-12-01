@@ -2849,6 +2849,7 @@ export function CreateInvoicePanel({
 													type="button"
 													aria-haspopup="listbox"
 													aria-expanded={customerPickerOpen}
+													data-tour="invoice-client"
 													onClick={() => {
 														setCustomerActiveIndex(0);
 														setCustomerPickerOpen((prev) => !prev);
@@ -3706,6 +3707,7 @@ export function CreateInvoicePanel({
 										<button
 											type="button"
 											onClick={addLine}
+											data-tour="invoice-add-item"
 											className="inline-flex h-9 items-center gap-1.5 rounded-md border border-transparent px-1.5 text-[13px] text-ink-2 transition-[opacity,background-color,border-color,color] duration-[110ms] ease-out hover:border-rule hover:bg-paper hover:text-brand"
 										>
 											<Plus className="h-3.5 w-3.5" />
@@ -4298,6 +4300,7 @@ export function CreateInvoicePanel({
 													<button
 														type="button"
 														aria-disabled={!canIssue}
+														data-tour="invoice-preview"
 														onClick={() =>
 															canIssue ? openPreview() : focusSubmitBlocker()
 														}

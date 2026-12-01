@@ -14,11 +14,20 @@ import {
 	readChecklistProgress,
 	writeChecklistProgress,
 } from "#/lib/onboarding/storage";
-import { START_TOUR_EVENT } from "#/lib/onboarding/tour-bus";
+import {
+	type FlowTour,
+	openOnboardingSheet,
+	START_FLOW_TOUR_EVENT,
+	START_TOUR_EVENT,
+	startFlowTour,
+} from "#/lib/onboarding/tour-bus";
 import {
 	buildChecklistItems,
+	buildFlowTourSteps,
 	buildTourSteps,
+	CHECKLIST_ITEM_IDS,
 	type ChecklistTarget,
+	seedChecklistProgress,
 } from "#/lib/onboarding/tour-content";
 
 /**
@@ -82,8 +91,11 @@ export function OnboardingTour({
 
 			const beginTour = () => {
 				tour.setSteps(resolveSteps());
-				// Mark immediately: "show once" must survive a mid-tour reload.
+				// Mark immediately: "show once" must survive a mid-tour reload. The
+				// checklist tour item follows the same flag, so a tour the user has
+				// already been shown never nags them to take it again.
 				markTourSeen(userId);
+				checklistUi?.complete(CHECKLIST_ITEM_IDS.tour);
 				tour.drive();
 			};
 
@@ -105,9 +117,18 @@ export function OnboardingTour({
 				allowManualComplete: true,
 				items: buildChecklistItems({
 					steps: resolveSteps(),
-					goTo: (to: ChecklistTarget) => navigateRef.current({ to }),
+					openFlow: (flow) => openOnboardingSheet(flow),
+					goTo: (to: ChecklistTarget) => {
+						navigateRef.current({ to });
+						// The settings page is where identity and invoice numbering are
+						// actually editable; spotlight it once it renders.
+						if (to === "/settings") startFlowTour("defaults");
+					},
 				}),
-				completed: readChecklistProgress(userId),
+				completed: seedChecklistProgress(
+					readChecklistProgress(userId),
+					hasSeenTour(userId),
+				),
 				onProgress: ({ completed }) =>
 					writeChecklistProgress(userId, completed),
 				onComplete: () => {
@@ -123,6 +144,65 @@ export function OnboardingTour({
 			const onStartEvent = () => beginTour();
 			window.addEventListener(START_TOUR_EVENT, onStartEvent);
 
+			// ── Guided flow spotlights ──────────────────────────────────────
+			// A checklist step opens its sheet (or navigates to Settings) and then
+			// asks for a short spotlight. The surface may still be mounting, so
+			// probe for its anchors for a bounded window before giving up.
+			let flowDriver: Driver | null = null;
+			let flowRetryTimer: number | undefined;
+
+			const stopFlowTour = () => {
+				if (flowRetryTimer) window.clearTimeout(flowRetryTimer);
+				flowRetryTimer = undefined;
+				flowDriver?.destroy();
+				flowDriver = null;
+			};
+
+			const runFlowTour = (flow: FlowTour): boolean => {
+				const steps = buildFlowTourSteps(flow, (selector) =>
+					firstVisible(selector),
+				);
+				if (steps.length === 0) return false;
+				flowDriver?.destroy();
+				flowDriver = driver({
+					animate: !reduceMotion,
+					smoothScroll: !reduceMotion,
+					overlayOpacity: 0.55,
+					stagePadding: 6,
+					stageRadius: 8,
+					showProgress: true,
+					progressText: "{{current}} of {{total}}",
+					nextBtnText: "Next",
+					prevBtnText: "Back",
+					doneBtnText: "Got it",
+					popoverClass: "invoicly-tour",
+					onDestroyed: () => {
+						flowDriver = null;
+					},
+					steps,
+				});
+				flowDriver.drive();
+				return true;
+			};
+
+			const onFlowTourEvent = (event: Event) => {
+				const flow = (event as CustomEvent<FlowTour>).detail;
+				if (flow !== "invoice" && flow !== "client" && flow !== "defaults")
+					return;
+				stopFlowTour();
+				// Never stack two overlays; a replay in progress yields to the step.
+				if (tour.isActive()) tour.destroy();
+				let attempts = 0;
+				const attempt = () => {
+					if (disposed) return;
+					if (runFlowTour(flow)) return;
+					if (attempts++ >= 30) return;
+					flowRetryTimer = window.setTimeout(attempt, 100);
+				};
+				flowRetryTimer = window.setTimeout(attempt, 120);
+			};
+			window.addEventListener(START_FLOW_TOUR_EVENT, onFlowTourEvent);
+
 			let autoStartTimer: number | undefined;
 			if (!hasSeenTour(userId)) {
 				// Let the first paint (and the invoices CTA, on the default route)
@@ -134,6 +214,8 @@ export function OnboardingTour({
 
 			teardown = () => {
 				window.removeEventListener(START_TOUR_EVENT, onStartEvent);
+				window.removeEventListener(START_FLOW_TOUR_EVENT, onFlowTourEvent);
+				stopFlowTour();
 				if (autoStartTimer) window.clearTimeout(autoStartTimer);
 				if (autoHideTimer) window.clearTimeout(autoHideTimer);
 				tour.destroy();
