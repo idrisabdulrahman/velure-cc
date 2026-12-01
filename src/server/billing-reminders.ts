@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { Resend } from "resend";
+import { renderBillingRenewalEmail } from "./account-emails";
 import type { Supabase } from "./data/workspaces";
 import { logEmailDeliveryFailure } from "./email-delivery";
 import { getServerEnv } from "./env";
@@ -74,18 +75,18 @@ async function sendWithResend(args: {
 	const appUrl = getServerEnv("SITE_URL") ?? "";
 	const planName = args.plan === "pro" ? "Invoicly Pro" : "your Invoicly plan";
 	const days = args.daysLeft === 1 ? "tomorrow" : `in ${args.daysLeft} days`;
+	const message = await renderBillingRenewalEmail({
+		planName,
+		daysPhrase: days,
+		url: `${appUrl}/settings`,
+	});
 	const result = await new Resend(apiKey).emails.send(
 		{
 			from,
 			to: args.to,
 			subject: `${planName} ends ${days}`,
-			text: [
-				`Your ${planName} access ends ${days}.`,
-				"Invoicly does not auto-renew, so nothing is charged automatically.",
-				`To keep editing without interruption, renew before your access lapses: ${appUrl}/settings`,
-				"If you do nothing, your workspace becomes read-only but your data stays readable and exports keep working.",
-			].join("\n\n"),
-			html: `<div style="font-family:Arial,sans-serif;color:#111;line-height:1.5"><p>Your <strong>${planName}</strong> access ends ${days}.</p><p>Invoicly does not auto-renew, so nothing is charged automatically.</p><p><a href="${appUrl}/settings">Renew before your access lapses</a></p><p>If you do nothing, your workspace becomes read-only but your data stays readable and exports keep working.</p></div>`,
+			text: message.text,
+			html: message.html,
 			tags: [{ name: "source", value: "billing-renewal" }],
 		},
 		{ idempotencyKey: reminderIdempotencyKey(args.ownerId, args.paidUntil) },

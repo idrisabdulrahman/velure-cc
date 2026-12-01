@@ -1,7 +1,11 @@
 import { createHash } from "node:crypto";
 import { Resend } from "resend";
 import { formatMoney } from "#/features/invoices/format";
-import { escapeHtml, logEmailDeliveryFailure } from "./email-delivery";
+import {
+	renderPaymentClaimedEmail,
+	renderPaymentReceivedEmail,
+} from "./account-emails";
+import { logEmailDeliveryFailure } from "./email-delivery";
 import { getServerEnv } from "./env";
 import { getMemberDirectoryPool } from "./member-directory";
 import { getSupabaseAdminClient } from "./supabase";
@@ -87,19 +91,9 @@ function invoicesUrl() {
 	return `${getServerEnv("SITE_URL") ?? ""}/invoices`;
 }
 
-function notice(input: {
-	invoiceNumber: string;
-	customerName: string;
-	amount: number;
-	currency: string;
-}) {
-	return {
-		number: escapeHtml(input.invoiceNumber),
-		customer: escapeHtml(input.customerName),
-		amount: escapeHtml(
-			formatMoney(input.amount, input.currency, { currencyDisplay: "code" }),
-		),
-	};
+/** Money in the workspace currency, formatted for the email body. */
+function amountLabel(amount: number, currency: string) {
+	return formatMoney(amount, currency, { currencyDisplay: "code" });
 }
 
 export type PaymentNotification = {
@@ -165,16 +159,20 @@ async function deliverSettledNotice(
 ) {
 	const to = await resolveSellerEmail(input.workspaceId);
 	if (!to) return;
-	const { number, customer, amount } = notice(input);
+	const amount = amountLabel(input.amount, input.currency);
 	const url = invoicesUrl();
-	const state = paidInFull
-		? "The invoice is now fully paid."
-		: "The invoice is now partially paid.";
+	const message = await renderPaymentReceivedEmail({
+		customerName: input.customerName,
+		invoiceNumber: input.invoiceNumber,
+		amount,
+		url,
+		paidInFull,
+	});
 	await sendSellerEmail({
 		to,
 		subject: `Payment received — invoice ${input.invoiceNumber}`,
-		text: `Good news: ${input.customerName} paid ${amount} towards invoice ${input.invoiceNumber}. ${state}\n\nView it: ${url}`,
-		html: `<div style="font-family:Arial,sans-serif;color:#111;line-height:1.5"><h2>Payment received</h2><p><strong>${customer}</strong> paid <strong>${amount}</strong> towards invoice <strong>${number}</strong>.</p><p>${state}</p><p><a href="${escapeHtml(url)}">View invoices</a></p></div>`,
+		text: message.text,
+		html: message.html,
 		idempotencyKey: idempotencyKey("payment-settled", reference),
 		tag: "payment-received",
 	});
@@ -188,13 +186,19 @@ export async function notifySellerPaymentClaimed(input: PaymentNotification) {
 	try {
 		const to = await resolveSellerEmail(input.workspaceId);
 		if (!to) return;
-		const { number, customer, amount } = notice(input);
+		const amount = amountLabel(input.amount, input.currency);
 		const url = invoicesUrl();
+		const message = await renderPaymentClaimedEmail({
+			customerName: input.customerName,
+			invoiceNumber: input.invoiceNumber,
+			amount,
+			url,
+		});
 		await sendSellerEmail({
 			to,
 			subject: `Payment notice — invoice ${input.invoiceNumber}`,
-			text: `${input.customerName} says they paid ${amount} towards invoice ${input.invoiceNumber}. Open the invoice to confirm the payment.\n\nReview it: ${url}`,
-			html: `<div style="font-family:Arial,sans-serif;color:#111;line-height:1.5"><h2>Payment notice</h2><p><strong>${customer}</strong> says they paid <strong>${amount}</strong> towards invoice <strong>${number}</strong>.</p><p>Open the invoice to confirm the payment.</p><p><a href="${escapeHtml(url)}">Review invoices</a></p></div>`,
+			text: message.text,
+			html: message.html,
 			idempotencyKey: idempotencyKey(
 				"payment-claimed",
 				`${input.workspaceId}:${input.invoiceNumber}:${input.amount}`,

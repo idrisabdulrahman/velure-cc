@@ -1,4 +1,5 @@
 import { Resend } from "resend";
+import { renderPasswordResetEmail } from "./account-emails";
 import { logEmailDeliveryFailure } from "./email-delivery";
 import { getServerEnv } from "./env";
 
@@ -20,15 +21,6 @@ import { getServerEnv } from "./env";
  * is logged (AGENTS section 8).
  */
 
-const escapeHtml = (value: string) =>
-	value.replace(
-		/[&<>"']/g,
-		(char) =>
-			({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
-				char
-			] ?? char,
-	);
-
 export async function sendPasswordResetEmail({
 	user,
 	url,
@@ -49,27 +41,13 @@ export async function sendPasswordResetEmail({
 	const name = user.name?.trim() || "there";
 
 	try {
+		const message = await renderPasswordResetEmail({ name, url });
 		const result = await new Resend(apiKey).emails.send({
 			from,
 			to: user.email,
 			subject: "Reset your Invoicly password",
-			text: [
-				`Hi ${name},`,
-				"",
-				"We received a request to reset your Invoicly password. Choose a new one here:",
-				url,
-				"",
-				"This link expires in one hour. If you did not request a reset, you can ignore this email.",
-			].join("\n"),
-			html: [
-				'<div style="font-family:Arial,sans-serif;color:#111;line-height:1.5">',
-				"<h1>Reset your password</h1>",
-				`<p>Hi ${escapeHtml(name)},</p>`,
-				"<p>We received a request to reset your Invoicly password.</p>",
-				`<p><a href="${escapeHtml(url)}">Choose a new password</a></p>`,
-				"<p>This link expires in one hour. If you did not request a reset, you can ignore this email.</p>",
-				"</div>",
-			].join(""),
+			text: message.text,
+			html: message.html,
 			tags: [{ name: "source", value: "password-reset" }],
 		});
 

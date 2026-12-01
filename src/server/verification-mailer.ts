@@ -1,4 +1,5 @@
 import { Resend } from "resend";
+import { renderVerificationEmail } from "./account-emails";
 import { logEmailDeliveryFailure } from "./email-delivery";
 import { getServerEnv } from "./env";
 
@@ -25,15 +26,6 @@ import { getServerEnv } from "./env";
  * No address, token, or URL is logged (AGENTS section 8).
  */
 
-const escapeHtml = (value: string) =>
-	value.replace(
-		/[&<>"']/g,
-		(char) =>
-			({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
-				char
-			] ?? char,
-	);
-
 export async function sendVerificationEmail({
 	user,
 	url,
@@ -54,27 +46,13 @@ export async function sendVerificationEmail({
 	const name = user.name?.trim() || "there";
 
 	try {
+		const message = await renderVerificationEmail({ name, url });
 		const result = await new Resend(apiKey).emails.send({
 			from,
 			to: user.email,
 			subject: "Verify your Invoicly email address",
-			text: [
-				`Hi ${name},`,
-				"",
-				"Confirm your email address to finish setting up your Invoicly account:",
-				url,
-				"",
-				"This link expires in one hour. If you did not create a Invoicly account, ignore this email.",
-			].join("\n"),
-			html: [
-				'<div style="font-family:Arial,sans-serif;color:#111;line-height:1.5">',
-				"<h1>Verify your email</h1>",
-				`<p>Hi ${escapeHtml(name)},</p>`,
-				"<p>Confirm your email address to finish setting up your Invoicly account.</p>",
-				`<p><a href="${escapeHtml(url)}">Verify my email</a></p>`,
-				"<p>This link expires in one hour. If you did not create a Invoicly account, ignore this email.</p>",
-				"</div>",
-			].join(""),
+			text: message.text,
+			html: message.html,
 			tags: [{ name: "source", value: "email-verification" }],
 		});
 

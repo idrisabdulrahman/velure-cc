@@ -1,19 +1,32 @@
 import { Resend } from "resend";
+import { formatInvoiceDate, formatMoney } from "#/features/invoices/format";
 import { recordInvoiceAudit } from "./data/audit";
 import { mapInvoice, rowToInvoiceDoc } from "./data/invoices";
-import { resolveSellerReplyTo } from "./email-reply-to";
+import {
+	resolveSellerDisplayName,
+	resolveSellerReplyTo,
+} from "./email-reply-to";
 import { getServerEnv } from "./env";
+import { renderInvoiceEmail } from "./invoice-email-template";
 import { renderInvoicePdf } from "./pdf";
 import { getSupabaseAdminClient } from "./supabase";
 
-function escapeHtml(value: string) {
-	return value.replace(
-		/[&<>"']/g,
-		(char) =>
-			({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
-				char
-			] ?? char,
-	);
+function invoiceFacts(invoice: ReturnType<typeof mapInvoice>): string[] {
+	const facts: string[] = [];
+	if (typeof invoice.total === "number") {
+		facts.push(
+			`Amount: ${formatMoney(invoice.total, invoice.currency ?? "NGN")}`,
+		);
+	}
+	if (invoice.dueDate) {
+		facts.push(
+			`Due date: ${formatInvoiceDate(invoice.dueDate, invoice.dateFormat)}`,
+		);
+	}
+	if (invoice.customerPoNumber?.trim()) {
+		facts.push(`PO: ${invoice.customerPoNumber.trim()}`);
+	}
+	return facts;
 }
 
 export async function sendInvoiceWithResend(
@@ -25,10 +38,18 @@ export async function sendInvoiceWithResend(
 	if (!key) throw new Error("RESEND_API_KEY is missing on the server.");
 	const publicUrl = `${getServerEnv("SITE_URL") ?? ""}/i/${invoice.token}`;
 	const proforma = invoice.documentType === "proforma";
-	const label = proforma ? "pro-forma invoice" : "invoice";
-	const number = escapeHtml(invoice.invoiceNumber);
-	const customer = escapeHtml(invoice.customerName);
+	const documentName = proforma ? "pro-forma invoice" : "invoice";
+	const documentLabel = proforma ? "Pro-forma invoice" : "Invoice";
 	const pdf = await renderInvoicePdf(invoice as never);
+	const message = await renderInvoiceEmail({
+		documentLabel,
+		documentName,
+		invoiceNumber: invoice.invoiceNumber,
+		customerName: invoice.customerName,
+		publicUrl,
+		facts: invoiceFacts(invoice),
+		businessName: resolveSellerDisplayName(invoice),
+	});
 	const result = await new Resend(key).emails.send({
 		from:
 			getServerEnv("RESEND_FROM_EMAIL") ?? "Invoicly <onboarding@resend.dev>",
@@ -36,8 +57,8 @@ export async function sendInvoiceWithResend(
 		// EML-08: a reply reaches the seller whose invoice this is.
 		replyTo: resolveSellerReplyTo(invoice),
 		subject: `${proforma ? "Pro-forma" : "Invoice"} ${invoice.invoiceNumber}`,
-		text: `Your ${label} ${invoice.invoiceNumber} for ${invoice.customerName} is attached as a PDF. View it online: ${publicUrl}`,
-		html: `<div style="font-family:Arial,sans-serif;color:#111;line-height:1.5"><h2>${proforma ? "Pro-forma invoice" : "Invoice"} ${number}</h2><p>Hello,</p><p>Your ${label} for <strong>${customer}</strong> is attached.</p><p><a href="${escapeHtml(publicUrl)}">View ${label}</a></p></div>`,
+		text: message.text,
+		html: message.html,
 		attachments: [
 			{
 				filename: `${invoice.invoiceNumber}.pdf`,

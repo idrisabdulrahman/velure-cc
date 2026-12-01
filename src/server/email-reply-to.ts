@@ -19,3 +19,32 @@ export function resolveSellerReplyTo(invoice: {
 	// half-filled profile field must never make Resend reject the whole send.
 	return email.length > 3 && email.includes("@") ? email : undefined;
 }
+
+/**
+ * The seller's customer-facing name from the invoice's own compliance snapshot,
+ * preferring the trading name over the legal name. Used to attribute a
+ * buyer-facing email to the business it is on behalf of; `undefined` when the
+ * snapshot carries neither.
+ */
+export function resolveSellerDisplayName(invoice: {
+	compliance?: unknown;
+}): string | undefined {
+	const compliance = invoice.compliance;
+	if (
+		!compliance ||
+		typeof compliance !== "object" ||
+		Array.isArray(compliance)
+	) {
+		return undefined;
+	}
+	const seller = (compliance as { seller?: unknown }).seller;
+	if (!seller || typeof seller !== "object" || Array.isArray(seller)) {
+		return undefined;
+	}
+	const record = seller as Record<string, unknown>;
+	const trading =
+		typeof record.tradingName === "string" ? record.tradingName.trim() : "";
+	const legal =
+		typeof record.legalName === "string" ? record.legalName.trim() : "";
+	return trading || legal || undefined;
+}

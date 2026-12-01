@@ -7,9 +7,13 @@ import {
 } from "#/features/invoices/customer-gate";
 import { formatInvoiceDate, formatMoney } from "#/features/invoices/format";
 import { assertSendCustomerGate } from "#/server/data/invoices";
-import { resolveSellerReplyTo } from "#/server/email-reply-to";
+import {
+	resolveSellerDisplayName,
+	resolveSellerReplyTo,
+} from "#/server/email-reply-to";
 import { getServerEnv } from "#/server/env";
 import { safeErrorDetails } from "#/server/http-security";
+import { renderInvoiceEmail } from "#/server/invoice-email-template";
 import {
 	getAuthenticatedInvoiceById,
 	getInvoiceUserContext,
@@ -26,15 +30,6 @@ function isValidEmail(value: string) {
 function sanitizeFromAddress(value: string | undefined) {
 	if (!value) return "Invoicly <onboarding@resend.dev>";
 	return value;
-}
-
-function escapeHtml(value: string) {
-	return value
-		.replace(/&/g, "&amp;")
-		.replace(/</g, "&lt;")
-		.replace(/>/g, "&gt;")
-		.replace(/"/g, "&quot;")
-		.replace(/'/g, "&#39;");
 }
 
 function resendTagValue(value: string) {
@@ -184,9 +179,6 @@ async function sendInvoiceEmail({
 	}
 
 	const publicUrl = `${new URL(request.url).origin}/i/${invoice.token}`;
-	const safeInvoiceNumber = escapeHtml(invoice.invoiceNumber);
-	const safeCustomerName = escapeHtml(invoice.customerName);
-	const safePublicUrl = escapeHtml(publicUrl);
 	const isProforma = invoice.documentType === "proforma";
 	const mailLabel =
 		invoice.documentType === "credit_note"
@@ -196,6 +188,9 @@ async function sendInvoiceEmail({
 				: isProforma
 					? "pro-forma invoice"
 					: "invoice";
+	const documentLabel = mailLabel.replace(/^./, (letter) =>
+		letter.toUpperCase(),
+	);
 
 	// Issue #3 finding 3: let the buyer identify the amount, due date and their
 	// PO from the email alone, without opening the attachment.
@@ -210,7 +205,6 @@ async function sendInvoiceEmail({
 	if (invoice.customerPoNumber?.trim()) {
 		emailFacts.push(`PO: ${invoice.customerPoNumber.trim()}`);
 	}
-	const safeEmailFacts = emailFacts.map(escapeHtml);
 
 	let pdfBytes: Uint8Array;
 	try {
@@ -233,6 +227,15 @@ async function sendInvoiceEmail({
 		recipient: to,
 		updatedAt: invoice.updatedAt,
 	});
+	const invoiceMessage = await renderInvoiceEmail({
+		documentLabel,
+		documentName: mailLabel,
+		invoiceNumber: invoice.invoiceNumber,
+		customerName: invoice.customerName,
+		publicUrl,
+		facts: emailFacts,
+		businessName: resolveSellerDisplayName(invoice),
+	});
 
 	const result = await withProviderTimeout(
 		resend.emails.send(
@@ -241,23 +244,9 @@ async function sendInvoiceEmail({
 				to,
 				// EML-08: a reply reaches the seller whose invoice this is.
 				replyTo: resolveSellerReplyTo(invoice),
-				subject: `${mailLabel.replace(/^./, (letter) => letter.toUpperCase())} ${invoice.invoiceNumber}`,
-				text: `Your ${mailLabel} ${invoice.invoiceNumber} for ${invoice.customerName} is attached as a PDF.\n${emailFacts.join("\n")}\nYou can also view it online: ${publicUrl}`,
-				html: `
-        <div style="font-family: Arial, sans-serif; color: #111; line-height: 1.5;">
-			  <h2 style="margin: 0 0 12px;">${escapeHtml(mailLabel.replace(/^./, (letter) => letter.toUpperCase()))} ${safeInvoiceNumber}</h2>
-          <p style="margin: 0 0 12px;">Hi,</p>
-          <p style="margin: 0 0 12px;">
-			  Your ${mailLabel} for <strong>${safeCustomerName}</strong> is attached as a PDF.
-          </p>
-          <ul style="margin: 0 0 12px; padding-left: 18px;">
-            ${safeEmailFacts.map((line) => `<li>${line}</li>`).join("\n            ")}
-          </ul>
-          <p style="margin: 0 0 12px;">
-            You can also view it online: <a href="${safePublicUrl}">${safePublicUrl}</a>
-          </p>
-        </div>
-      `,
+				subject: `${documentLabel} ${invoice.invoiceNumber}`,
+				text: invoiceMessage.text,
+				html: invoiceMessage.html,
 				attachments: [
 					{
 						filename: `${invoice.invoiceNumber}.pdf`,
