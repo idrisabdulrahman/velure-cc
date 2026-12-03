@@ -1,0 +1,200 @@
+# Invoicly strategy build-out plan
+
+How to carry the approved vision in `STRATEGY.md` from a document to shipped
+work. The vision is the acceptance policy; this plan is the sequence. Governance
+is `AGENTS.md` and it wins over this file.
+
+Status: draft for the author to approve
+Date: 2026-12-04
+Branch: `feat/strategy` (local only, unrelated to any worktree)
+
+## How this plan is used
+
+- `STRATEGY.md` - the Vision section, approved 2026-12-04, is the acceptance
+  policy for every change. This plan never overrides it; a change that fails the
+  vision's accept/resist test is rejected here.
+- `AGENTS.md` - product boundary, tenancy floor, hosting and branch rules.
+- `docs/DECISIONS.md` - append-only ledger; every open decision below is
+  recorded there as a question with a default before dependent code is written.
+- One work package = one task prompt under `prompts/`, per governance section 5.
+
+## Baseline (what ships today)
+
+- Identity Better Auth over Supabase Postgres, RLS plus application scoping.
+- Invoicing (standard, pro-forma, credit, debit), discount modes, VAT and WHT,
+  invoice numbering, clients, statement of account.
+- Payments: Bachs collection (card or bank transfer), payment reference equals
+  invoice number. No bank feed, no reconciliation import.
+- Reminders (bounded sweep) and recurring drafts; exports as CSV/XLSX and the
+  accountant packages already built.
+- E-invoicing: a labelled mock sandbox only. No provider, no clearance.
+- Entitlements: one paid plan (Pro), 14-day, 10-invoice trial, read-only on
+  expiry. NGN only. Cloudflare Workers on the free plan, Hyperdrive for the
+  database.
+
+## What the vision changed
+
+The approved vision widened the product on six fronts, in this order of care:
+one authority for money, honesty and labels, corrections and a versioned trail,
+tenant-safe roles, Nigerian-first e-invoicing, and cheap-by-default pricing and
+delivery. Several of those confirm the baseline; the deltas to build are:
+multi-tier pricing that gates delivery and team roles; versioned corrections;
+per-invoice currency; AI drafting behind an opt-in; a customer pipeline into a
+CRM; and a real NRS integration behind an experimental, everywhere-labelled flag.
+
+## Sequencing principles
+
+1. Decision before code. A milestone starts only when its decisions are recorded.
+2. Cheapest, highest-confidence, most reversible work first.
+3. Money is the highest-risk surface; never weaken one authority for money to
+   ship a feature.
+4. Each milestone ends with a runnable check and a prompt trail.
+5. Free tier first; a billed dependency or a paid runtime is a stop-and-ask step.
+6. Work stays on `feat/strategy` and merges into `main` in slices; the `github`
+   remote stays exactly `main` and `V2`.
+
+## Milestones
+
+### M0 - Decisions and baseline (no product code)
+
+- Record the open decisions below in `docs/DECISIONS.md` as questions with
+  defaults; get author answers for D1, D2, D3 first.
+- Agree the milestone order and the merge cadence for `feat/strategy`.
+- Acceptance: decisions recorded; this plan approved; baseline metrics captured
+  (current test count, sign-in CPU, sweep cost per tick).
+- Cost: none.
+
+### M1 - Multi-tier entitlement and gated capability
+
+- Depends on D1 (tier boundaries) and D2 (pricing).
+- Extend the existing `account_entitlements` model from one plan to tiers; keep
+  the read-only expiry behaviour and the trial cap.
+- Gate the two premium capabilities the vision names: delivery and wider team
+  roles. Every tier must gate a real difference; no tier is a rename.
+- Acceptance: entitlements, gating, and copy all agree; entitlement migration is
+  reversible; tenant isolation intact; tests for each gate.
+- Cost: none new; one extra RLS-checked read at most.
+
+### M2 - Delivery gating
+
+- Depends on M1.
+- The free tier creates, previews and issues a document but cannot deliver: the
+  public link, the emailed invoice and the hosted PDF are premium.
+- Care: do not strand in-trial users mid-flow; define grandfathering and the
+  upgrade path in the decision record.
+- Acceptance: a free account cannot reach a delivery surface; a Pro account can;
+  no route bypasses the gate.
+- Cost: neutral (delivery already exists; only the gate is added).
+
+### M3 - Corrections, versions and grace delete
+
+- Depends on D6 (correction UX).
+- Let a sent invoice be corrected in place with the superseded version kept; a
+  saved buyer copy may differ from the live link, so the version trail must
+  reconcile the two. Allow a grace-window delete of a never-delivered issued
+  invoice; drafts and canceled invoices are removable outright.
+- Touches the money path and the audit trail; write the data flow first.
+- Acceptance: every version is retrievable; the public page shows the current
+  version and its state; numbering stays unique; no silent history loss.
+- Cost: one extra stored version per correction; R2/PDF storage watched.
+
+### M4 - Multi-currency money authority
+
+- Depends on D8 (currencies, rate source, rounding, tax).
+- Per-invoice currency is the authority; pull a live rate at issue; derive the
+  NGN equivalent for reporting and tax only; VAT and WHT computed in the
+  invoice's currency. Highest-risk change on the money path.
+- Acceptance: one authority per invoice; reports reconcile through NGN; rounding
+  and tax tests; no float anywhere.
+- Cost: one extra external call per foreign-currency issue (rate); within the
+  subrequest budget.
+
+### M5 - AI drafting and opt-in auto-apply
+
+- Depends on D9 (provider, data handling).
+- AI drafts line items and proposes prices and tax; auto-apply is a per-workspace
+  owner opt-in, off by default, always labelled and reversible, and never runs on
+  an issued document.
+- Acceptance: disallowed changes (issued figures, numbering, compliance fields)
+  are impossible by construction; the opt-in default is off; every AI change is
+  visible and undoable.
+- Cost: Workers AI or a provider, server-side only, rate-limited, with graceful
+  degradation when the allowance runs out.
+
+### M6 - CRM: pipeline to contacts to sequences
+
+- Depends on D7 (depth).
+- Start from the quote-to-invoice path already present; add a lightweight
+  pipeline, then contacts, then outbound sequences and an activity timeline.
+  This is the largest scope expansion; keep the invoice and its trail at the
+  centre.
+- Acceptance: the pipeline leads to an invoice without duplicating customer
+  records; consent and deliverability handled; tenancy unchanged.
+- Cost: mostly storage and email sends; watch the Resend cap and subrequests.
+
+### M7 - Real NRS integration
+
+- Depends on D5 (provider and process) and resolving the open WHT question.
+- Real submission is the destination; the experimental flag is allowed only
+  while every result is labelled experimental on the app, the PDF and the email,
+  and cannot render as cleared.
+- Acceptance: no surface can show an experimental result as clearance; the flag
+  is server-controlled; a provider outage degrades to the labelled mock.
+- Cost: provider calls; keep them inside the free tier or record the decision.
+
+### M8 - Paid runtime trigger and scale
+
+- Depends on D4 (trigger).
+- Keep the free tier as the home; adopt a paid runtime only when the recorded
+  trigger is met. Automation keeps a hard, platform-derived ceiling so it can
+  never exhaust a tick.
+- Acceptance: the trigger is measurable; the ceiling is enforced in one place;
+  the decision is recorded before any plan change.
+- Cost: the one milestone that may add cost; stop-and-ask.
+
+## Open decisions (record in docs/DECISIONS.md, question plus default)
+
+- D1 Tier boundaries: which capabilities sit in each tier. Default: free keeps
+  create/preview/issue under the existing trial cap; Pro adds delivery, team
+  roles, multi-currency, AI and CRM.
+- D2 Pricing shape and numbers: keep the current Pro price, add a cheaper tier,
+  or usage-based. Default: keep Pro, add a starter tier that gates delivery only.
+- D3 What the second tier is called and what it gates.
+- D4 Paid-runtime trigger: returning paying customers versus a reliability floor.
+  Default: a reliability breach in sign-in or the sweep, or N returning paying
+  customers, whichever comes first.
+- D5 NRS provider and its production process, and the WHT mapping.
+- D6 Versioned-correction UX: does the live link always show the latest version,
+  and are buyers notified of a correction.
+- D7 CRM depth: pipeline only, or pipeline plus contacts plus sequences.
+- D8 Currencies to support, the live-rate source, rounding, and tax treatment.
+- D9 AI provider, data sent, retention, and the opt-in default.
+
+## Risks
+
+- The money path is touched by M3 and M4; a mistake there is the costliest. Land
+  them one at a time, behind tests, never in the same slice.
+- Free-tier ceilings: sign-in already hit CPU limits once; new automation must
+  keep the one-tick ceiling or it breaks everyone on that tick.
+- Breadth without focus: M6 is a different product surface; if it starts pulling
+  effort from the invoice trail, the vision's own resist test fires.
+- Margins of compliance: M7 must never present an experimental result as clear.
+- Shared checkout: other workstreams run in this repo; keep this work on
+  `feat/strategy` and merge in small, verified slices.
+
+## Execution protocol (per work package)
+
+1. Write `prompts/<slug>.md` with status in-progress, per governance section 5.
+2. Implement the smallest complete change; keep the vision's accept test in mind.
+3. Verify: `pnpm typecheck`, `pnpm test` (focused then full), `biome check`,
+   schema and RLS checks for Supabase work, and the Cloudflare acceptance
+   checklist for hosting work.
+4. Merge the slice into `main` when green; the remote stays `main` and `V2`.
+5. Docs-only commits use `--no-verify` (biome rejects `.md`; known hook defect).
+
+## Definition of done
+
+- The plan's milestones are approved and the open decisions are answered.
+- Each milestone ships with its prompt trail, passing checks, and a recorded
+  decision for anything the vision left to judgment.
+- The `github` remote still holds exactly `main` and `V2`.
