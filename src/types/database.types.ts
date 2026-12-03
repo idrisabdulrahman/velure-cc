@@ -23,6 +23,8 @@ export type Database = {
           renewal_reminder_sent_for: string | null
           status: Database["public"]["Enums"]["entitlement_status"]
           trial_ends_at: string
+          trial_lapsed_notice_sent_at: string | null
+          trial_reminder_sent_for: string | null
           trial_started_at: string
           updated_at: string
         }
@@ -34,6 +36,8 @@ export type Database = {
           renewal_reminder_sent_for?: string | null
           status?: Database["public"]["Enums"]["entitlement_status"]
           trial_ends_at: string
+          trial_lapsed_notice_sent_at?: string | null
+          trial_reminder_sent_for?: string | null
           trial_started_at?: string
           updated_at?: string
         }
@@ -45,6 +49,8 @@ export type Database = {
           renewal_reminder_sent_for?: string | null
           status?: Database["public"]["Enums"]["entitlement_status"]
           trial_ends_at?: string
+          trial_lapsed_notice_sent_at?: string | null
+          trial_reminder_sent_for?: string | null
           trial_started_at?: string
           updated_at?: string
         }
@@ -2260,6 +2266,23 @@ export type Database = {
           owner_id: string
           paid_until: string | null
           plan: string | null
+        }[]
+      }
+      list_due_trial_lapsed: {
+        Args: { p_limit?: number }
+        Returns: {
+          email: string | null
+          owner_id: string
+          trial_ends_at: string | null
+        }[]
+      }
+      list_due_trial_warnings: {
+        Args: { p_days?: number; p_limit?: number }
+        Returns: {
+          email: string | null
+          issued_invoice_count: number | null
+          owner_id: string
+          trial_ends_at: string | null
         }[]
       }
       has_issued_invoice: { Args: { p_workspace_id: string }; Returns: boolean }

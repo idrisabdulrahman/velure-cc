@@ -4,6 +4,8 @@ import {
 	renderPasswordResetEmail,
 	renderPaymentClaimedEmail,
 	renderPaymentReceivedEmail,
+	renderTrialEndingEmail,
+	renderTrialLapsedEmail,
 	renderVerificationEmail,
 	renderWelcomeEmail,
 } from "./account-emails";
@@ -53,6 +55,17 @@ describe("branded account emails", () => {
 			await renderBillingRenewalEmail({
 				planName: "Invoicly Pro",
 				daysPhrase: "in 7 days",
+				url: "https://invoicly.cv/settings",
+			}),
+			await renderTrialEndingEmail({
+				daysPhrase: "in 3 days",
+				trialEndsOn: "4 December 2026",
+				usedInvoices: 4,
+				cap: 10,
+				url: "https://invoicly.cv/settings",
+			}),
+			await renderTrialLapsedEmail({
+				trialEndedOn: "30 November 2026",
 				url: "https://invoicly.cv/settings",
 			}),
 			await renderInvoiceEmail({
@@ -125,6 +138,36 @@ describe("branded account emails", () => {
 		expect(message.text).toContain("does not auto-renew");
 		expect(message.text).toContain("https://invoicly.cv/settings");
 		expect(message.text).toContain("2 December 2026");
+	});
+
+	it("warns a trial owner what pauses and how many invoices they have used", async () => {
+		const message = await renderTrialEndingEmail({
+			daysPhrase: "in 3 days",
+			trialEndsOn: "4 December 2026",
+			usedInvoices: 7,
+			cap: 10,
+			url: "https://invoicly.cv/settings",
+		});
+		expect(message.text).toContain("your workspace becomes read-only");
+		expect(message.text).toContain("reminders");
+		expect(message.text).toContain("recurring");
+		expect(message.text).toContain("7 of 10");
+		expect(message.html).toContain("7 of 10");
+		expect(message.text).toContain("4 December 2026");
+	});
+
+	it("reassures a lapsed owner that data is safe and names what paused", async () => {
+		const message = await renderTrialLapsedEmail({
+			trialEndedOn: "30 November 2026",
+			url: "https://invoicly.cv/settings",
+		});
+		expect(message.text).toContain("read-only");
+		expect(message.text).toContain("export");
+		expect(message.text).toContain(
+			"Automatic invoice reminders and recurring draft invoices are paused",
+		);
+		expect(message.text).toContain("no auto-renew");
+		expect(message.text).toContain("30 November 2026");
 	});
 });
 

@@ -1393,3 +1393,58 @@ period stays due and resumes on upgrade. The pause anchors on the workspace
 owner, not the schedule row's `owner_id`, and fails open on a read error. With
 this, a lapsed account produces no automatic output at all — no reminders, no
 drafts.
+
+## 2026-12-01 — Trial lifecycle emails and a near-cap nudge (free-tier hardening, continued)
+
+**Question.** After the ceiling and the automation pause were live, what was the
+highest-value next step? The boundary was enforced but **silent**: no email
+warned a trial owner before the wall, and a lapse stopped reminders and
+recurring drafts with nothing telling the owner why.
+
+**Answer (user, 2026-12-01).** Build the **trial warnings + near-cap nudge**,
+then measure the free-plan budget. Two emails, not three.
+
+**Decision.** Two owner-facing notices cover the two moments an owner cannot see
+coming; the invoice ceiling is a visible, in-product event (the editor is
+read-only and the error is translated), so it gets the stronger in-app nudge
+instead of a third email.
+
+1. **Trial-ending warning** — sent once per trial clock, inside a 3-day window,
+   only while the clock is still live. Idempotent on the `trial_ends_at`
+   **value** (store the value, never the send time), exactly as
+   `renewal_reminder_sent_for` is idempotent on `paid_until`.
+2. **Trial-lapsed notice** — sent once after `trial_ends_at`, tracked by a send
+   timestamp, including for an owner who already received the warning. It states
+   the account is read-only, that reminders and recurring drafts are paused
+   (and anything queued is kept), and that data/export/workspace switching still
+   work.
+
+**Recipient is the account owner**, never a workspace's customers: both RPCs
+join `better_auth."user"` on the owner id, mirroring `list_due_renewals`.
+
+**In-app nudge.** The dashboard trial banner now shows "N of 10 trial invoices
+used — M left" while the trial is live, switching to the warning tone at ≤2
+left; the read-only banner and the settings plan panel now name the paused
+automations, so a lapsed owner is never left guessing why reminders stopped.
+
+**Changes.** New migration
+`20261201000001_trial_lifecycle_emails.sql` (authored; **not applied** — the
+first send would follow the next tick after an approved apply + deploy):
+
+- `account_entitlements.trial_reminder_sent_for` / `trial_lapsed_notice_sent_at`.
+- `public.list_due_trial_warnings(p_days, p_limit)` and
+  `public.list_due_trial_lapsed(p_limit)`: `security definer`, fixed
+  `search_path`, revoked from `public/anon/authenticated`, granted to
+  `service_role`, clamped (`p_days` 1..30, `p_limit` 1..50) — the WP-1 shape.
+- `src/server/trial-lifecycle-emails.ts` (`runTrialLifecycleEmails`), a new
+  `trial_lifecycle_emails` scheduler job placed with the other cheap mailers
+  above the heavy sweep; Resend idempotency keys per owner+moment; a row is
+  marked only after the provider accepts.
+
+**Cost.** Two bounded RPC reads per tick plus one subrequest per email sent,
+with send caps of 5 per sweep, so a tick stays well under the 50-subrequest
+ceiling. Real volume is a handful a day.
+
+**Status.** Migration authored and contract-tested; **not applied**. Applying it
+sends nothing by itself; the first send would be the first cron tick after an
+approved apply + Worker deploy. This is an operator step (AGENTS.md §13.5).

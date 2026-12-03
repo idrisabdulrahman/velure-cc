@@ -44,6 +44,9 @@ describe("account trial banner", () => {
 	it("tells an expired owner what still works and where to upgrade", () => {
 		expect(banner).toContain("Your free trial ended.");
 		expect(banner).toContain("read-only");
+		expect(banner).toContain(
+			"Automatic reminders and recurring drafts are paused.",
+		);
 		expect(banner).toContain("exports");
 		expect(banner).toContain("workspace switching");
 		expect(banner).toContain('to="/settings"');
@@ -54,6 +57,13 @@ describe("account trial banner", () => {
 		expect(banner).toContain("Free trial");
 		expect(banner).toContain("trialDaysRemaining");
 		expect(banner).toContain("days left");
+	});
+
+	it("nudges the used/remaining invoice count while under the cap", () => {
+		expect(banner).toContain("issuedInvoiceCount");
+		expect(banner).toContain("trial invoices used");
+		expect(banner).toContain("left");
+		expect(banner).toContain("nearCap");
 	});
 
 	it("renders nothing for a paying or internal account", () => {
@@ -100,6 +110,12 @@ describe("settings plan panel", () => {
 		expect(planPanel).toContain("Upgrade");
 		expect(planPanel).toContain("Renew");
 		expect(planPanel).toContain("Card or bank transfer");
+	});
+
+	it("names the paused automations when the trial has lapsed", () => {
+		expect(planPanel).toContain(
+			"Automatic reminders and recurring drafts are paused too.",
+		);
 	});
 
 	it("refreshes after returning from the Bachs checkout", () => {

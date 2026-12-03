@@ -297,7 +297,7 @@ export async function runReminderSweep(
 			const { data: entitlementRowsData, error: entitlementError } = await admin
 				.from("account_entitlements")
 				.select(
-					"owner_id,status,trial_started_at,trial_ends_at,plan,paid_until,renewal_reminder_sent_for,created_at,updated_at",
+					"owner_id,status,trial_started_at,trial_ends_at,plan,paid_until,renewal_reminder_sent_for,trial_reminder_sent_for,trial_lapsed_notice_sent_at,created_at,updated_at",
 				)
 				.in(
 					"owner_id",

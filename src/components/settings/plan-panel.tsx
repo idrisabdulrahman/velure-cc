@@ -192,8 +192,10 @@ export function PlanPanel() {
 			) : status === "expired" ? (
 				<p className="mt-2 text-xs leading-5 text-ink-3">
 					{readOnlyReason === "invoice_limit"
-						? `You have used all ${TRIAL_INVOICE_CAP} trial invoices, so editing is paused. Reading, exports, and workspace switching still work. Upgrade to resume editing.`
-						: "Your free trial ended, so editing is paused. Reading, exports, and workspace switching still work. Upgrade to resume editing."}
+						? `You have used all ${TRIAL_INVOICE_CAP} trial invoices, so editing is paused.`
+						: "Your free trial ended, so editing is paused."}{" "}
+					Automatic reminders and recurring drafts are paused too. Reading,
+					exports, and workspace switching still work. Upgrade to resume.
 				</p>
 			) : status === "trial" ? (
 				<p className="mt-2 text-xs leading-5 text-ink-3">

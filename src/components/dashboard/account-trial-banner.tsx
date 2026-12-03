@@ -10,7 +10,8 @@ import { useEntitlement } from "#/lib/use-entitlement";
  * is what actually refuses writes.
  */
 export function AccountTrialBanner() {
-	const { status, readOnlyReason, trialDaysRemaining } = useEntitlement();
+	const { status, readOnlyReason, trialDaysRemaining, entitlement } =
+		useEntitlement();
 
 	if (status === "expired") {
 		const hitCeiling = readOnlyReason === "invoice_limit";
@@ -23,7 +24,8 @@ export function AccountTrialBanner() {
 				</span>
 				<span className="text-ink-2">
 					The workspace is read-only{hitCeiling ? " until you upgrade" : ""}.
-					Reading, exports, and workspace switching still work.
+					Automatic reminders and recurring drafts are paused. Reading, exports,
+					and workspace switching still work.
 				</span>
 				<Link
 					to="/settings"
@@ -37,15 +39,32 @@ export function AccountTrialBanner() {
 	}
 
 	if (status === "trial") {
+		const used =
+			typeof entitlement?.issuedInvoiceCount === "number"
+				? entitlement.issuedInvoiceCount
+				: null;
+		// `status === "trial"` already excludes the ceiling, so remaining >= 1.
+		const remaining = used === null ? null : TRIAL_INVOICE_CAP - used;
+		const nearCap = remaining !== null && remaining <= 2;
 		return (
-			<div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[10px] border border-info-line bg-info-soft px-4 py-2.5 text-[13px] leading-5 text-ink">
+			<div
+				className={`mb-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[10px] border px-4 py-2.5 text-[13px] leading-5 text-ink ${
+					nearCap
+						? "border-warn-line bg-warn-soft"
+						: "border-info-line bg-info-soft"
+				}`}
+			>
 				<span className="font-semibold">Free trial</span>
 				<span className="text-ink-2">
 					{trialDaysRemaining === 1
 						? "1 day left."
 						: `${trialDaysRemaining} days left.`}{" "}
-					Up to {TRIAL_INVOICE_CAP} invoices. Full access until then, then
-					read-only.
+					{used === null
+						? `Up to ${TRIAL_INVOICE_CAP} invoices included.`
+						: `${used} of ${TRIAL_INVOICE_CAP} trial invoices used${
+								nearCap ? ` — ${remaining} left` : ""
+							}.`}{" "}
+					Full access until then, then read-only.
 				</span>
 				<Link
 					to="/settings"

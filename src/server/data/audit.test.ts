@@ -385,7 +385,9 @@ const invoiceRow = {
 	payment_terms_days: 14,
 	template: "Default",
 	issue_date: "2026-10-01",
-	due_date: "2026-12-01",
+	// Far-future so the derived status stays "unpaid" as the wall clock moves
+	// on; a hardcoded near-term date drifts to "overdue".
+	due_date: "2099-12-01",
 	status: "unpaid",
 	payment_amount: 0,
 	delivered_at: "2026-10-02T10:00:00.000Z",

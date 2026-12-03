@@ -41,6 +41,7 @@ describe("scheduler job registry", () => {
 			"einvoice_submissions",
 			"recurring_generation",
 			"billing_renewal_reminders",
+			"trial_lifecycle_emails",
 			// The bounded sweep runs last so it cannot starve the cheap jobs.
 			"reminder_sweep",
 		]);

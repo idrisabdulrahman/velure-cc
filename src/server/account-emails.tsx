@@ -225,3 +225,100 @@ export async function renderBillingRenewalEmail(input: {
 		},
 	});
 }
+
+/**
+ * The warning sent once, a few days before a free trial's clock ends. It is the
+ * only signal a trial owner gets before the wall, so it states the two facts
+ * that matter: what still works, and that reminders + recurring drafts pause
+ * when it ends. It never claims NRS compliance or a paid feature.
+ */
+export async function renderTrialEndingEmail(input: {
+	daysPhrase: string;
+	trialEndsOn?: string | null;
+	usedInvoices?: number | null;
+	cap: number;
+	url: string;
+}): Promise<RenderedEmail> {
+	const rows: EmailRow[] = [];
+	if (input.trialEndsOn) {
+		rows.push({
+			label: "Trial ends",
+			value: input.trialEndsOn,
+			emphasis: true,
+		});
+	}
+	if (typeof input.usedInvoices === "number") {
+		rows.push({
+			label: "Trial invoices used",
+			value: `${input.usedInvoices} of ${input.cap}`,
+		});
+	}
+	const sections: EmailSection[] = [
+		{
+			kind: "paragraph",
+			text: "You still have full access until then — create invoices, send reminders, and use every Invoicly feature.",
+		},
+	];
+	if (rows.length > 0) {
+		sections.push({ kind: "rows", rows });
+	}
+	sections.push(
+		{
+			kind: "paragraph",
+			text: "When the trial ends, your workspace becomes read-only. Your data stays readable, exports keep working, and you can upgrade any time to start editing again.",
+		},
+		{
+			kind: "paragraph",
+			text: "Automatic invoice reminders and recurring draft invoices stay on while the trial is live, but pause if it ends without an upgrade.",
+		},
+	);
+	return renderTransactionalEmail({
+		preview: `Your Invoicly free trial ends ${input.daysPhrase}.`,
+		badge: { label: "Trial ending", tone: "warn" },
+		heading: `Your free trial ends ${input.daysPhrase}`,
+		sections,
+		cta: { label: "Upgrade to keep editing", url: input.url },
+		footer: {
+			...INVOICLY_FOOTER,
+			note: "You received this because you have an Invoicly account on a free trial.",
+		},
+	});
+}
+
+/**
+ * The notice sent once after a free trial's clock ends. It reassures on data
+ * (readable, exportable, switchable) and names exactly what paused so the owner
+ * is never left wondering why reminders and drafts stopped.
+ */
+export async function renderTrialLapsedEmail(input: {
+	trialEndedOn?: string | null;
+	trialEndsOn?: string | null;
+	url: string;
+}): Promise<RenderedEmail> {
+	const ended = input.trialEndedOn ?? input.trialEndsOn ?? null;
+	const sections: EmailSection[] = [
+		{
+			kind: "paragraph",
+			text: `Your workspace is now read-only${ended ? ` (the trial ended ${ended})` : ""}. You can still sign in, read everything, export your data, and switch workspaces.`,
+		},
+		{
+			kind: "paragraph",
+			text: "Automatic invoice reminders and recurring draft invoices are paused. They resume as soon as you upgrade — anything you had queued is kept.",
+		},
+		{
+			kind: "paragraph",
+			text: "Upgrade any time to start editing again. Invoicly has no auto-renew, so nothing is charged unless you choose a plan.",
+		},
+	];
+	return renderTransactionalEmail({
+		preview: "Your Invoicly free trial has ended — your data is safe.",
+		badge: { label: "Trial ended", tone: "warn" },
+		heading: "Your free trial has ended",
+		sections,
+		cta: { label: "Upgrade to resume editing", url: input.url },
+		footer: {
+			...INVOICLY_FOOTER,
+			note: "You received this because your Invoicly free trial ended.",
+		},
+	});
+}

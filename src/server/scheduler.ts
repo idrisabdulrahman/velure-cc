@@ -7,6 +7,7 @@ import { dispatchScheduledInvoiceEmails } from "./invoice-mailer";
 import { runRecurringGeneration } from "./recurring-generation";
 import { runReminderSweep } from "./reminder-sweep";
 import { getSupabaseAdminClient } from "./supabase";
+import { runTrialLifecycleEmails } from "./trial-lifecycle-emails";
 
 /**
  * T1 — the one scheduler tick.
@@ -83,6 +84,14 @@ export const SCHEDULER_JOBS: SchedulerJob[] = [
 		name: "billing_renewal_reminders",
 		run: async ({ admin, now }) =>
 			toJobResult(await runBillingRenewalReminders({ admin, now })),
+	},
+	{
+		// The trial courtesy half: warn a live trial before the wall, then tell
+		// a lapsed owner what paused. Also cheap and bounded, so it sits above
+		// the heavy sweep with the other mailers.
+		name: "trial_lifecycle_emails",
+		run: async ({ admin, now }) =>
+			toJobResult(await runTrialLifecycleEmails({ admin, now })),
 	},
 	{
 		// Last on purpose: the bounded reminder sweep is the heaviest job, so
