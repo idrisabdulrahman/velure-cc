@@ -1448,3 +1448,64 @@ ceiling. Real volume is a handful a day.
 **Status.** Migration authored and contract-tested; **not applied**. Applying it
 sends nothing by itself; the first send would be the first cron tick after an
 approved apply + Worker deploy. This is an operator step (AGENTS.md §13.5).
+
+---
+
+## 2026-12-04 — Strategy build-out M0: open product decisions D1–D9
+
+**Task ID:** `strategy-m0-decisions`
+
+**Sources.** `STRATEGY.md` (Vision, author-approved 2026-12-04) is the
+acceptance policy; `docs/strategy/PLAN.md` (milestones M0–M8) sketches these
+decisions and sequences the work.
+
+**Status: questions with defaults, not answers.** The vision deliberately leaves
+these calls to the author. A default is what the plan falls back to if no answer
+is given; it is not an approval. No milestone that depends on one starts before
+the answer is recorded here (PLAN.md M0). Answers get their own dated entry
+below this one.
+
+| ID | Question | Blocks | Default if forced |
+| --- | --- | --- | --- |
+| D1 | Which capabilities sit in each tier — create/preview/issue, delivery (public link, email, hosted PDF), wider team roles, multi-currency, AI drafting, CRM — and is each free, paid, or unbuilt? | M1, M2 | **PLAN.** Free keeps create/preview/issue under the existing 14-day + 10-invoice trial. Pro adds delivery, wider team roles, multi-currency, AI drafting and CRM. |
+| D2 | Pricing shape: keep the recorded Pro price (₦12,000/month or ₦115,200/year), add a cheaper tier, or move to usage-based? If a cheaper tier exists, what does it cost? | M1, M2, pricing copy, Bachs plan config | **PLAN.** Keep the recorded Pro price and add a Starter tier that gates delivery only. |
+| D3 | Is there a second paid tier, what is it called, and what does it gate relative to Pro? | M1, M2 | **DERIVED from D2.** "Starter" as a working label, gating delivery only; Pro keeps delivery plus wider team roles and the rest of D1. |
+| D4 | What moves Invoicly off the free plan: a reliability breach, N returning paying customers, or both? | M8, and any paid-runtime decision | **PLAN.** Whichever comes first: a measured reliability breach (sign-in or the sweep) or N returning paying customers. N is unset and must not be invented. |
+| D5 | Which NRS-accredited provider, through which production process, and how does WHT map into its payload? | M7 and any real adapter | **VISION.** Keep the labelled mock and make no provider contact until a provider and its process are named in writing. WHT stays gross at invoice level, shown as a payment-time deduction (provisional, Q-H). |
+| D6 | Versioned corrections: does the public link always show the latest version, and is the buyer notified of a correction? | M3 | **VISION.** The link always shows the current version at the same URL, with a visible version marker; superseded versions stay retrievable to the workspace. The buyer is not emailed automatically; notification is an explicit action. |
+| D7 | CRM depth: pipeline only, or pipeline plus contacts plus outbound sequences? | M6 | **DERIVED from M6.** Stage it: pipeline first, then contacts and an activity timeline on the existing client record, then outbound sequences last. The invoice stays the centre and no customer record is duplicated. |
+| D8 | Which currencies beyond NGN, which live-rate source, what rounding rule, and in which currency are VAT and WHT computed? | M4 | **VISION.** NGN plus the two currencies the editor already offers (USD, GBP); one named live-rate source pulled at issue; NGN derived for reporting and tax only; VAT and WHT in the invoice's own currency; integer minor units with one documented rounding rule. |
+| D9 | Which AI provider, what data leaves the server, what retention, and is auto-apply on or off by default? | M5 | **VISION.** Owner opt-in, off by default; drafts only (line items, prices, tax), never an issued document; server-side and rate-limited; the smallest provider that fits the free tier (Workers AI first); only the draft's own content is sent; nothing retained beyond the request. |
+
+### Conflicts and gaps the answers must settle (not decided here)
+
+1. **D1 vs D2/D3.** The plan's D1 default puts multi-currency, AI and CRM in
+   Pro, while D2/D3 add a Starter tier that gates delivery only. If Starter
+   exists, the author must say whether those three sit in Pro or stay ungated
+   until D7–D9. Either way, no tier may be a rename of the same product
+   (vision, *Cheap by default*).
+2. **A second tier does not exist today.** The live model is one plan:
+   `PRO_PLAN.id = "pro"` (`src/server/bachs-plans.ts:24`), granted through
+   `public.grant_plan_entitlement`, with a free-text `plan` column
+   (`supabase/migrations/20261127000000_account_entitlements.sql:49-54`).
+   Adding a tier touches entitlement data, Bachs plan config, the plan panel
+   and pricing copy; the migration must preserve existing Pro grants.
+3. **D4's N is unset.** Do not write a number into code or copy before the
+   author gives it.
+4. **D5 and D8 are partly provider facts.** D5 waits on Q-H and a named
+   provider; D8 waits on a named rate source. An author preference alone cannot
+   close either. Today USD/GBP convert through a hardcoded
+   `NGN_PER_CURRENCY` table (USD 1500, GBP 1900) in
+   `src/features/invoices/components/invoice-details-sheet.tsx:130-135` — a
+   static rate, not the live rate at issue the vision requires.
+5. **D6 changes what the public link means.** The version trail must let a
+   saved buyer copy and the live link be reconciled (vision, *Corrections*), so
+   the version marker is required whatever the notification answer is.
+6. **Honesty applies to the answers.** No pricing page or plan panel may state
+   a limit or a tier until that limit is enforced and that tier exists (vision,
+   *Honesty* and *Cheap by default*).
+
+**M0 status.** Decision register recorded (this entry). Still open: the author's
+answers to D1–D3, approval of the milestone order in `docs/strategy/PLAN.md`,
+and the baseline metrics (current test count, sign-in CPU, sweep cost per tick).
+No product code, schema, migration, pricing copy or tier change was made.
