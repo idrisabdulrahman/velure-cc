@@ -18,6 +18,31 @@ Branch: `feat/strategy` (local only, unrelated to any worktree)
   recorded there as a question with a default before dependent code is written.
 - One work package = one task prompt under `prompts/`, per governance section 5.
 
+## Session protocol (one milestone per new session)
+
+Every milestone runs in its **own new session**. Never start a second milestone
+inside an existing session; the only state that crosses a session boundary is
+what is written to disk (this plan, `docs/DECISIONS.md`, the prompt trail, the
+code). This keeps each session small and avoids cluttering the one before it.
+
+A milestone session starts by reading, in order: `docs/strategy/PLAN.md` (its own
+milestone section), `STRATEGY.md`, `AGENTS.md`, `docs/DECISIONS.md`. It ends by
+merging its slice to `main` when green and reporting its stopping point.
+
+Entry conditions - do not start a milestone until these are met:
+
+| Milestone | Entry condition |
+| --- | --- |
+| M0 | none |
+| M1 | D1, D2, D3 answered in `docs/DECISIONS.md` |
+| M2 | M1 merged |
+| M3 | D6 answered |
+| M4 | D8 answered |
+| M5 | D9 answered |
+| M6 | D7 answered |
+| M7 | D5 answered and the WHT question resolved |
+| M8 | D4 answered |
+
 ## Baseline (what ships today)
 
 - Identity Better Auth over Supabase Postgres, RLS plus application scoping.
