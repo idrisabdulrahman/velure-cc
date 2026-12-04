@@ -77,3 +77,80 @@ Until credentials exist, the honest state is: the adapter can be written against
 the documented contract, but a real submission is **unverified** and must be
 labelled as such. That is the one place a "mock" may still appear — clearly
 labelled, never as an NRS result.
+
+## Etranzact — verified from their live docs and sandbox (2026-12-05)
+
+Docs: `developers.etranzactng.com` → "NRS E-Invoicing Service". Sandbox base:
+`https://firseinvoicedemo.etranzactng.com`. The sandbox is live and returns
+`401 "Missing required headers: x-api-key or x-api-signature or x-api-timestamp"`
+without auth (probed 2026-12-05, unauthenticated).
+
+### Authentication (every call)
+
+- `X-API-Key` — the client application id.
+- `X-API-Signature` — HMAC-SHA256 over (request body + timestamp) with the
+  client **secret**.
+- `X-API-Timestamp` — ISO-20022 timestamp, ±5 minutes, replay protection.
+
+### Endpoints
+
+- **System Integrator (3):** `POST /api/v3/si/generate-irn`,
+  `POST /api/v3/si/generate-qr-code`, `POST /api/v3/si/validate-invoice`
+  (optional).
+- **Access Point Provider (8):** `POST /api/v3/app/invoice/validate-irn`,
+  `sign-invoice` (validate → sign → report), `transmit-invoice`,
+  `confirm-invoice` (optional), `update-invoice`, `validate-sign-invoice-v3`,
+  `POST /api/v3/resource/verify-tin`, plus a webhook configuration.
+- **Invoice resources (11 GETs):** `resource/currencies`, `invoice-types`,
+  `invoice-quantity`, `countries`, `lgas`, `states`, `payment-means`,
+  `product-codes`, `service-codes`, `tax-categories` (includes `STANDARD_VAT`,
+  `ZERO_VAT`, …), `vat-exemptions`.
+
+### Generate IRN
+
+Request: `invoice_number`, `service_id` (NRS-assigned), `issuance_date`
+(`YYYYMMDD`), `business_id` (issued when the business registers on the
+e-invoicing platform). Response: the IRN.
+
+### Invoice payload (UBL) — the mapping Invoicly must produce
+
+Top-level required: `business_id`, `irn`, `issue_date`, `invoice_type_code`,
+`invoice_kind` (`B2C | B2B | B2G`), `payment_status`
+(`PENDING | PAID | REJECTED`), `document_currency_code`, `tax_currency_code`,
+`accounting_supplier_party`.
+
+Also modelled: `accounting_customer_party` and `ship_party` /
+`tax_representative_party`, each with `party_name`, `tin`, `email`, `telephone`,
+`business_description` and a **structured** `postal_address { street_name,
+city_name, lga, state, postal_zone, country }`; `actual_delivery_date`;
+`payment_means[] { payment_means_code, payment_due_date }`;
+`payment_terms_note`; `allowance_charge[] { charge_indicator, amount }`;
+`tax_total[] { tax_amount, tax_subtotal[] { taxable_amount, tax_amount,
+tax_category { id, percent }, tax_category_percent } }`;
+`legal_monetary_total { line_extension_amount, tax_exclusive_amount,
+tax_inclusive_amount, payable_amount }`; and `invoice_line[] { item { name,
+description, sellers_item_identification }, price { price_amount, base_quantity,
+price_unit }, hsn_code, product_category, discount_rate, discount_amount,
+fee_rate, fee_amount, invoiced_quantity, line_extension_amount }`.
+
+Note the structured postal address is exactly the gap
+`docs/EINVOICE-GAP-ANALYSIS.md` already flagged as Invoicly's largest, and
+`hsn_code` / `product_category` / `price_unit` are fields Invoicly does not
+model today.
+
+### Webhook (client side)
+
+The client exposes `{client_base_url}/api/v3/invoice/webhook` and validates the
+APP's `X-API-Key`, `X-Signature` (HMAC-SHA256 of payload + timestamp) and
+`X-Timestamp`; it must return `{"status":200,"message":"ACKNOWLEDGED"}`. Failures
+retry with exponential backoff; processed event ids must be stored.
+
+### What Invoicly must obtain from Etranzact
+
+1. A sandbox `X-API-Key` and client **secret**.
+2. How `business_id` and `service_id` are provisioned per taxpayer, and whether
+   Etranzact runs the NRS onboarding/device registration.
+3. The production base URL, production credentials and the go-live process.
+4. Written answers to `docs/EINVOICE-GAP-ANALYSIS.md` §9, including **Q-H**
+   (does the payload carry gross + separate withholding, or a single net
+   payable?).
