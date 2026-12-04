@@ -118,6 +118,34 @@ Cross-phase rules:
 - A phase that fails its exit test does not proceed; it is fixed or refuted in
   writing (vision, *Evidence*).
 
+## Parallel execution (waves)
+
+Two milestones may run in parallel only when neither consumes the other's new
+code and both decision gates are answered. Each milestone runs in its **own
+worktree and its own session**; one integrator (the main session) reviews and
+merges the lanes in order. Nothing is pushed, and `feat/strategy` stays the
+local integration branch.
+
+| Wave | Lanes | Why this pairing |
+| --- | --- | --- |
+| W1 | M1 | The dependency root: M2 consumes its gate, so it runs alone. |
+| W2 | M2 + M3 | Delivery gating and versioned corrections touch different surfaces; M2 needs M1, M3 needs D6. |
+| W3 | M4 | The money path lands alone (sequencing principle 3). |
+| W4 | M5 + M6 | AI drafting and CRM are separate surfaces; M5 needs D9, M6 needs D7. |
+| W5 | M7 + M8 | Provider integration and the runtime trigger are independent; M7 needs D5 + Q-H, M8 needs D4. |
+
+Lane rules:
+
+- A lane edits only its own milestone's files. `docs/DECISIONS.md` and
+  `docs/strategy/PLAN.md` are edited by the integrator, never by a lane.
+- A lane commits code only on its own local branch, with no AI-local files and
+  no `git add -f`. It never pushes and never merges.
+- The integrator merges a lane only after its exit test is green, in wave
+  order. A failed lane does not block the other lane from finishing, but
+  neither merges until the wave is green.
+- If a lane needs a decision that is not answered, it stops and reports; it
+  does not invent the answer.
+
 ## Sequencing principles
 
 1. Decision before code. A milestone starts only when its decisions are recorded.
