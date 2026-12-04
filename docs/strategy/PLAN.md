@@ -134,6 +134,7 @@ local integration branch.
 | W2 | M2 (+ M3b) | M2 done 2026-12-04. Next: M3b (correction UI) + M4 (money). |
 | W3 | M3b + M4 | Done 2026-12-04. M1–M4 all integrated on the testing branch. |
 | W4 | M5 + M6a | Done 2026-12-05. M1–M6a all integrated on the testing branch. |
+| V | H1 + P1 | Post-audit hardening (viewer RPC role, quote-conversion bypass, reminder link) and the Starter + annual sale. Then live verification, before M7/M8 finalise. |
 | W5 | M7 + M8 | Provider integration and the runtime trigger are independent; M7 needs D5 + Q-H, M8 needs D4. |
 
 Lane rules:
@@ -273,6 +274,10 @@ Lane rules:
 
 ### M7 - Real NRS integration
 
+- **D5 answered 2026-12-05:** the real integration is the destination and a mock
+  is no longer acceptable as a stand-in. Real path recorded in
+  `docs/e-invoicing/NRS-INTEGRATION-PATH.md`; the route (SI + licensed APP
+  partner, or SI accreditation via `mbs.gov.ng`) and credentials are the gate.
 - Depends on D5 (provider and process) and resolving the open WHT question.
 - Real submission is the destination; the experimental flag is allowed only
   while every result is labelled experimental on the app, the PDF and the email,
@@ -283,6 +288,10 @@ Lane rules:
 
 ### M8 - Paid runtime trigger and scale
 
+- **D4 answered 2026-12-05:** stay on the free plan; no paid runtime. M8 is the
+  hard, platform-derived automation ceiling and staying inside the free tier.
+  The paid-runtime trigger is deferred; revisit only on a measured reliability
+  breach. No upgrade, no billing.
 - Depends on D4 (trigger).
 - Keep the free tier as the home; adopt a paid runtime only when the recorded
   trigger is met. Automation keeps a hard, platform-derived ceiling so it can

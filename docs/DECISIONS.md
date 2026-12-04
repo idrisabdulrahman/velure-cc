@@ -2013,3 +2013,59 @@ verified by contract tests only (migration not applied); no browser run.
 **Wave status:** W4 complete. Remaining: **M7** (real NRS — needs D5 + Q-H),
 **M8** (paid-runtime trigger — needs D4), the annual prices, and the final full
 verification before any merge to `main`.
+
+---
+
+## 2026-12-05 — D4, D5, annual pricing, live testing; and the pre-merge audit
+
+**Author answers (2026-12-05).**
+
+- **D4 / M8 — stay on the free plan.** "Can't move off the free plan yet, we need
+  to work with it." So no paid runtime: M8 becomes enforce the hard,
+  platform-derived automation ceiling and keep working inside the free tier. The
+  paid-runtime trigger is deferred; revisit only on a measured reliability
+  breach. No plan upgrade, no billing.
+- **Annual pricing — confirmed, monthly stays an option.** ₦57,600 Starter /
+  ₦134,400 Pro per year (20% off), with **monthly and annual both purchasable**.
+  Since M2 is now enforced, **Starter goes on sale** (monthly ₦6,000 / annual
+  ₦57,600); Pro monthly ₦14,000 / annual ₦134,400. This supersedes the M1
+  "monthly only, annual refused" behaviour.
+- **D5 / M7 — real NRS, mock no longer acceptable as a stand-in.** Path recorded
+  in `docs/e-invoicing/NRS-INTEGRATION-PATH.md`: choose (a) SI + licensed APP
+  partner, or (b) SI accreditation via `mbs.gov.ng`; obtain sandbox→production
+  credentials; build the real UBL/CSID/OAuth adapter; answer the §9 provider
+  questions incl. Q-H. A real submission is unverified until credentials exist
+  and must be labelled as such.
+- **Verification — the live Supabase only.** Test against the linked instance,
+  then delete every test user and test field created. Migrations must be fixed
+  first (below), then applied to the live project.
+
+**Pre-merge audit (independent, read-only) returned FAIL** on the diff
+`main...feat/strategy`, with two high findings that must be fixed before the
+migrations are applied:
+
+1. **HIGH — viewer can call the new definer RPCs.** `correct_invoice`,
+   `grace_delete_invoice` and `mint_invoice_token` authorize with
+   `app.is_workspace_member` only, which ignores role; they are granted to
+   `authenticated`, so a read-only `viewer` can rewrite or delete an issued
+   invoice and mint a public link. Fix: require role `owner|member` inside each
+   definer function and mirror it in the TS callers.
+2. **HIGH — quote conversion bypasses the delivery gate.** `convertQuoteToInvoice`
+   and `convertProformaToInvoice` insert a fresh `token` and `delivered_at` with
+   no delivery capability check, so a Free owner's accepted quote yields a live
+   delivery link. Fix: gate on the owner's capability (or route the mint through
+   `mint_invoice_token`).
+
+Medium/low: a reminder email links to `/i/` when an issued invoice has no token
+(regression from token-at-delivery); the delivery upgrade notice advertises a
+Starter price that is not purchasable (resolved by the pricing slice); the `crm`
+capability is reserved but the pipeline is ungated; `markInvoiceSent` swallows
+all mint errors.
+
+**Plan:** fix 1–2 (and the medium/low items) in a hardening slice, sell Starter +
+annual in a pricing slice, then apply the six migrations to the live project and
+run the live RLS/e2e checks — including a `viewer` denial probe — before any
+merge to `main`.
+
+**Not changed:** no migration applied yet; `main` untouched; remote exactly
+`main` + `V2`.
