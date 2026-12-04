@@ -79,10 +79,35 @@ export const INVOICE_AUDIT_ACTIONS = [
 
 export type InvoiceAuditAction = (typeof INVOICE_AUDIT_ACTIONS)[number];
 
+/**
+ * M6a — pipeline actions. They reuse the ONE append-only audit service and its
+ * taxonomy, with `resource_type = "opportunity"`. The DB CHECK in
+ * `20261204000005_pipeline.sql` restates the complete set; this constant stays
+ * separate so the invoice taxonomy (and `audit.test.ts`'s contract against the
+ * M3 migration) is unchanged.
+ */
+export const PIPELINE_AUDIT_ACTIONS = [
+	"opportunity.create",
+	"opportunity.update",
+	"opportunity.stage_change",
+	"opportunity.archive",
+	"opportunity.convert",
+] as const;
+
+export type PipelineAuditAction = (typeof PIPELINE_AUDIT_ACTIONS)[number];
+
+/** Every action the audit endpoint accepts (invoice + pipeline). */
+export const AUDIT_ACTIONS = [
+	...INVOICE_AUDIT_ACTIONS,
+	...PIPELINE_AUDIT_ACTIONS,
+] as const;
+
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
 export type InvoiceAuditActor = { type: "user" | "system"; id: string };
 
 export type InvoiceAuditEntry = {
-	action: InvoiceAuditAction;
+	action: AuditAction;
 	/** Defaults to "invoice"; export batches pass "invoice_import"/"invoice_export". */
 	resourceType?: string;
 	resourceId?: string | null;

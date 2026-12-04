@@ -30,7 +30,7 @@ const USER_ID = "session-user-1";
 const WORKSPACE_ID = "00000000-0000-4000-8000-0000000000aa";
 
 function createSessionClient(
-	activeWorkspaces: Array<{ data: { workspace_id: string } | null } | null>,
+	activeWorkspaces: Array<{ data: Record<string, unknown> | null } | null>,
 ) {
 	const client = {
 		from: () => {
@@ -374,5 +374,67 @@ describe("POST /api/invoice/audit", () => {
 			resource_type: "invoice_export",
 			resource_id: "batch-1",
 		});
+	});
+
+	it("accepts a pipeline action referencing the caller's own opportunity", async () => {
+		const admin = installAdminCapture();
+		// Order follows the handler: the opportunity tenancy check runs first,
+		// then recordInvoiceAudit resolves the active workspace.
+		const client = createSessionClient([
+			{ data: { id: "opp-1" } },
+			{ data: { workspace_id: WORKSPACE_ID } },
+		]);
+		vi.mocked(getInvoiceUserContext).mockResolvedValue({
+			userId: USER_ID,
+			client,
+		} as never);
+
+		const response = await handle({
+			request: post(
+				JSON.stringify({
+					action: "opportunity.stage_change",
+					resourceType: "opportunity",
+					resourceId: "opp-1",
+					before: { stageId: "stage-lead" },
+					after: { stageId: "stage-won" },
+				}),
+			),
+		});
+
+		expect(response.status).toBe(200);
+		expect(getAuthenticatedInvoiceById).not.toHaveBeenCalled();
+		expect(admin.rows).toHaveLength(1);
+		expect(admin.rows[0]).toMatchObject({
+			action: "opportunity.stage_change",
+			workspace_id: WORKSPACE_ID,
+			resource_type: "opportunity",
+			resource_id: "opp-1",
+		});
+	});
+
+	it("rejects an opportunity entry referencing a foreign or unknown opportunity with 404", async () => {
+		const admin = installAdminCapture();
+		const client = createSessionClient([{ data: null }]);
+		vi.mocked(getInvoiceUserContext).mockResolvedValue({
+			userId: USER_ID,
+			client,
+		} as never);
+
+		const response = await handle({
+			request: post(
+				JSON.stringify({
+					action: "opportunity.convert",
+					resourceType: "opportunity",
+					resourceId: "opp-foreign",
+				}),
+			),
+		});
+
+		expect(response.status).toBe(404);
+		expect(await response.json()).toEqual({
+			ok: false,
+			error: "Opportunity not found.",
+		});
+		expect(admin.rows).toHaveLength(0);
 	});
 });

@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { INVOICE_AUDIT_ACTIONS, recordInvoiceAudit } from "#/server/data/audit";
+import { AUDIT_ACTIONS, recordInvoiceAudit } from "#/server/data/audit";
 import {
 	RequestBodyTooLargeError,
 	readRequestText,
@@ -31,7 +31,7 @@ import {
  */
 
 const invoiceAuditEntrySchema = z.object({
-	action: z.enum(INVOICE_AUDIT_ACTIONS),
+	action: z.enum(AUDIT_ACTIONS),
 	resourceType: z
 		.string()
 		.regex(/^[a-z][a-z0-9_]{0,31}$/)
@@ -87,9 +87,11 @@ export async function handle({ request }: { request: Request }) {
 		// caller's own workspace can read — otherwise any authenticated user
 		// could append rows naming a foreign tenant's invoice id. Resolution
 		// goes through the session-scoped RLS client; a miss answers 404,
-		// matching the sibling send/download routes.
+		// matching the sibling send/download routes. A pipeline entry is
+		// checked the same way against the caller's own opportunities.
 		const entry = parsed.data;
-		if ((entry.resourceType ?? "invoice") === "invoice" && entry.resourceId) {
+		const resolvedResourceType = entry.resourceType ?? "invoice";
+		if (resolvedResourceType === "invoice" && entry.resourceId) {
 			const invoice = await getAuthenticatedInvoiceById(
 				entry.resourceId,
 				context,
@@ -97,6 +99,21 @@ export async function handle({ request }: { request: Request }) {
 			if (!invoice) {
 				return Response.json(
 					{ ok: false, error: "Invoice not found." },
+					{ status: 404 },
+				);
+			}
+		}
+		if (resolvedResourceType === "opportunity" && entry.resourceId) {
+			// RLS scopes this read to the caller's own workspace; a foreign id
+			// resolves to nothing.
+			const { data } = await context.client
+				.from("opportunities")
+				.select("id")
+				.eq("id", entry.resourceId)
+				.maybeSingle();
+			if (!data) {
+				return Response.json(
+					{ ok: false, error: "Opportunity not found." },
 					{ status: 404 },
 				);
 			}

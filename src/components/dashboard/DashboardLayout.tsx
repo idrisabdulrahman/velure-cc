@@ -23,6 +23,7 @@ import {
 	Search,
 	Settings,
 	ShieldCheck,
+	Target,
 	Users,
 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -97,6 +98,13 @@ const invoiceTypeItems: InvoiceTypeItem[] = [
 ];
 
 const navItems = [
+	{
+		to: "/pipeline",
+		icon: Target,
+		match: (pathname: string) => matchesPathSegment(pathname, "/pipeline"),
+		label: "Pipeline",
+		description: "Track deals from first contact to a quote",
+	},
 	{
 		to: "/clients",
 		icon: Users,

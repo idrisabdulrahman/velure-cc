@@ -16,6 +16,7 @@ import { Route as ComplianceRouteImport } from './routes/compliance'
 import { Route as ExpensesRouteImport } from './routes/expenses'
 import { Route as FeaturesRouteImport } from './routes/features'
 import { Route as InvoicesRouteImport } from './routes/invoices'
+import { Route as PipelineRouteImport } from './routes/pipeline'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as RemindersRouteImport } from './routes/reminders'
@@ -31,6 +32,7 @@ import { Route as ITokenRouteImport } from './routes/i.$token'
 import { Route as InvoicesIndexRouteImport } from './routes/invoices.index'
 import { Route as InvoicesNewRouteImport } from './routes/invoices.new'
 import { Route as InvoicesProductsRouteImport } from './routes/invoices.products'
+import { Route as PipelineIndexRouteImport } from './routes/pipeline.index'
 import { Route as ReportsIndexRouteImport } from './routes/reports.index'
 import { Route as SettingsIndexRouteImport } from './routes/settings.index'
 import { Route as SettingsCollectionsRouteImport } from './routes/settings.collections'
@@ -109,6 +111,11 @@ const FeaturesRoute = FeaturesRouteImport.update({
 const InvoicesRoute = InvoicesRouteImport.update({
   id: '/invoices',
   path: '/invoices',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PipelineRoute = PipelineRouteImport.update({
+  id: '/pipeline',
+  path: '/pipeline',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PricingRoute = PricingRouteImport.update({
@@ -190,6 +197,13 @@ const InvoicesProductsRoute = InvoicesProductsRouteImport.update({
   path: '/products',
   getParentRoute: () => InvoicesRoute,
 } as any)
+const PipelineIndexRoute = PipelineIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => PipelineRoute,
+} as any).lazy(() =>
+  import('./routes/pipeline.index.lazy').then((d) => d.Route),
+)
 const ReportsIndexRoute = ReportsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -431,6 +445,7 @@ export interface FileRoutesByFullPath {
   '/expenses': typeof ExpensesRouteWithChildren
   '/features': typeof FeaturesRoute
   '/invoices': typeof InvoicesRouteWithChildren
+  '/pipeline': typeof PipelineRouteWithChildren
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/reminders': typeof RemindersRoute
@@ -454,6 +469,7 @@ export interface FileRoutesByFullPath {
   '/clients/': typeof ClientsIndexRoute
   '/expenses/': typeof ExpensesIndexRoute
   '/invoices/': typeof InvoicesIndexRoute
+  '/pipeline/': typeof PipelineIndexRoute
   '/reports/': typeof ReportsIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/api/ai/draft': typeof ApiAiDraftRoute
@@ -517,6 +533,7 @@ export interface FileRoutesByTo {
   '/clients': typeof ClientsIndexRoute
   '/expenses': typeof ExpensesIndexRoute
   '/invoices': typeof InvoicesIndexRoute
+  '/pipeline': typeof PipelineIndexRoute
   '/reports': typeof ReportsIndexRoute
   '/settings': typeof SettingsIndexRoute
   '/api/ai/draft': typeof ApiAiDraftRoute
@@ -563,6 +580,7 @@ export interface FileRoutesById {
   '/expenses': typeof ExpensesRouteWithChildren
   '/features': typeof FeaturesRoute
   '/invoices': typeof InvoicesRouteWithChildren
+  '/pipeline': typeof PipelineRouteWithChildren
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/reminders': typeof RemindersRoute
@@ -586,6 +604,7 @@ export interface FileRoutesById {
   '/clients/': typeof ClientsIndexRoute
   '/expenses/': typeof ExpensesIndexRoute
   '/invoices/': typeof InvoicesIndexRoute
+  '/pipeline/': typeof PipelineIndexRoute
   '/reports/': typeof ReportsIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/api/ai/draft': typeof ApiAiDraftRoute
@@ -633,6 +652,7 @@ export interface FileRouteTypes {
     | '/expenses'
     | '/features'
     | '/invoices'
+    | '/pipeline'
     | '/pricing'
     | '/privacy'
     | '/reminders'
@@ -656,6 +676,7 @@ export interface FileRouteTypes {
     | '/clients/'
     | '/expenses/'
     | '/invoices/'
+    | '/pipeline/'
     | '/reports/'
     | '/settings/'
     | '/api/ai/draft'
@@ -719,6 +740,7 @@ export interface FileRouteTypes {
     | '/clients'
     | '/expenses'
     | '/invoices'
+    | '/pipeline'
     | '/reports'
     | '/settings'
     | '/api/ai/draft'
@@ -764,6 +786,7 @@ export interface FileRouteTypes {
     | '/expenses'
     | '/features'
     | '/invoices'
+    | '/pipeline'
     | '/pricing'
     | '/privacy'
     | '/reminders'
@@ -787,6 +810,7 @@ export interface FileRouteTypes {
     | '/clients/'
     | '/expenses/'
     | '/invoices/'
+    | '/pipeline/'
     | '/reports/'
     | '/settings/'
     | '/api/ai/draft'
@@ -833,6 +857,7 @@ export interface RootRouteChildren {
   ExpensesRoute: typeof ExpensesRouteWithChildren
   FeaturesRoute: typeof FeaturesRoute
   InvoicesRoute: typeof InvoicesRouteWithChildren
+  PipelineRoute: typeof PipelineRouteWithChildren
   PricingRoute: typeof PricingRoute
   PrivacyRoute: typeof PrivacyRoute
   RemindersRoute: typeof RemindersRoute
@@ -928,6 +953,13 @@ declare module '@tanstack/react-router' {
       path: '/invoices'
       fullPath: '/invoices'
       preLoaderRoute: typeof InvoicesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pipeline': {
+      id: '/pipeline'
+      path: '/pipeline'
+      fullPath: '/pipeline'
+      preLoaderRoute: typeof PipelineRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/pricing': {
@@ -1034,6 +1066,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/invoices/products'
       preLoaderRoute: typeof InvoicesProductsRouteImport
       parentRoute: typeof InvoicesRoute
+    }
+    '/pipeline/': {
+      id: '/pipeline/'
+      path: '/'
+      fullPath: '/pipeline/'
+      preLoaderRoute: typeof PipelineIndexRouteImport
+      parentRoute: typeof PipelineRoute
     }
     '/reports/': {
       id: '/reports/'
@@ -1400,6 +1439,18 @@ const InvoicesRouteWithChildren = InvoicesRoute._addFileChildren(
   InvoicesRouteChildren,
 )
 
+interface PipelineRouteChildren {
+  PipelineIndexRoute: typeof PipelineIndexRoute
+}
+
+const PipelineRouteChildren: PipelineRouteChildren = {
+  PipelineIndexRoute: PipelineIndexRoute,
+}
+
+const PipelineRouteWithChildren = PipelineRoute._addFileChildren(
+  PipelineRouteChildren,
+)
+
 interface ReportsRouteChildren {
   ReportsIndexRoute: typeof ReportsIndexRoute
 }
@@ -1441,6 +1492,7 @@ const rootRouteChildren: RootRouteChildren = {
   ExpensesRoute: ExpensesRouteWithChildren,
   FeaturesRoute: FeaturesRoute,
   InvoicesRoute: InvoicesRouteWithChildren,
+  PipelineRoute: PipelineRouteWithChildren,
   PricingRoute: PricingRoute,
   PrivacyRoute: PrivacyRoute,
   RemindersRoute: RemindersRoute,

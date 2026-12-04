@@ -60,6 +60,9 @@ const CLASSIFICATIONS: Record<string, Classification> = {
 	recordInvoiceAudit: "server-admin",
 	// audit.ts
 	INVOICE_AUDIT_ACTIONS: "pure",
+	// M6a pipeline actions reuse the ONE audit service; pure constant lists.
+	PIPELINE_AUDIT_ACTIONS: "pure",
+	AUDIT_ACTIONS: "pure",
 	sanitizeAuditPayload: "pure",
 	buildInvoiceAuditRow: "pure",
 	// audit.ts recordInvoiceAudit dedupes with audit-client above
@@ -115,6 +118,16 @@ const CLASSIFICATIONS: Record<string, Classification> = {
 	// Global reference lookup: no tenant column exists, RLS grants SELECT to
 	// authenticated and no write path is exposed.
 	listExpenseCategories: "rls-only",
+	// pipeline.ts — M6a. Every query resolves the caller's active workspace and
+	// filters by it; writes additionally gate on the owner|member role in
+	// application code, and conversion delegates to the app-scoped createDraft
+	// quote path (same workspace resolution). No email and no money math.
+	getPipelineBoard: "app-scoped",
+	createOpportunity: "app-scoped",
+	updateOpportunity: "app-scoped",
+	moveOpportunityStage: "app-scoped",
+	archiveOpportunity: "app-scoped",
+	convertOpportunityToProforma: "app-scoped",
 	// einvoice-provider-credentials.ts — derives active workspace with the
 	// verified user client, then scopes service-role ciphertext access by it.
 	saveEInvoiceProviderCredentials: "server-admin",

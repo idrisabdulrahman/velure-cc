@@ -1306,6 +1306,86 @@ export type Database = {
         }
         Relationships: []
       }
+      opportunities: {
+        Row: {
+          archived_at: string | null
+          client_id: string
+          converted_at: string | null
+          converted_invoice_id: string | null
+          created_at: string
+          currency: string
+          id: string
+          notes: string | null
+          owner_id: string | null
+          stage_id: string
+          title: string
+          updated_at: string
+          value: number | null
+          workspace_id: string
+        }
+        Insert: {
+          archived_at?: string | null
+          client_id: string
+          converted_at?: string | null
+          converted_invoice_id?: string | null
+          created_at?: string
+          currency?: string
+          id?: string
+          notes?: string | null
+          owner_id?: string | null
+          stage_id: string
+          title: string
+          updated_at?: string
+          value?: number | null
+          workspace_id: string
+        }
+        Update: {
+          archived_at?: string | null
+          client_id?: string
+          converted_at?: string | null
+          converted_invoice_id?: string | null
+          created_at?: string
+          currency?: string
+          id?: string
+          notes?: string | null
+          owner_id?: string | null
+          stage_id?: string
+          title?: string
+          updated_at?: string
+          value?: number | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "opportunities_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "opportunities_converted_invoice_id_fkey"
+            columns: ["converted_invoice_id"]
+            isOneToOne: false
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "opportunities_stage_id_fkey"
+            columns: ["stage_id"]
+            isOneToOne: false
+            referencedRelation: "pipeline_stages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "opportunities_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       payment_charges: {
         Row: {
           account_name: string | null
@@ -1512,6 +1592,44 @@ export type Database = {
           },
           {
             foreignKeyName: "payment_transactions_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pipeline_stages: {
+        Row: {
+          created_at: string
+          id: string
+          kind: string
+          name: string
+          sort_order: number
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          kind?: string
+          name: string
+          sort_order?: number
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          kind?: string
+          name?: string
+          sort_order?: number
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pipeline_stages_workspace_id_fkey"
             columns: ["workspace_id"]
             isOneToOne: false
             referencedRelation: "workspaces"
