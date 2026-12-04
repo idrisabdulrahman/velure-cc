@@ -576,6 +576,9 @@ const ROUTE_CLASSIFICATIONS: Record<string, Classification> = {
 	// Scheduler entry point: shared secret (INVOICE_SCHEDULER_SECRET), no
 	// session or tenant id in the request.
 	"cron/tick.ts": "server-admin",
+	// M2: read-only workspace delivery capability for the UI; identity + active
+	// workspace from the verified session, owner entitlement read server-side.
+	"entitlement/delivery.ts": "session",
 	"integrations/quickbooks/callback.ts": "session",
 	"integrations/quickbooks/connect.ts": "session",
 	"integrations/xero/callback.ts": "session",

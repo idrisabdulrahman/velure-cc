@@ -23,6 +23,7 @@ import {
 	type InvoiceCorrectionPatch,
 	issuedAtForInvoice,
 } from "#/features/invoices/versions";
+import { InvoiceTokenMintError } from "#/lib/invoice-token-error";
 import type { Database, Json } from "#/types/database.types";
 import { type InvoiceAuditWriter, recordInvoiceAudit } from "./audit-client";
 import {
@@ -1460,14 +1461,20 @@ export async function getPublicByToken(client: Supabase, token: string) {
 /**
  * M2-2 — mint the public token at first delivery.
  *
- * Called only by a delivery surface that already passed the `delivery`
- * capability gate (email send, scheduled dispatch, quote acceptance). Returns
- * the existing token when the invoice already has one — never re-mints, never
- * revokes — and otherwise writes a fresh token while the row is still
- * un-issued. `token` is immutable once `invoice_is_issued` is true (C2 lock
- * guard), which is why every caller mints BEFORE it stamps the delivery
- * timestamp; an already-issued token-less row cannot be linked later and this
- * returns `null` for it.
+ * Returns the existing token when the invoice already has one — never
+ * re-mints, never revokes. Otherwise it calls the sanctioned
+ * `public.mint_invoice_token` RPC, which locks the row, checks the workspace
+ * owner's `delivery` capability **in SQL**, and writes through the documented
+ * correction passthrough when the row is already issued.
+ *
+ * Always going through the RPC (never a direct update from this browser-safe
+ * module) is deliberate: a client can call this function directly, so a
+ * direct-write fast path would let a Free account mint its own link. The RPC is
+ * the one capability-checked mint; a system job with no user session cannot
+ * use it (returns `null` there and uses a server-only direct mint instead).
+ *
+ * Throws {@link InvoiceTokenMintError}: `CAPABILITY_REQUIRED` when the owner's
+ * plan does not grant delivery, `TOKEN_MINT_FAILED` for any other RPC failure.
  */
 export async function mintInvoiceToken(
 	client: Supabase,
@@ -1476,36 +1483,32 @@ export async function mintInvoiceToken(
 ): Promise<string | null> {
 	const { data: row, error } = await client
 		.from("invoices")
-		.select("*")
+		.select("token")
 		.eq("id", invoiceId)
 		.eq("workspace_id", workspaceId)
 		.maybeSingle();
 	if (error) throw error;
 	if (!row) return null;
-	const doc = rowToInvoiceDoc(row as unknown as InvoiceRow);
-	if (doc.token) return doc.token;
-	if (isInvoiceIssued(doc)) return null;
+	if (typeof row.token === "string" && row.token.length > 0) return row.token;
 
-	const token = `pub-${crypto.randomUUID()}`;
-	const { data: updated, error: updateError } = await client
-		.from("invoices")
-		.update(toUpdate({ token, updated_at: new Date().toISOString() }))
-		.eq("id", invoiceId)
-		.eq("workspace_id", workspaceId)
-		.is("token", null)
-		.select("token")
-		.maybeSingle();
-	if (updateError) throw updateError;
-	if (updated?.token) return updated.token;
-
-	// Lost a race: another delivery minted first. Read the winner back.
-	const { data: refreshed } = await client
-		.from("invoices")
-		.select("token")
-		.eq("id", invoiceId)
-		.eq("workspace_id", workspaceId)
-		.maybeSingle();
-	return refreshed?.token ?? null;
+	const { data, error: rpcError } = await client.rpc("mint_invoice_token", {
+		p_invoice_id: invoiceId,
+	});
+	if (rpcError) {
+		const code = (rpcError as { code?: string }).code ?? "";
+		if (code === "28000") return null; // no end-user JWT (system job)
+		if (code === "PT403") {
+			throw new InvoiceTokenMintError(
+				"CAPABILITY_REQUIRED",
+				"Delivery is not included in this account's plan.",
+			);
+		}
+		throw new InvoiceTokenMintError(
+			"TOKEN_MINT_FAILED",
+			"Could not create the invoice's public link.",
+		);
+	}
+	return typeof data === "string" && data.length > 0 ? data : null;
 }
 
 export async function getTemplateDefaults(
@@ -4412,6 +4415,18 @@ export async function markInvoiceSent(
 		currentStatus,
 		"unpaid",
 	);
+
+	// M2: "mark as sent" is a delivery declaration. Mint the public link while
+	// the row is still un-issued when the workspace owner can deliver; a Free or
+	// lapsed owner records the send WITHOUT a link and is not blocked here. The
+	// issued-row `mint_invoice_token` RPC is the durable fallback after an
+	// upgrade, so this never creates a row that can never be delivered.
+	try {
+		await mintInvoiceToken(client, workspaceId, id);
+	} catch {
+		// A refused (Free/lapsed) or failed mint must not block recording the
+		// declaration. No link is created for an account that cannot deliver.
+	}
 
 	const now = Date.now();
 	const currentLifecycle = invoice.lifecycle ?? {};

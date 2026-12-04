@@ -95,10 +95,22 @@ describe("M2 — an issued public token survives every tier", () => {
 	});
 });
 
+function proEntitlement(overrides: Record<string, unknown> = {}) {
+	return {
+		owner_id: OWNER,
+		status: "active",
+		plan: "pro",
+		paid_until: "2099-01-01T00:00:00.000Z",
+		trial_ends_at: null,
+		...overrides,
+	};
+}
+
 describe("mintInvoiceToken (M2-2)", () => {
-	it("mints once, then returns the stored token unchanged", async () => {
+	it("mints once for a delivery-capable owner, then returns the stored token", async () => {
 		const seed = {
 			workspaces: [{ id: WS, owner_id: OWNER }],
+			account_entitlements: [proEntitlement()],
 			invoices: [
 				invoiceRow({ token: null, delivered_at: null, lifecycle: {} }),
 			],
@@ -113,12 +125,14 @@ describe("mintInvoiceToken (M2-2)", () => {
 		expect(second).toBe(first);
 	});
 
-	it("cannot mint on an already-issued token-less row (C2 lock guard)", async () => {
+	it("mints an ISSUED token-less row for a delivery-capable owner (off-app send repair)", async () => {
 		const seed = {
 			workspaces: [{ id: WS, owner_id: OWNER }],
+			account_entitlements: [proEntitlement()],
 			invoices: [
 				invoiceRow({
 					token: null,
+					status: "unpaid",
 					delivered_at: "2026-12-01T00:00:00.000Z",
 					lifecycle: { sentAt: 1 },
 				}),
@@ -126,7 +140,29 @@ describe("mintInvoiceToken (M2-2)", () => {
 		};
 		const { client } = createFakeSupabase(seed);
 
-		await expect(mintInvoiceToken(client, WS, "inv-1")).resolves.toBeNull();
+		const token = await mintInvoiceToken(client, WS, "inv-1");
+
+		expect(token).toMatch(/^pub-[0-9a-f-]{36}$/);
+		expect(seed.invoices?.[0]?.token).toBe(token);
+	});
+
+	it("refuses an issued token-less row for a non-delivering owner with a stable code", async () => {
+		const seed = {
+			workspaces: [{ id: WS, owner_id: OWNER }],
+			invoices: [
+				invoiceRow({
+					token: null,
+					status: "unpaid",
+					delivered_at: "2026-12-01T00:00:00.000Z",
+					lifecycle: { sentAt: 1 },
+				}),
+			],
+		};
+		const { client } = createFakeSupabase(seed);
+
+		await expect(mintInvoiceToken(client, WS, "inv-1")).rejects.toMatchObject({
+			code: "CAPABILITY_REQUIRED",
+		});
 		expect(seed.invoices?.[0]?.token).toBeNull();
 	});
 });

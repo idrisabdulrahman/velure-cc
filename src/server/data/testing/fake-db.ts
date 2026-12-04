@@ -605,6 +605,11 @@ export function createFakeSupabase(
 					error: null,
 				});
 			}
+			if (name === "mint_invoice_token") {
+				return Promise.resolve(
+					mintInvoiceTokenRpc(tables, String(args.p_invoice_id)),
+				);
+			}
 			throw new Error(`fake-db: rpc "${name}" is not supported`);
 		},
 	};
@@ -637,6 +642,68 @@ function rowIsIssued(row: Row): boolean {
 		status: (row.status as string | null) ?? null,
 		lifecycle: (row.lifecycle as Record<string, unknown> | null) ?? null,
 	});
+}
+
+/**
+ * Mirror of `app.owner_has_delivery` (migration 20261204000002): internal, or
+ * active starter/pro inside the paid period. Missing row / trial / free /
+ * lapsed fail closed.
+ */
+function fakeOwnerHasDelivery(tables: FakeTables, ownerId: string): boolean {
+	const entitlement = (tables.account_entitlements ?? []).find(
+		(row) => row.owner_id === ownerId,
+	);
+	if (!entitlement) return false;
+	if (entitlement.status === "internal") return true;
+	if (entitlement.status !== "active") return false;
+	if (entitlement.plan !== "starter" && entitlement.plan !== "pro")
+		return false;
+	const paidUntil = entitlement.paid_until;
+	if (typeof paidUntil !== "string") return false;
+	const ms = Date.parse(paidUntil);
+	return Number.isFinite(ms) && ms > Date.now();
+}
+
+/**
+ * Model of `public.mint_invoice_token` (migration 20261204000002). Mirrors the
+ * gates the data layer depends on: an existing token wins, the workspace
+ * owner's effective plan must grant delivery, and an issued token-less row can
+ * still be minted (the fake has no C2 trigger; the SQL migration comment pins
+ * the real bypass).
+ */
+function mintInvoiceTokenRpc(
+	tables: FakeTables,
+	invoiceId: string,
+): { data: unknown; error: unknown } {
+	const row = (tables.invoices ?? []).find(
+		(candidate) => candidate.id === invoiceId,
+	);
+	if (!row) {
+		return {
+			data: null,
+			error: { message: "Invoice not found", code: "P0002" },
+		};
+	}
+	if (typeof row.token === "string" && row.token.trim() !== "") {
+		return { data: row.token, error: null };
+	}
+	const ownerId = (tables.workspaces ?? []).find(
+		(workspace) => workspace.id === row.workspace_id,
+	)?.owner_id;
+	if (typeof ownerId !== "string" || !fakeOwnerHasDelivery(tables, ownerId)) {
+		return {
+			data: null,
+			error: {
+				message:
+					"CAPABILITY_REQUIRED: delivery is not included in this account's plan",
+				code: "PT403",
+			},
+		};
+	}
+	const token = `pub-${crypto.randomUUID()}`;
+	row.token = token;
+	row.updated_at = new Date().toISOString();
+	return { data: token, error: null };
 }
 
 /**

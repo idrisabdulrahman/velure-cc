@@ -6,6 +6,7 @@ import {
 	INVOICE_LINE_CLASSIFICATION_REQUIRED_MESSAGE,
 } from "#/features/invoices/customer-gate";
 import { formatInvoiceDate, formatMoney } from "#/features/invoices/format";
+import { InvoiceTokenMintError } from "#/lib/invoice-token-error";
 import {
 	assertSendCustomerGate,
 	mintInvoiceToken,
@@ -220,17 +221,30 @@ async function sendInvoiceEmail({
 
 	// M2-2: the public token is minted at first delivery, not at creation. An
 	// invoice that already has one keeps it byte-for-byte; a token-less invoice
-	// mints one now, BEFORE the delivery event stamps the row issued (once
-	// issued, `token` is immutable under the C2 lock guard).
+	// mints one now. An issued token-less row (an off-app send recorded while the
+	// account was Free) mints through the sanctioned RPC after an upgrade — it is
+	// never a silent dead-end.
 	if (!invoice.token) {
-		const minted = await mintInvoiceToken(
-			context.client,
-			workspaceId,
-			invoice.id,
-		);
+		let minted: string | null;
+		try {
+			minted = await mintInvoiceToken(context.client, workspaceId, invoice.id);
+		} catch (error) {
+			if (error instanceof InvoiceTokenMintError) {
+				const status = error.code === "CAPABILITY_REQUIRED" ? 403 : 500;
+				return Response.json(
+					{ ok: false, code: error.code, error: error.message },
+					{ status },
+				);
+			}
+			throw error;
+		}
 		if (!minted) {
 			return Response.json(
-				{ ok: false, error: "Could not prepare the invoice link." },
+				{
+					ok: false,
+					code: "TOKEN_MINT_UNAVAILABLE",
+					error: "Could not prepare the invoice link.",
+				},
 				{ status: 409 },
 			);
 		}

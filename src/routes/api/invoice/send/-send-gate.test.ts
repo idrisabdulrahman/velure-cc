@@ -52,6 +52,11 @@ vi.mock("#/server/env", () => ({
 	getServerEnv: (key: string) =>
 		key === "RESEND_API_KEY" ? "re_test_key" : `${key}@invoicly.test`,
 }));
+// "Mark as sent" writes an audit row through the browser transport; stub it so
+// the data-layer call runs in-process.
+vi.mock("#/server/data/audit-client", () => ({
+	recordInvoiceAudit: vi.fn(async () => undefined),
+}));
 vi.mock("#/server/pdf", () => ({
 	renderInvoicePdf: vi.fn(async () => new Uint8Array([1, 2, 3])),
 }));
@@ -65,6 +70,7 @@ import {
 	CUSTOMER_REQUIRED_TO_LEAVE_DRAFT_MESSAGE,
 	INVOICE_LINE_CLASSIFICATION_REQUIRED_MESSAGE,
 } from "#/features/invoices/customer-gate";
+import { markInvoiceSent } from "#/server/data/invoices";
 import {
 	createFakeSupabase,
 	type FakeTables,
@@ -460,5 +466,97 @@ describe("POST /api/invoice/send/$id — M2 delivery gate", () => {
 
 		expect(response.status).toBe(200);
 		expect(tables.invoices?.[0]?.token).toBe("existing-token");
+	});
+});
+
+describe("M2 — an off-app send stays deliverable", () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+	});
+
+	it("Pro: markInvoiceSent mints the link, then send uses it", async () => {
+		seed(draftInvoiceRow({ token: null, customer_id: CLIENT_A }));
+
+		await markInvoiceSent(harness.client as never, USER_A, "inv-1");
+
+		const minted = tables.invoices?.[0]?.token as string;
+		expect(minted).toMatch(/^pub-[0-9a-f-]{36}$/);
+		expect(tables.invoices?.[0]?.status).toBe("unpaid");
+
+		const response = await handle({
+			params: { id: "inv-1" },
+			request: sendRequest(),
+		});
+
+		expect(response.status).toBe(200);
+		expect(harness.resendSendSpy).toHaveBeenCalledTimes(1);
+		expect(harness.recordDeliveryEventSpy).toHaveBeenCalledWith(
+			expect.anything(),
+			expect.objectContaining({
+				publicUrl: expect.stringContaining(`/i/${minted}`),
+			}),
+		);
+		expect(tables.invoices?.[0]?.token).toBe(minted);
+	});
+
+	it("Free: markInvoiceSent records without a link; after upgrade send mints it", async () => {
+		seed(draftInvoiceRow({ token: null, customer_id: CLIENT_A }));
+		tables.account_entitlements = [
+			ownerEntitlement({
+				status: "trial",
+				plan: null,
+				trial_ends_at: "2099-12-31T00:00:00.000Z",
+			}),
+		];
+
+		await markInvoiceSent(harness.client as never, USER_A, "inv-1");
+
+		// The declaration is recorded (issued), but no live link is created.
+		expect(tables.invoices?.[0]?.status).toBe("unpaid");
+		expect(tables.invoices?.[0]?.delivered_at).not.toBeNull();
+		expect(tables.invoices?.[0]?.token).toBeNull();
+
+		// Upgrade the same workspace owner; the issued token-less row is now
+		// deliverable instead of dead-ending.
+		tables.account_entitlements = [ownerEntitlement()];
+
+		const response = await handle({
+			params: { id: "inv-1" },
+			request: sendRequest(),
+		});
+
+		expect(response.status).toBe(200);
+		expect(tables.invoices?.[0]?.token).toMatch(/^pub-[0-9a-f-]{36}$/);
+		expect(harness.resendSendSpy).toHaveBeenCalledTimes(1);
+	});
+
+	it("Free: a direct send on a token-less issued row is refused with a stable code", async () => {
+		seed(
+			draftInvoiceRow({
+				token: null,
+				customer_id: CLIENT_A,
+				status: "unpaid",
+				delivered_at: "2026-01-05T00:00:00.000Z",
+				finalized_at: "2026-01-05T00:00:00.000Z",
+			}),
+		);
+		tables.account_entitlements = [
+			ownerEntitlement({
+				status: "trial",
+				plan: null,
+				trial_ends_at: "2099-12-31T00:00:00.000Z",
+			}),
+		];
+
+		const response = await handle({
+			params: { id: "inv-1" },
+			request: sendRequest(),
+		});
+
+		expect(response.status).toBe(403);
+		expect(await response.json()).toMatchObject({
+			code: "CAPABILITY_REQUIRED",
+		});
+		expect(tables.invoices?.[0]?.token).toBeNull();
 	});
 });

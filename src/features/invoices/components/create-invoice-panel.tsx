@@ -152,11 +152,10 @@ import {
 	VAT_CATEGORY_OPTIONS,
 } from "#/features/products/product-form-utils";
 import { useUnifiedAuth } from "#/lib/auth-hook";
-import { hasCapability } from "#/lib/entitlement";
 import { HtmlTemplate } from "#/lib/invoice-document/templates/html";
 import type { EditorDoc } from "#/lib/invoice-document/types";
 import { useSupabaseSession } from "#/lib/supabase-session";
-import { useEntitlement } from "#/lib/use-entitlement";
+import { useWorkspaceDeliveryCapability } from "#/lib/use-delivery-capability";
 import { createClient, listClients } from "#/server/data/clients";
 import {
 	autosaveDraft,
@@ -596,19 +595,11 @@ export function CreateInvoicePanel({
 	const authState = useUnifiedAuth();
 	const userId = authState.data?.user?.id;
 	const { client: supabaseClient } = useSupabaseSession(userId);
-	// M2: mirror the server's delivery gate so the success screen never offers a
-	// share that the server would refuse.
-	const {
-		status: deliveryStatus,
-		entitlement,
-		isPending: entitlementPending,
-	} = useEntitlement();
-	const canDeliver =
-		deliveryStatus !== null &&
-		hasCapability(
-			{ status: deliveryStatus, plan: entitlement?.plan ?? null },
-			"delivery",
-		);
+	// M2: the WORKSPACE's delivery capability, read from the server so a member
+	// of a Pro workspace is not shown the upgrade notice. The server is the
+	// authority; this only chooses whether the success screen offers a share.
+	const { allowed: canDeliver, isPending: deliveryPending } =
+		useWorkspaceDeliveryCapability();
 	const requireSupabase = () => {
 		if (!supabaseClient || !userId) throw new Error("Session unavailable");
 		return { client: supabaseClient, userId };
@@ -2561,7 +2552,7 @@ export function CreateInvoicePanel({
 													</a>
 												</div>
 											</div>
-										) : entitlementPending ? (
+										) : deliveryPending ? (
 											<p className="text-[12px] text-ink-3">
 												Checking your plan…
 											</p>

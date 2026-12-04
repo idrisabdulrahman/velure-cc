@@ -13,26 +13,13 @@ vi.mock("#/lib/auth-hook", () => ({
 	useUnifiedAuth: () => ({ data: null }),
 }));
 // M2: the Share section is entitlement-gated. This suite pins label association,
-// so present a Pro account whose delivery capability is granted.
-vi.mock("#/lib/use-entitlement", () => ({
-	useEntitlement: () => ({
-		entitlement: {
-			ownerId: "owner-1",
-			status: "active",
-			plan: "pro",
-			trialStartedAt: null,
-			trialEndsAt: null,
-			paidUntil: "2099-01-01T00:00:00.000Z",
-			createdAt: "2026-01-01T00:00:00.000Z",
-			updatedAt: "2026-01-01T00:00:00.000Z",
-		},
-		status: "active",
-		isReadOnly: false,
-		readOnlyReason: null,
-		trialDaysRemaining: 0,
+// so present a workspace whose delivery capability is granted.
+vi.mock("#/lib/use-delivery-capability", () => ({
+	useWorkspaceDeliveryCapability: () => ({
+		allowed: true,
+		planId: "pro",
 		isPending: false,
 		isError: false,
-		refetch: () => undefined,
 	}),
 }));
 vi.mock("#/lib/supabase-session", () => ({

@@ -97,10 +97,9 @@ import { buildInvoiceShareLinks } from "#/features/invoices/share-links";
 import type { InvoiceLineItem, InvoiceRecord } from "#/features/invoices/types";
 import { INVOICE_DOCUMENT_TYPE_LABELS } from "#/features/invoices/types";
 import { useUnifiedAuth } from "#/lib/auth-hook";
-import { hasCapability } from "#/lib/entitlement";
 import type { EditorDoc } from "#/lib/invoice-document/types";
 import { useSupabaseSession } from "#/lib/supabase-session";
-import { useEntitlement } from "#/lib/use-entitlement";
+import { useWorkspaceDeliveryCapability } from "#/lib/use-delivery-capability";
 import { cancelSchedule, reschedule } from "#/server/data/invoices";
 import { getInvoiceWorkspaceSettings } from "#/server/data/workspaces";
 
@@ -487,19 +486,11 @@ export function InvoiceDetailsSheet({
 	const authState = useUnifiedAuth();
 	const userId = authState.data?.user?.id;
 	const { client: supabaseClient } = useSupabaseSession(userId);
-	// M2: the acting account's delivery capability. The server refuses a send
-	// the plan does not cover; the UI mirrors that so it never offers it.
-	const {
-		status: deliveryStatus,
-		entitlement,
-		isPending: entitlementPending,
-	} = useEntitlement();
-	const canDeliver =
-		deliveryStatus !== null &&
-		hasCapability(
-			{ status: deliveryStatus, plan: entitlement?.plan ?? null },
-			"delivery",
-		);
+	// M2: the WORKSPACE's delivery capability, read from the server so a member
+	// of a Pro workspace is not shown the upgrade notice their owner does not
+	// need. The server refuses a send the plan does not cover; the UI mirrors it.
+	const { allowed: canDeliver, isPending: deliveryPending } =
+		useWorkspaceDeliveryCapability();
 	const requireSupabase = () => {
 		if (!supabaseClient || !userId) throw new Error("Session unavailable");
 		return { client: supabaseClient, userId };
@@ -2010,7 +2001,7 @@ export function InvoiceDetailsSheet({
 										</Section>
 
 										<Section title="Share">
-											{entitlementPending && deliveryStatus === null ? (
+											{deliveryPending ? (
 												<p className="text-xs text-ink-2">
 													Checking your plan…
 												</p>

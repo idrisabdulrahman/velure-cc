@@ -1,7 +1,9 @@
 import { Resend } from "resend";
 import { formatInvoiceDate, formatMoney } from "#/features/invoices/format";
 import { recordInvoiceAudit } from "./data/audit";
-import { mapInvoice, mintInvoiceToken, rowToInvoiceDoc } from "./data/invoices";
+import { isInvoiceIssued } from "./data/invoice-numbering";
+import { mapInvoice, rowToInvoiceDoc } from "./data/invoices";
+import type { Supabase } from "./data/workspaces";
 import { ownersWithDeliveryCapability } from "./delivery-gate";
 import {
 	resolveSellerDisplayName,
@@ -28,6 +30,54 @@ function invoiceFacts(invoice: ReturnType<typeof mapInvoice>): string[] {
 		facts.push(`PO: ${invoice.customerPoNumber.trim()}`);
 	}
 	return facts;
+}
+
+/**
+ * M2-2 — the server-only system mint.
+ *
+ * The scheduled dispatch runs with the service-role client and no end-user JWT,
+ * so it cannot call the user-session `mint_invoice_token` RPC. It only mints a
+ * `scheduled` (un-issued) row after `ownersWithDeliveryCapability` already
+ * checked the owner, so a direct update is safe. An issued token-less row is
+ * left to the user-session RPC — the only sanctioned issued-row path — and
+ * returns null here.
+ */
+async function mintInvoiceTokenForSystem(
+	client: Supabase,
+	workspaceId: string,
+	invoiceId: string,
+): Promise<string | null> {
+	const { data: row, error } = await client
+		.from("invoices")
+		.select("*")
+		.eq("id", invoiceId)
+		.eq("workspace_id", workspaceId)
+		.maybeSingle();
+	if (error) throw error;
+	if (!row) return null;
+	const doc = rowToInvoiceDoc(row as never);
+	if (doc.token) return doc.token;
+	if (isInvoiceIssued(doc)) return null;
+
+	const token = `pub-${crypto.randomUUID()}`;
+	const { data: updated, error: updateError } = await client
+		.from("invoices")
+		.update({ token, updated_at: new Date().toISOString() } as never)
+		.eq("id", invoiceId)
+		.eq("workspace_id", workspaceId)
+		.is("token", null)
+		.select("token")
+		.maybeSingle();
+	if (updateError) throw updateError;
+	if (updated?.token) return updated.token;
+
+	const { data: refreshed } = await client
+		.from("invoices")
+		.select("token")
+		.eq("id", invoiceId)
+		.eq("workspace_id", workspaceId)
+		.maybeSingle();
+	return refreshed?.token ?? null;
 }
 
 export async function sendInvoiceWithResend(
@@ -122,9 +172,10 @@ export async function dispatchScheduledInvoiceEmails(now = new Date()) {
 		)?.email?.trim();
 		if (!to || !invoice.scheduleVersion || !row.user_id) continue;
 		// M2-2: mint the public token at first delivery, BEFORE the lease claim
-		// and the send. An existing token is kept byte-for-byte.
+		// and the send. An existing token is kept byte-for-byte. This job already
+		// checked the workspace owner's delivery in the batched read above.
 		if (!invoice.token) {
-			const token = await mintInvoiceToken(
+			const token = await mintInvoiceTokenForSystem(
 				client as never,
 				String(row.workspace_id),
 				invoice.id,

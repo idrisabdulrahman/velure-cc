@@ -2320,6 +2320,10 @@ export type Database = {
         Args: { p_invoice_id: string }
         Returns: Json
       }
+      mint_invoice_token: {
+        Args: { p_invoice_id: string }
+        Returns: string
+      }
       grant_plan_entitlement: {
         Args: {
           p_owner_id: string
