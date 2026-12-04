@@ -14,9 +14,12 @@ describe("Supabase session route", () => {
 			new Error("SUPABASE_JWT_PRIVATE_JWK must include its Supabase key kid"),
 		);
 		const response = await handle({
-			request: new Request("https://invoicly.example/api/auth/supabase-session", {
-				method: "POST",
-			}),
+			request: new Request(
+				"https://invoicly.example/api/auth/supabase-session",
+				{
+					method: "POST",
+				},
+			),
 		});
 
 		expect(response.status).toBe(500);

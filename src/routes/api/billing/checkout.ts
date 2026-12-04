@@ -20,11 +20,7 @@ import { getSupabaseAdminClient } from "#/server/supabase";
  * row. A member who owns no workspace has no row to credit, so they are
  * refused rather than charged.
  */
-export async function handleBillingCheckout({
-	request,
-}: {
-	request: Request;
-}) {
+export async function handleBillingCheckout({ request }: { request: Request }) {
 	const context = await getInvoiceUserContext(request);
 	if (!context)
 		return Response.json(
@@ -74,10 +70,7 @@ export async function handleBillingCheckout({
 
 		// An expired row is fine (that is who upgrades); a missing row means
 		// this account owns no workspace, so there is nothing to credit.
-		const entitlement = await getMyEntitlement(
-			context.client,
-			context.userId,
-		);
+		const entitlement = await getMyEntitlement(context.client, context.userId);
 		if (!entitlement)
 			return Response.json(
 				{ error: "Create a workspace before upgrading." },

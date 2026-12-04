@@ -6,9 +6,9 @@ import {
 	verifyBachsWebhook,
 } from "./bachs-invoices";
 import {
+	createBachsPlanCheckout,
 	PLAN_PERIOD_DAYS,
 	PLAN_PERIOD_GRACE_MS,
-	createBachsPlanCheckout,
 	parseBachsPlanEvent,
 	planPeriodEnd,
 } from "./bachs-plans";
@@ -189,7 +189,9 @@ describe("config resolution matrix fails closed at every partial edge", () => {
 
 	// Each case chooses the environment it must resolve to, or null for a
 	// configuration that must never create a checkout.
-	const cases: Array<[string, Record<string, string>, "sandbox" | "live" | null]> = [
+	const cases: Array<
+		[string, Record<string, string>, "sandbox" | "live" | null]
+	> = [
 		["sandbox complete", sandbox, "sandbox"],
 		["live complete", live, "live"],
 		["both complete", { ...sandbox, ...live }, null],
@@ -213,13 +215,29 @@ describe("config resolution matrix fails closed at every partial edge", () => {
 			{ ...sandbox, BACHS_SANDBOX_PRODUCT_ID: "item" },
 			null,
 		],
-		["sandbox without a return origin", { ...sandbox, BACHS_SANDBOX_RETURN_ORIGIN: "" }, null],
-		["sandbox without a webhook secret", { ...sandbox, BACHS_WEBHOOK_SECRET: "" }, null],
+		[
+			"sandbox without a return origin",
+			{ ...sandbox, BACHS_SANDBOX_RETURN_ORIGIN: "" },
+			null,
+		],
+		[
+			"sandbox without a webhook secret",
+			{ ...sandbox, BACHS_WEBHOOK_SECRET: "" },
+			null,
+		],
 		// A half-entered live set is ignored while sandbox is still complete,
 		// because `bachsLiveConfig()` is not satisfied; it does not poison the
 		// working sandbox. Once live is complete the pair fails closed (above).
-		["complete sandbox plus a lone live key", { ...sandbox, BACHS_LIVE_API_KEY: "sk_live_partial" }, "sandbox"],
-		["complete live plus a lone sandbox key", { ...live, BACHS_API_KEY: "sk_sandbox_partial" }, "live"],
+		[
+			"complete sandbox plus a lone live key",
+			{ ...sandbox, BACHS_LIVE_API_KEY: "sk_live_partial" },
+			"sandbox",
+		],
+		[
+			"complete live plus a lone sandbox key",
+			{ ...live, BACHS_API_KEY: "sk_sandbox_partial" },
+			"live",
+		],
 	];
 
 	for (const [label, env, expected] of cases) {
@@ -279,9 +297,9 @@ for (const environment of ENVIRONMENTS) {
 			];
 			expect(calledUrl).toBe(`${environment.api}/v1/checkout-sessions`);
 			expect(init.method).toBe("POST");
-			expect(
-				(init.headers as Record<string, string>).Authorization,
-			).toBe(`Bearer ${environment.key}`);
+			expect((init.headers as Record<string, string>).Authorization).toBe(
+				`Bearer ${environment.key}`,
+			);
 			const body = JSON.parse(String(init.body));
 			expect(body.success_url).toBe(
 				`${environment.origin}/settings?billing=return`,
@@ -289,9 +307,9 @@ for (const environment of ENVIRONMENTS) {
 			expect(body.cancel_url).toBe(body.success_url);
 			// The reference is the idempotency key, and both must be identical so
 			// a retried request is reconciled against the same checkout.
-			expect(
-				(init.headers as Record<string, string>)["Idempotency-Key"],
-			).toBe(body.reference);
+			expect((init.headers as Record<string, string>)["Idempotency-Key"]).toBe(
+				body.reference,
+			);
 		});
 
 		it("sends the same raw NGN amount and replay-safe metadata in both environments", async () => {
@@ -340,8 +358,7 @@ for (const environment of ENVIRONMENTS) {
 				[annual, "annual"],
 			] as const) {
 				const metadata = body.metadata as { period_end: string };
-				const remaining =
-					Date.parse(metadata.period_end) - Date.now();
+				const remaining = Date.parse(metadata.period_end) - Date.now();
 				expect(
 					Math.abs(remaining - PLAN_PERIOD_DAYS[period] * DAY),
 				).toBeLessThan(5_000);
@@ -415,9 +432,9 @@ for (const environment of ENVIRONMENTS) {
 			const other = ENVIRONMENTS.find(
 				(candidate) => candidate.name !== environment.name,
 			);
-			expect(
-				verifyBachsWebhook(raw, header, other?.secret ?? "", NOW),
-			).toBe(false);
+			expect(verifyBachsWebhook(raw, header, other?.secret ?? "", NOW)).toBe(
+				false,
+			);
 		});
 	});
 }
@@ -546,17 +563,27 @@ describe("a lost metadata echo can never make a paid plan disappear", () => {
 
 describe("amount matching is identical and strict in both environments", () => {
 	const accepted: Array<[PlanEventOptions, number]> = [
-		[{ period: "monthly", amount: "12000.00", periodEnd: new Date(NOW + 30 * DAY).toISOString() }, 12_000],
-		[{ period: "annual", amount: "115200.00", periodEnd: new Date(NOW + 365 * DAY).toISOString() }, 115_200],
+		[
+			{
+				period: "monthly",
+				amount: "12000.00",
+				periodEnd: new Date(NOW + 30 * DAY).toISOString(),
+			},
+			12_000,
+		],
+		[
+			{
+				period: "annual",
+				amount: "115200.00",
+				periodEnd: new Date(NOW + 365 * DAY).toISOString(),
+			},
+			115_200,
+		],
 	];
 	for (const [options, amount] of accepted) {
 		it(`accepts ${options.period} exactly`, () => {
 			expect(
-				parseBachsPlanEvent(
-					planEvent(options),
-					NOW,
-					"acct_live_parity",
-				),
+				parseBachsPlanEvent(planEvent(options), NOW, "acct_live_parity"),
 			).toMatchObject({ amount });
 		});
 	}
@@ -575,11 +602,7 @@ describe("amount matching is identical and strict in both environments", () => {
 	for (const [label, options] of rejected) {
 		it(`rejects ${label}`, () => {
 			expect(
-				parseBachsPlanEvent(
-					planEvent(options),
-					NOW,
-					"acct_live_parity",
-				),
+				parseBachsPlanEvent(planEvent(options), NOW, "acct_live_parity"),
 			).toBeNull();
 		});
 	}

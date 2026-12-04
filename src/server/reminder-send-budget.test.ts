@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sendQueuedEmails } from "./data/reminders-send-queue";
 import { createFakeSupabase, type FakeTables } from "./data/testing/fake-db";
 import { runReminderSweep } from "./reminder-sweep";
-import { sendQueuedEmails } from "./data/reminders-send-queue";
 
 /**
  * The tick's send budget (2026-11-22 fix).
@@ -77,7 +77,10 @@ function queuedEvent(id: string, ownerId: string, invoiceId: string) {
 	};
 }
 
-function seed(invoices: Array<Record<string, unknown>>, events: Array<Record<string, unknown>>): FakeTables {
+function seed(
+	invoices: Array<Record<string, unknown>>,
+	events: Array<Record<string, unknown>>,
+): FakeTables {
 	return {
 		workspaces: [workspaceRow(WS_A, USER_A)],
 		active_workspaces: [{ user_id: USER_A, workspace_id: WS_A }],
@@ -169,7 +172,9 @@ describe("tick send budget", () => {
 
 	it("spends the sweep budget across workspaces and defers the rest", async () => {
 		const invoices = [1, 2, 3].map((n) => invoiceRow(`inv-s${n}`, WS_A));
-		const events = [1, 2, 3].map((n) => queuedEvent(`evt-s${n}`, USER_A, `inv-s${n}`));
+		const events = [1, 2, 3].map((n) =>
+			queuedEvent(`evt-s${n}`, USER_A, `inv-s${n}`),
+		);
 		const tables = seed(invoices, events);
 		const { client } = createFakeSupabase(tables);
 

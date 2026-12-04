@@ -212,11 +212,14 @@ describe("POST /api/reminders/send-queue — session-derived tenancy", () => {
 		const context = WORKSPACE_B_CONTEXT;
 		getInvoiceUserContextMock.mockResolvedValue(context);
 
-		const forged = new Request("http://invoicly.test/api/reminders/send-queue", {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ userId: "user-a", workspaceId: "ws-a" }),
-		});
+		const forged = new Request(
+			"http://invoicly.test/api/reminders/send-queue",
+			{
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ userId: "user-a", workspaceId: "ws-a" }),
+			},
+		);
 		const response = await handleSendQueue({ request: forged });
 
 		expect(response.status).toBe(200);
