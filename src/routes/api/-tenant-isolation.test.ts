@@ -69,6 +69,33 @@ vi.mock("#/server/env", () => ({
 vi.mock("#/server/pdf", () => ({
 	renderInvoicePdf: renderInvoicePdfMock,
 }));
+// M2: the send route resolves the session workspace and requires the owner's
+// `delivery` capability. Tenancy here is pinned by the repository lookup, so the
+// gate is stubbed open; the gate has its own suites.
+vi.mock("#/server/data/workspaces", async () => {
+	const actual = await vi.importActual<
+		typeof import("#/server/data/workspaces")
+	>("#/server/data/workspaces");
+	return {
+		...actual,
+		resolveActiveWorkspaceId: vi.fn(async () => "ws-b"),
+	};
+});
+vi.mock("#/server/delivery-gate", async () => {
+	const actual = await vi.importActual<typeof import("#/server/delivery-gate")>(
+		"#/server/delivery-gate",
+	);
+	return {
+		...actual,
+		requireDeliveryCapability: vi.fn(async () => ({
+			capability: "delivery",
+			planId: "pro",
+			status: "active",
+			entitlement: null,
+			capabilities: ["delivery"],
+		})),
+	};
+});
 vi.mock("resend", () => ({
 	Resend: class {
 		emails = { send: resendSendSpy };

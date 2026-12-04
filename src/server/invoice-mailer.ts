@@ -1,7 +1,8 @@
 import { Resend } from "resend";
 import { formatInvoiceDate, formatMoney } from "#/features/invoices/format";
 import { recordInvoiceAudit } from "./data/audit";
-import { mapInvoice, rowToInvoiceDoc } from "./data/invoices";
+import { mapInvoice, mintInvoiceToken, rowToInvoiceDoc } from "./data/invoices";
+import { ownersWithDeliveryCapability } from "./delivery-gate";
 import {
 	resolveSellerDisplayName,
 	resolveSellerReplyTo,
@@ -86,13 +87,51 @@ export async function dispatchScheduledInvoiceEmails(now = new Date()) {
 		.is("canceled_at", null)
 		.limit(50);
 	if (error) throw error;
+	// M2-3: a scheduled email carries the public link, so it is delivery. Read
+	// each workspace owner and the owners that may deliver in one batched query.
+	// A non-delivering owner's invoice stays scheduled (queued) and is retried
+	// after an upgrade — never sent with a link the account cannot hand out.
+	const workspaceIds = [
+		...new Set(
+			(data ?? []).map((row) => String(row.workspace_id ?? "")).filter(Boolean),
+		),
+	];
+	const ownerByWorkspace = new Map<string, string>();
+	if (workspaceIds.length > 0) {
+		const { data: workspaceRows } = await client
+			.from("workspaces")
+			.select("id,owner_id")
+			.in("id", workspaceIds);
+		for (const workspaceRow of workspaceRows ?? []) {
+			ownerByWorkspace.set(workspaceRow.id, workspaceRow.owner_id);
+		}
+	}
+	const deliveryOwners = await ownersWithDeliveryCapability(
+		client as never,
+		[...ownerByWorkspace.values()],
+		now.getTime(),
+	);
+
 	let sent = 0;
 	for (const row of data ?? []) {
+		const ownerId = ownerByWorkspace.get(String(row.workspace_id));
+		if (!ownerId || !deliveryOwners.has(ownerId)) continue;
 		const invoice = mapInvoice(rowToInvoiceDoc(row as never));
 		const to = (
 			invoice.compliance?.buyer as { email?: string } | undefined
 		)?.email?.trim();
 		if (!to || !invoice.scheduleVersion || !row.user_id) continue;
+		// M2-2: mint the public token at first delivery, BEFORE the lease claim
+		// and the send. An existing token is kept byte-for-byte.
+		if (!invoice.token) {
+			const token = await mintInvoiceToken(
+				client as never,
+				String(row.workspace_id),
+				invoice.id,
+			);
+			if (!token) continue;
+			invoice.token = token;
+		}
 		const leaseVersion = crypto.randomUUID();
 		const leaseUntil = new Date(now.getTime() + 5 * 60_000).toISOString();
 		const { data: claimed } = await client

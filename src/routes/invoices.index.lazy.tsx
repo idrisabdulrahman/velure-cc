@@ -847,7 +847,9 @@ function InvoicesIndex() {
 							return;
 						}
 						// WP-E: viewers get the public read-only view instead of
-						// mounting the editor sheet.
+						// mounting the editor sheet. M2-2: there is no public page
+						// until the first delivery mints a token.
+						if (!invoice.token) return;
 						window.open(`/i/${invoice.token}`, "_blank", "noopener,noreferrer");
 					}}
 					className="block min-w-0 max-w-full text-left"
@@ -990,33 +992,46 @@ function InvoicesIndex() {
 						Edit invoice
 					</DropdownMenuItem>
 				) : null}
-				<DropdownMenuItem
-					onClick={() =>
-						window.open(`/i/${invoice.token}`, "_blank", "noopener,noreferrer")
-					}
-					className="focus:bg-brand-soft"
-				>
-					<ExternalLink className="mr-2 h-4 w-4" />
-					Open invoice
-				</DropdownMenuItem>
-				<DropdownMenuItem
-					onClick={() => void copyPublicLink(invoice.token)}
-					className="focus:bg-brand-soft"
-				>
-					<Copy className="mr-2 h-4 w-4" />
-					Copy link
-				</DropdownMenuItem>
-				<DropdownMenuItem asChild className="focus:bg-brand-soft">
-					<a
-						href={`/i/${encodeURIComponent(invoice.token)}`}
-						target="_blank"
-						rel="noreferrer"
-						className="flex cursor-pointer items-center"
-					>
-						<Download className="mr-2 h-4 w-4" />
-						Preview download
-					</a>
-				</DropdownMenuItem>
+				{invoice.token ? (
+					<>
+						<DropdownMenuItem
+							onClick={() =>
+								window.open(
+									`/i/${invoice.token}`,
+									"_blank",
+									"noopener,noreferrer",
+								)
+							}
+							className="focus:bg-brand-soft"
+						>
+							<ExternalLink className="mr-2 h-4 w-4" />
+							Open invoice
+						</DropdownMenuItem>
+						<DropdownMenuItem
+							onClick={() => void copyPublicLink(invoice.token)}
+							className="focus:bg-brand-soft"
+						>
+							<Copy className="mr-2 h-4 w-4" />
+							Copy link
+						</DropdownMenuItem>
+						<DropdownMenuItem asChild className="focus:bg-brand-soft">
+							<a
+								href={`/i/${encodeURIComponent(invoice.token)}`}
+								target="_blank"
+								rel="noreferrer"
+								className="flex cursor-pointer items-center"
+							>
+								<Download className="mr-2 h-4 w-4" />
+								Preview download
+							</a>
+						</DropdownMenuItem>
+					</>
+				) : (
+					<DropdownMenuItem disabled className="opacity-60">
+						<ExternalLink className="mr-2 h-4 w-4" />
+						Link after first send
+					</DropdownMenuItem>
+				)}
 				{canMutate ? (
 					<>
 						<DropdownMenuItem

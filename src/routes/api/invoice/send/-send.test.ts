@@ -32,6 +32,34 @@ vi.mock("#/server/env", () => ({
 	getServerEnv: (key: string) =>
 		key === "RESEND_API_KEY" ? "re_test_key" : `${key}@invoicly.test`,
 }));
+// M2: the route resolves the session workspace and requires the owner's
+// `delivery` capability. These tests exercise the send/error path, so the gate
+// is stubbed open here; the gate itself is covered by delivery-gate.test.ts and
+// -send-gate.test.ts.
+vi.mock("#/server/data/workspaces", async () => {
+	const actual = await vi.importActual<
+		typeof import("#/server/data/workspaces")
+	>("#/server/data/workspaces");
+	return {
+		...actual,
+		resolveActiveWorkspaceId: vi.fn(async () => "ws-1"),
+	};
+});
+vi.mock("#/server/delivery-gate", async () => {
+	const actual = await vi.importActual<typeof import("#/server/delivery-gate")>(
+		"#/server/delivery-gate",
+	);
+	return {
+		...actual,
+		requireDeliveryCapability: vi.fn(async () => ({
+			capability: "delivery",
+			planId: "pro",
+			status: "active",
+			entitlement: null,
+			capabilities: ["delivery"],
+		})),
+	};
+});
 vi.mock("#/server/pdf", () => ({
 	renderInvoicePdf: vi.fn(async () => new Uint8Array([1, 2, 3])),
 }));
@@ -72,7 +100,11 @@ describe("POST /api/invoice/send/$id (G1 audit non-atomicity)", () => {
 		// A 500 here would make the UI retry and re-send an email that was
 		// already delivered; the route reports success and logs the gap.
 		expect(response.status).toBe(200);
-		expect(await response.json()).toEqual({ ok: true, id: "email-1" });
+		expect(await response.json()).toEqual({
+			ok: true,
+			id: "email-1",
+			token: "share-token",
+		});
 		expect(getInvoiceUserContext).toHaveBeenCalledTimes(1);
 	});
 

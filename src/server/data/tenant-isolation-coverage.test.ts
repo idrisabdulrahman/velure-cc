@@ -231,6 +231,11 @@ const CLASSIFICATIONS: Record<string, Classification> = {
 	importCsv: "app-scoped",
 	markInvoiceSent: "app-scoped",
 	recordDeliveryEvent: "app-scoped",
+	// M2-2: mints the public token at first delivery. Callers pass the
+	// workspace id derived from the verified session (or the scheduled row),
+	// and every read/write is filtered by it; the service-role scheduled path
+	// keeps that same scoping.
+	mintInvoiceToken: "app-scoped",
 	// nigeria.ts
 	NIGERIA_AUTHORITY_LABEL: "pure",
 	NIGERIA_TAX_RULE_SET_VERSION: "pure",

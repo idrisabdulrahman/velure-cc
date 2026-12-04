@@ -89,6 +89,23 @@ function seed(
 		reminder_events: events,
 		reminder_runs: [],
 		invoices,
+		// M2: the owner is a paid Pro account, so the delivery guard passes and
+		// these tests exercise the send-budget mechanics.
+		account_entitlements: [
+			{
+				owner_id: USER_A,
+				status: "active",
+				trial_started_at: null,
+				trial_ends_at: null,
+				plan: "pro",
+				paid_until: "2099-01-01T00:00:00.000Z",
+				renewal_reminder_sent_for: null,
+				trial_reminder_sent_for: null,
+				trial_lapsed_notice_sent_at: null,
+				created_at: "2026-01-01T00:00:00.000Z",
+				updated_at: "2026-01-01T00:00:00.000Z",
+			},
+		],
 	};
 }
 
@@ -129,6 +146,31 @@ describe("tick send budget", () => {
 		expect(statuses.filter((s) => s === "sent")).toHaveLength(2);
 		expect(statuses.filter((s) => s === "queued")).toHaveLength(2);
 		expect(statuses.filter((s) => s === "failed")).toHaveLength(0);
+	});
+
+	it("queues instead of sending when the owner cannot deliver (M2-3)", async () => {
+		const invoices = [invoiceRow("inv-1", WS_A)];
+		const events = [queuedEvent("evt-1", USER_A, "inv-1")];
+		const tables = seed(invoices, events);
+		tables.account_entitlements = [
+			{
+				owner_id: USER_A,
+				status: "trial",
+				plan: null,
+				trial_ends_at: "2099-12-31T00:00:00.000Z",
+				paid_until: null,
+				created_at: "2026-01-01T00:00:00.000Z",
+				updated_at: "2026-01-01T00:00:00.000Z",
+			},
+		];
+		const { client } = createFakeSupabase(tables);
+
+		const result = await sendQueuedEmails(client, USER_A, { now: NOW });
+
+		expect(result).toMatchObject({ sent: 0, skipped: 0 });
+		expect(String(result.reason)).toContain("Delivery is not included");
+		expect(resendSendSpy).not.toHaveBeenCalled();
+		expect(rows(tables, "reminder_events")[0].status).toBe("queued");
 	});
 
 	it("counts skipped events toward the cap so unsendable queues stay bounded", async () => {

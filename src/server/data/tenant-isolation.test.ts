@@ -1308,7 +1308,11 @@ describe("reminders and collections", () => {
 		const previousKey = process.env.RESEND_API_KEY;
 		process.env.RESEND_API_KEY = "";
 		try {
-			const result = await sendQueuedEmails(clientB, USER_B);
+			const result = await sendQueuedEmails(clientB, USER_B, {
+				// The delivery gate is covered separately; this test pins that the
+				// queue only drains B's events.
+				deliveryAllowed: true,
+			});
 			// Without a provider key the route-level function reports the
 			// number of queued events it can see; only B's event counts.
 			expect(result.skipped).toBe(1);

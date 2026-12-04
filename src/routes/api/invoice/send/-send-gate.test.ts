@@ -90,6 +90,8 @@ function seedTables(invoice: Record<string, unknown>): FakeTables {
 		],
 		active_workspaces: [{ user_id: USER_A, workspace_id: WS_A }],
 		workspace_members: [{ workspace_id: WS_A, user_id: USER_A, role: "owner" }],
+		// M2: the delivery gate reads the workspace owner's entitlement.
+		account_entitlements: [ownerEntitlement()],
 		clients: [
 			{
 				id: CLIENT_A,
@@ -101,6 +103,26 @@ function seedTables(invoice: Record<string, unknown>): FakeTables {
 		],
 		invoices: [invoice],
 		invoice_delivery_events: [],
+	};
+}
+
+/** A pro, active entitlement row for the default owner (`USER_A`). */
+function ownerEntitlement(
+	overrides: Record<string, unknown> = {},
+): Record<string, unknown> {
+	return {
+		owner_id: USER_A,
+		status: "active",
+		plan: "pro",
+		trial_started_at: null,
+		trial_ends_at: null,
+		paid_until: "2099-01-01T00:00:00.000Z",
+		renewal_reminder_sent_for: null,
+		trial_reminder_sent_for: null,
+		trial_lapsed_notice_sent_at: null,
+		created_at: "2026-01-01T00:00:00.000Z",
+		updated_at: "2026-01-01T00:00:00.000Z",
+		...overrides,
 	};
 }
 
@@ -269,7 +291,11 @@ describe("POST /api/invoice/send/$id — B2 customer gate", () => {
 		});
 
 		expect(response.status).toBe(200);
-		expect(await response.json()).toEqual({ ok: true, id: "email-1" });
+		expect(await response.json()).toEqual({
+			ok: true,
+			id: "email-1",
+			token: "share-token",
+		});
 		expect(renderInvoicePdf).toHaveBeenCalledTimes(1);
 		expect(harness.resendSendSpy).toHaveBeenCalledTimes(1);
 		expect(harness.recordDeliveryEventSpy).toHaveBeenCalledTimes(1);
@@ -297,5 +323,142 @@ describe("POST /api/invoice/send/$id — B2 customer gate", () => {
 
 		expect(response.status).toBe(200);
 		expect(harness.resendSendSpy).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("POST /api/invoice/send/$id — M2 delivery gate", () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+	});
+
+	function memberTables(ownerEntitlementRow: Record<string, unknown>) {
+		return {
+			workspaces: [
+				{
+					id: WS_A,
+					owner_id: "user-owner",
+					name: "Alpha",
+					invoice_number_mode: "prefix",
+					invoice_number_prefix: "INV",
+					next_invoice_sequence: 5,
+				},
+			],
+			active_workspaces: [{ user_id: USER_A, workspace_id: WS_A }],
+			workspace_members: [
+				{ workspace_id: WS_A, user_id: USER_A, role: "member" },
+			],
+			account_entitlements: [ownerEntitlementRow],
+			clients: [
+				{
+					id: CLIENT_A,
+					workspace_id: WS_A,
+					owner_id: USER_A,
+					name: "Client A",
+					email: "client-a@example.test",
+				},
+			],
+			invoices: [draftInvoiceRow({ token: null, customer_id: CLIENT_A })],
+			invoice_delivery_events: [],
+		} satisfies FakeTables;
+	}
+
+	it("refuses a Free (live trial) owner before any side effect", async () => {
+		seed(draftInvoiceRow({ token: null, customer_id: CLIENT_A }));
+		tables.account_entitlements = [
+			ownerEntitlement({
+				status: "trial",
+				plan: null,
+				trial_ends_at: "2099-12-31T00:00:00.000Z",
+			}),
+		];
+		const rowBefore = {
+			...(tables.invoices as Array<Record<string, unknown>>)[0],
+		};
+
+		const response = await handle({
+			params: { id: "inv-1" },
+			request: sendRequest(),
+		});
+
+		expect(response.status).toBe(403);
+		expect(await response.json()).toEqual({
+			ok: false,
+			code: "CAPABILITY_REQUIRED",
+			error: expect.stringMatching(/delivery/i),
+		});
+		expect(renderInvoicePdf).not.toHaveBeenCalled();
+		expect(harness.resendSendSpy).not.toHaveBeenCalled();
+		expect(harness.recordDeliveryEventSpy).not.toHaveBeenCalled();
+		expect((tables.invoices as Array<Record<string, unknown>>)[0]).toEqual(
+			rowBefore,
+		);
+		expect(tables.invoices?.[0]?.token).toBeNull();
+	});
+
+	it("mints the public token at first delivery for a Pro owner", async () => {
+		seed(draftInvoiceRow({ token: null, customer_id: CLIENT_A }));
+
+		const response = await handle({
+			params: { id: "inv-1" },
+			request: sendRequest(),
+		});
+
+		expect(response.status).toBe(200);
+		expect(tables.invoices?.[0]?.token).toMatch(/^pub-[0-9a-f-]{36}$/);
+		expect(harness.resendSendSpy).toHaveBeenCalledTimes(1);
+	});
+
+	it("allows a member acting on a Pro workspace and denies a member of a Free one", async () => {
+		// The acting session is a MEMBER; the entitlement that governs is the
+		// workspace OWNER's, resolved server-side (never the request body).
+		tables = memberTables(ownerEntitlement({ owner_id: "user-owner" }));
+		harness.client = createFakeSupabase(tables).client;
+
+		const allowed = await handle({
+			params: { id: "inv-1" },
+			request: sendRequest(),
+		});
+		expect(allowed.status).toBe(200);
+		expect(tables.invoices?.[0]?.token).toMatch(/^pub-/);
+
+		tables = memberTables(
+			ownerEntitlement({
+				owner_id: "user-owner",
+				status: "active",
+				plan: "free",
+				paid_until: "2099-01-01T00:00:00.000Z",
+			}),
+		);
+		harness.client = createFakeSupabase(tables).client;
+
+		const denied = await handle({
+			params: { id: "inv-1" },
+			request: sendRequest(),
+		});
+		expect(denied.status).toBe(403);
+		expect(await denied.json()).toMatchObject({
+			code: "CAPABILITY_REQUIRED",
+		});
+		expect(tables.invoices?.[0]?.token).toBeNull();
+	});
+
+	it("never changes an existing token on an issued invoice", async () => {
+		seed(
+			draftInvoiceRow({
+				token: "existing-token",
+				customer_id: CLIENT_A,
+				status: "unpaid",
+				delivered_at: "2026-01-05T00:00:00.000Z",
+				finalized_at: "2026-01-05T00:00:00.000Z",
+			}),
+		);
+
+		const response = await handle({
+			params: { id: "inv-1" },
+			request: sendRequest(),
+		});
+
+		expect(response.status).toBe(200);
+		expect(tables.invoices?.[0]?.token).toBe("existing-token");
 	});
 });

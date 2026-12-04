@@ -118,6 +118,7 @@ import {
 	type WithholdingRecipientEntityType,
 	type WithholdingRecipientResidency,
 } from "#/features/compliance/types";
+import { DeliveryUpgradeNotice } from "#/features/invoices/components/delivery-upgrade-notice";
 import { isCorrectionSource } from "#/features/invoices/correction-sources";
 import {
 	LINE_VAT_CATEGORIES,
@@ -151,9 +152,11 @@ import {
 	VAT_CATEGORY_OPTIONS,
 } from "#/features/products/product-form-utils";
 import { useUnifiedAuth } from "#/lib/auth-hook";
+import { hasCapability } from "#/lib/entitlement";
 import { HtmlTemplate } from "#/lib/invoice-document/templates/html";
 import type { EditorDoc } from "#/lib/invoice-document/types";
 import { useSupabaseSession } from "#/lib/supabase-session";
+import { useEntitlement } from "#/lib/use-entitlement";
 import { createClient, listClients } from "#/server/data/clients";
 import {
 	autosaveDraft,
@@ -593,6 +596,19 @@ export function CreateInvoicePanel({
 	const authState = useUnifiedAuth();
 	const userId = authState.data?.user?.id;
 	const { client: supabaseClient } = useSupabaseSession(userId);
+	// M2: mirror the server's delivery gate so the success screen never offers a
+	// share that the server would refuse.
+	const {
+		status: deliveryStatus,
+		entitlement,
+		isPending: entitlementPending,
+	} = useEntitlement();
+	const canDeliver =
+		deliveryStatus !== null &&
+		hasCapability(
+			{ status: deliveryStatus, plan: entitlement?.plan ?? null },
+			"delivery",
+		);
 	const requireSupabase = () => {
 		if (!supabaseClient || !userId) throw new Error("Session unavailable");
 		return { client: supabaseClient, userId };
@@ -1734,6 +1750,8 @@ export function CreateInvoicePanel({
 	};
 
 	const openInvoiceTab = (token: string) => {
+		// M2-2: no public link exists until the first delivery; never open `/i/`.
+		if (!token) return;
 		window.open(`/i/${token}`, "_blank", "noopener,noreferrer");
 	};
 
@@ -1950,6 +1968,14 @@ export function CreateInvoicePanel({
 	};
 
 	const copyInvoiceLink = async (token: string) => {
+		if (!token) {
+			toast({
+				title: "No public link yet",
+				description: "The link is created the first time this invoice is sent.",
+				variant: "default",
+			});
+			return;
+		}
 		try {
 			await navigator.clipboard.writeText(
 				`${window.location.origin}/i/${token}`,
@@ -2141,6 +2167,17 @@ export function CreateInvoicePanel({
 			if (!response.ok) {
 				const detail = await response.text().catch(() => "");
 				throw new Error(detail.trim() || "The email provider rejected it.");
+			}
+			// M2-2: the route mints the public token at first delivery; adopt it
+			// so the success screen shows the working link instead of a placeholder.
+			const payload = (await response.json().catch(() => null)) as {
+				token?: string;
+			} | null;
+			if (payload?.token) {
+				const token = payload.token;
+				setCreatedInvoice((current) =>
+					current ? { ...current, token } : current,
+				);
 			}
 			setEmailStatus("sent");
 		} catch (error) {
@@ -2457,91 +2494,108 @@ export function CreateInvoicePanel({
 										<div className="mb-2 text-[12px] text-ink-3">
 											Share link
 										</div>
-										<div className="flex flex-col gap-2">
-											<div className="flex h-10 min-w-0 items-center border border-rule bg-paper px-3 text-[13px] text-ink-3">
-												<span className="truncate">{shareLinks.publicUrl}</span>
-											</div>
-											<div className="flex flex-wrap items-center gap-2">
-												<a
-													href={shareLinks.telegramHref}
-													target="_blank"
-													rel="noreferrer"
-													className={footerIconButtonClass}
-													aria-label="Share on Telegram"
-													title="Share on Telegram"
-												>
-													<FaTelegram className="h-4 w-4" />
-												</a>
-												<a
-													href={shareLinks.whatsappHref}
-													target="_blank"
-													rel="noreferrer"
-													className={footerIconButtonClass}
-													aria-label="Share on WhatsApp"
-													title="Share on WhatsApp"
-												>
-													<FaWhatsapp className="h-4 w-4" />
-												</a>
-												{canWebShare ? (
+										{createdInvoice.token ? (
+											<div className="flex flex-col gap-2">
+												<div className="flex h-10 min-w-0 items-center border border-rule bg-paper px-3 text-[13px] text-ink-3">
+													<span className="truncate">
+														{shareLinks.publicUrl}
+													</span>
+												</div>
+												<div className="flex flex-wrap items-center gap-2">
+													<a
+														href={shareLinks.telegramHref}
+														target="_blank"
+														rel="noreferrer"
+														className={footerIconButtonClass}
+														aria-label="Share on Telegram"
+														title="Share on Telegram"
+													>
+														<FaTelegram className="h-4 w-4" />
+													</a>
+													<a
+														href={shareLinks.whatsappHref}
+														target="_blank"
+														rel="noreferrer"
+														className={footerIconButtonClass}
+														aria-label="Share on WhatsApp"
+														title="Share on WhatsApp"
+													>
+														<FaWhatsapp className="h-4 w-4" />
+													</a>
+													{canWebShare ? (
+														<button
+															type="button"
+															onClick={async () => {
+																await navigator.share({
+																	title: `${INVOICE_DOCUMENT_TYPE_LABELS[createdInvoice.documentType]} ${createdInvoice.invoiceNumber}`,
+																	text: shareLinks.text,
+																	url: shareLinks.publicUrl,
+																});
+															}}
+															className={footerIconButtonClass}
+															aria-label="Share link"
+															title="Share link"
+														>
+															<Share2 className="h-4 w-4" />
+														</button>
+													) : null}
 													<button
 														type="button"
-														onClick={async () => {
-															await navigator.share({
-																title: `${INVOICE_DOCUMENT_TYPE_LABELS[createdInvoice.documentType]} ${createdInvoice.invoiceNumber}`,
-																text: shareLinks.text,
-																url: shareLinks.publicUrl,
-															});
-														}}
+														onClick={() =>
+															void copyInvoiceLink(createdInvoice.token)
+														}
 														className={footerIconButtonClass}
-														aria-label="Share link"
-														title="Share link"
+														aria-label="Copy share link"
 													>
-														<Share2 className="h-4 w-4" />
+														<Copy className="h-4 w-4" />
 													</button>
-												) : null}
-												<button
-													type="button"
-													onClick={() =>
-														void copyInvoiceLink(createdInvoice.token)
-													}
-													className={footerIconButtonClass}
-													aria-label="Copy share link"
-												>
-													<Copy className="h-4 w-4" />
-												</button>
-												<a
-													href={shareLinks.publicUrl}
-													target="_blank"
-													rel="noreferrer"
-													className={footerIconButtonClass}
-													aria-label="Open invoice page"
-													title="Open invoice page"
-												>
-													<ExternalLink className="h-4 w-4" />
-												</a>
+													<a
+														href={shareLinks.publicUrl}
+														target="_blank"
+														rel="noreferrer"
+														className={footerIconButtonClass}
+														aria-label="Open invoice page"
+														title="Open invoice page"
+													>
+														<ExternalLink className="h-4 w-4" />
+													</a>
+												</div>
+											</div>
+										) : entitlementPending ? (
+											<p className="text-[12px] text-ink-3">
+												Checking your plan…
+											</p>
+										) : !canDeliver ? (
+											<DeliveryUpgradeNotice />
+										) : (
+											<p className="text-[12px] text-ink-3">
+												The public link is created the first time this invoice
+												is sent.
+											</p>
+										)}
+									</div>
+								</div>
+								{createdInvoice.token ? (
+									<div className="mt-5 flex items-center gap-3 border-t border-rule pt-5">
+										<InvoiceQrCode
+											value={shareLinks.publicUrl}
+											size={76}
+											label={`QR code for ${INVOICE_DOCUMENT_TYPE_LABELS[createdInvoice.documentType]} ${createdInvoice.invoiceNumber}`}
+										/>
+										<div className="min-w-0">
+											<div className="text-[12px] font-medium text-ink">
+												Scan to open
+											</div>
+											<div className="mt-1 text-[11px] leading-[1.45] text-ink-3">
+												Unique to this{" "}
+												{INVOICE_DOCUMENT_TYPE_LABELS[
+													createdInvoice.documentType
+												].toLowerCase()}{" "}
+												— it opens the public link above.
 											</div>
 										</div>
 									</div>
-								</div>
-								<div className="mt-5 flex items-center gap-3 border-t border-rule pt-5">
-									<InvoiceQrCode
-										value={shareLinks.publicUrl}
-										size={76}
-										label={`QR code for ${INVOICE_DOCUMENT_TYPE_LABELS[createdInvoice.documentType]} ${createdInvoice.invoiceNumber}`}
-									/>
-									<div className="min-w-0">
-										<div className="text-[12px] font-medium text-ink">
-											Scan to open
-										</div>
-										<div className="mt-1 text-[11px] leading-[1.45] text-ink-3">
-											Unique to this{" "}
-											{INVOICE_DOCUMENT_TYPE_LABELS[
-												createdInvoice.documentType
-											].toLowerCase()}{" "}
-											— it opens the public link above.
-										</div>
-									</div>
-								</div>
+								) : null}
 								<div
 									aria-hidden="true"
 									className="absolute -bottom-3 left-0 right-0 flex justify-around overflow-hidden"
@@ -2560,7 +2614,13 @@ export function CreateInvoicePanel({
 							<button
 								type="button"
 								onClick={() => openInvoiceTab(createdInvoice.token)}
-								className="inline-flex h-10 items-center rounded-md border border-rule bg-paper px-5 text-[14px] text-ink transition-[opacity,background-color,border-color,color] duration-[110ms] ease-out hover:bg-paper-2"
+								disabled={!createdInvoice.token}
+								title={
+									createdInvoice.token
+										? undefined
+										: "The public link is created the first time this invoice is sent."
+								}
+								className="inline-flex h-10 items-center rounded-md border border-rule bg-paper px-5 text-[14px] text-ink transition-[opacity,background-color,border-color,color] duration-[110ms] ease-out hover:bg-paper-2 disabled:cursor-not-allowed disabled:opacity-50"
 							>
 								View{" "}
 								{INVOICE_DOCUMENT_TYPE_LABELS[

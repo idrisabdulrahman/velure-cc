@@ -671,7 +671,8 @@ export function assertInvoiceInput(args: {
 
 type InvoiceRow = {
 	id: string;
-	token: string;
+	/** Null until the first gated delivery mints one (M2-2). */
+	token: string | null;
 	token_revoked_at: string | null;
 	document_type: InvoiceDocumentType;
 	corrects_invoice_id: string | null;
@@ -728,7 +729,9 @@ export function rowToInvoiceDoc(row: InvoiceRow) {
 	const lifecycle = row.lifecycle ?? {};
 	return {
 		id: row.id,
-		token: row.token,
+		// A token-less invoice maps to "" so the record contract stays a string;
+		// the UI treats "" as "no public link yet" (M2-2).
+		token: row.token ?? "",
 		tokenRevokedAt: epoch(row.token_revoked_at),
 		documentType: row.document_type,
 		correctsInvoiceId: row.corrects_invoice_id ?? undefined,
@@ -819,7 +822,7 @@ export function mapInvoice(invoice: any): Invoice {
 
 	return {
 		id: invoice.id,
-		token: invoice.token,
+		token: invoice.token ?? "",
 		tokenRevokedAt: invoice.tokenRevokedAt,
 		documentType: invoice.documentType ?? "standard",
 		correctsInvoiceId: invoice.correctsInvoiceId,
@@ -1454,6 +1457,57 @@ export async function getPublicByToken(client: Supabase, token: string) {
 	return mapPublicInvoice(doc);
 }
 
+/**
+ * M2-2 — mint the public token at first delivery.
+ *
+ * Called only by a delivery surface that already passed the `delivery`
+ * capability gate (email send, scheduled dispatch, quote acceptance). Returns
+ * the existing token when the invoice already has one — never re-mints, never
+ * revokes — and otherwise writes a fresh token while the row is still
+ * un-issued. `token` is immutable once `invoice_is_issued` is true (C2 lock
+ * guard), which is why every caller mints BEFORE it stamps the delivery
+ * timestamp; an already-issued token-less row cannot be linked later and this
+ * returns `null` for it.
+ */
+export async function mintInvoiceToken(
+	client: Supabase,
+	workspaceId: string,
+	invoiceId: string,
+): Promise<string | null> {
+	const { data: row, error } = await client
+		.from("invoices")
+		.select("*")
+		.eq("id", invoiceId)
+		.eq("workspace_id", workspaceId)
+		.maybeSingle();
+	if (error) throw error;
+	if (!row) return null;
+	const doc = rowToInvoiceDoc(row as unknown as InvoiceRow);
+	if (doc.token) return doc.token;
+	if (isInvoiceIssued(doc)) return null;
+
+	const token = `pub-${crypto.randomUUID()}`;
+	const { data: updated, error: updateError } = await client
+		.from("invoices")
+		.update(toUpdate({ token, updated_at: new Date().toISOString() }))
+		.eq("id", invoiceId)
+		.eq("workspace_id", workspaceId)
+		.is("token", null)
+		.select("token")
+		.maybeSingle();
+	if (updateError) throw updateError;
+	if (updated?.token) return updated.token;
+
+	// Lost a race: another delivery minted first. Read the winner back.
+	const { data: refreshed } = await client
+		.from("invoices")
+		.select("token")
+		.eq("id", invoiceId)
+		.eq("workspace_id", workspaceId)
+		.maybeSingle();
+	return refreshed?.token ?? null;
+}
+
 export async function getTemplateDefaults(
 	client: Supabase,
 	userId: string,
@@ -1651,7 +1705,8 @@ export async function assertSendCustomerGate(
 }
 
 type DraftDoc = {
-	token: string;
+	/** Null until a gated delivery surface mints one (M2-2). */
+	token: string | null;
 	documentType: InvoiceDocumentType;
 	correctsInvoiceId?: string;
 	shipmentDetails?: ShipmentDetails;
@@ -1706,7 +1761,7 @@ const toUpdate = (patch: Record<string, unknown>): InvoiceUpdate =>
 /** Build the column payload for a draft doc (epoch-ms -> timestamptz). */
 function docToInvoiceColumns(doc: DraftDoc) {
 	return {
-		token: doc.token,
+		token: doc.token ?? null,
 		document_type: doc.documentType,
 		corrects_invoice_id: doc.correctsInvoiceId ?? null,
 		shipment_details: json(doc.shipmentDetails ?? null),
@@ -1849,7 +1904,10 @@ export async function createDraft(
 	}
 
 	const doc: DraftDoc = {
-		token: args.token,
+		// M2-2: a client-supplied token is never persisted at creation. A new
+		// invoice starts token-less and the token is minted by the first gated
+		// delivery; an existing draft keeps the token it already has.
+		token: existingDraft?.token || null,
 		documentType,
 		correctsInvoiceId,
 		shipmentDetails,
@@ -2037,7 +2095,8 @@ export async function autosaveDraft(
 	});
 
 	const doc: DraftDoc = {
-		token: args.token,
+		// M2-2: see createDraft — a new draft is token-less until delivery.
+		token: current?.token || null,
 		documentType,
 		correctsInvoiceId,
 		shipmentDetails,
@@ -2236,7 +2295,8 @@ export async function save(
 	});
 
 	const patch = patchWithDerivedStatus(current, {
-		token: args.token,
+		// M2-2: preserve the stored token; never accept one from the request.
+		token: current.token || null,
 		documentType,
 		correctsInvoiceId,
 		shipmentDetails,
@@ -3377,7 +3437,8 @@ export async function duplicate(
 	const dueDate = addDaysToIsoDate(issueDate, source.paymentTermsDays ?? 14);
 
 	const doc: DraftDoc = {
-		token: `pub-${crypto.randomUUID()}`,
+		// M2-2: a duplicate starts token-less; its owner mints one on delivery.
+		token: null,
 		documentType: source.documentType ?? "standard",
 		correctsInvoiceId: source.correctsInvoiceId,
 		shipmentDetails: source.shipmentDetails,
@@ -3545,7 +3606,10 @@ export async function convertQuoteToInvoice(
 	);
 
 	const doc: DraftDoc = {
-		token: `pub-${crypto.randomUUID()}`,
+		// The source quote was already delivered (it carries a token), so the
+		// accepted invoice is a delivered continuation and needs its own link.
+		// A token-less source stays token-less (M2-2).
+		token: quote.token ? `pub-${crypto.randomUUID()}` : null,
 		documentType: "standard",
 		invoiceNumber,
 		customerId: quote.customerId,
@@ -3745,7 +3809,9 @@ export async function convertProformaToInvoice(
 	);
 
 	const doc: DraftDoc = {
-		token: `pub-${crypto.randomUUID()}`,
+		// A delivered pro-forma carries a token, so its converted standard
+		// invoice needs its own; a token-less source stays token-less (M2-2).
+		token: source.token ? `pub-${crypto.randomUUID()}` : null,
 		documentType: "standard",
 		invoiceNumber,
 		customerId: source.customerId,
@@ -4166,7 +4232,8 @@ export async function importCsv(
 		const invoiceDoc = {
 			workspace_id: workspaceId,
 			user_id: userId,
-			token: `pub-${crypto.randomUUID()}`,
+			// M2-2: an imported row is a draft; no public link until delivery.
+			token: null,
 			document_type: "standard",
 			invoice_number: invoiceNumber,
 			customer_id: matchedCustomerId,

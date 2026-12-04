@@ -136,7 +136,13 @@ function eventRow(tables: FakeTables) {
 
 async function drain(tables: FakeTables) {
 	const { client } = createFakeSupabase(tables);
-	return sendQueuedEmails(client, USER_A, { quotaClient: client, now: NOW });
+	return sendQueuedEmails(client, USER_A, {
+		quotaClient: client,
+		now: NOW,
+		// The delivery gate is covered separately; these tests pin send-time
+		// correctness (non-payable refusal + template variants).
+		deliveryAllowed: true,
+	});
 }
 
 beforeEach(() => {

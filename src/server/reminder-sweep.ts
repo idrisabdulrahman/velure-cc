@@ -1,4 +1,8 @@
-import { isReminderSendingAllowed } from "#/lib/entitlement";
+import {
+	effectiveStatus,
+	hasCapability,
+	isReminderSendingAllowed,
+} from "#/lib/entitlement";
 import { rowToEntitlement } from "./data/entitlements";
 import { runReminderBatch } from "./data/reminders";
 import { sendQueuedEmails } from "./data/reminders-send-queue";
@@ -292,6 +296,10 @@ export async function runReminderSweep(
 	// entitlement row are simply absent from the set and stay swept, matching
 	// the database guard's fail-open on a missing row.
 	const pausedOwners = new Set<string>();
+	// Owners whose plan grants `delivery`. A Free (including live-trial) owner
+	// still scans and queues below, but never sends a link-bearing reminder:
+	// M2-3 — a non-delivering owner queues instead of sending.
+	const deliveryCapableOwners = new Set<string>();
 	if (rows.length > 0) {
 		try {
 			const { data: entitlementRowsData, error: entitlementError } = await admin
@@ -306,15 +314,19 @@ export async function runReminderSweep(
 			if (!entitlementError) {
 				for (const entitlementRow of entitlementRowsData ?? []) {
 					const entitlement = rowToEntitlement(entitlementRow);
+					const status = effectiveStatus(entitlement, now.getTime());
 					if (!isReminderSendingAllowed(entitlement, now.getTime())) {
 						pausedOwners.add(entitlement.ownerId);
+					}
+					if (hasCapability({ status, plan: entitlement.plan }, "delivery")) {
+						deliveryCapableOwners.add(entitlement.ownerId);
 					}
 				}
 			}
 		} catch {
-			// Fail open: a read failure must not silently stop every reminder.
-			// The next tick retries, and the database write guard still blocks
-			// any real tenant write for a lapsed account.
+			// Fail open for the scan (the next tick retries), but delivery stays
+			// fail-closed below: an owner absent from `deliveryCapableOwners`
+			// never sends a link-bearing reminder.
 		}
 	}
 
@@ -351,13 +363,20 @@ export async function runReminderSweep(
 			let sentCount = 0;
 			let skippedCount = 0;
 			let note: string | null = null;
-			if (sendWindowOpen) {
+			// M2-3: a reminder email carries the public link, so it is delivery.
+			// A Free/trial owner never sends; its events stay `queued`.
+			const canDeliver = deliveryCapableOwners.has(userId);
+			if (sendWindowOpen && canDeliver) {
 				const delivery = await sendQueuedEmails(admin, userId, {
 					maxSends: Math.max(0, sendBudget - summary.sentCount),
+					deliveryAllowed: true,
 				});
 				sentCount = delivery.sent;
 				skippedCount = delivery.skipped;
 				note = (delivery as { reason?: string }).reason ?? "Automatic sweep.";
+			} else if (sendEnabled && !canDeliver) {
+				note =
+					"Delivery is not included in this account's plan; queued until an upgrade.";
 			} else if (sendEnabled) {
 				note =
 					"Outside the 08:00–18:00 WAT reminder window; queued for the next in-window tick.";

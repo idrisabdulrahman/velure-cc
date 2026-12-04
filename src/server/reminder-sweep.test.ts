@@ -121,10 +121,31 @@ function seed(
 		reminder_events: [],
 		reminder_runs: [],
 		invoices,
-		// No entitlement rows by default: the sweep's batched entitlement read
-		// returns nothing, so every owner stays swept (the fail-open branch).
-		account_entitlements: [],
+		// By default both seeded owners are paid Pro, so delivery is allowed and
+		// the send-path tests can observe sends. Tests that exercise lapsed /
+		// trial / missing rows override or delete this list.
+		account_entitlements: [
+			activeProEntitlement(USER_A),
+			activeProEntitlement(USER_B),
+		],
 		...extra,
+	};
+}
+
+/** An active, paid Pro row: the only shape that grants `delivery`. */
+function activeProEntitlement(ownerId: string) {
+	return {
+		owner_id: ownerId,
+		status: "active",
+		trial_started_at: null,
+		trial_ends_at: null,
+		plan: "pro",
+		paid_until: "2099-01-01T00:00:00.000Z",
+		renewal_reminder_sent_for: null,
+		trial_reminder_sent_for: null,
+		trial_lapsed_notice_sent_at: null,
+		created_at: "2026-01-01T00:00:00.000Z",
+		updated_at: "2026-01-01T00:00:00.000Z",
 	};
 }
 
@@ -216,6 +237,37 @@ describe("runReminderSweep", () => {
 			"RESEND_API_KEY missing",
 		);
 		expect(rows(on, "reminder_events")[0].status).toBe("queued");
+	});
+
+	it("never sends link-bearing reminders for a Free or trial owner (M2-3)", async () => {
+		const tables = seed([invoiceRow("inv-a", WS_A)], {
+			account_entitlements: [
+				{
+					...activeProEntitlement(USER_A),
+					status: "trial",
+					plan: null,
+					paid_until: null,
+					trial_ends_at: "2099-12-31T00:00:00.000Z",
+				},
+			],
+		});
+		const { client } = createFakeSupabase(tables);
+
+		const summary = await runReminderSweep({
+			admin: client,
+			now: NOW,
+			send: true,
+		});
+
+		// The scan still runs and queues, but nothing is sent: the note names the
+		// delivery gate, not the missing Resend key, proving the send was never
+		// attempted.
+		expect(summary.sentCount).toBe(0);
+		expect(summary.queuedCount).toBe(1);
+		expect(rows(tables, "reminder_events")[0].status).toBe("queued");
+		expect(String(rows(tables, "reminder_runs")[0].notes)).toContain(
+			"Delivery is not included",
+		);
 	});
 
 	it("isolates one failing workspace from the others", async () => {

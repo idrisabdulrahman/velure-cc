@@ -1,4 +1,9 @@
 import { Resend } from "resend";
+import {
+	ownerHasDeliveryCapability,
+	resolveWorkspaceOwnerId,
+	serverScopedClient,
+} from "../delivery-gate";
 import { getServerEnv } from "../env";
 import {
 	buildReminderEmailInput,
@@ -73,11 +78,41 @@ function accountQuotaClient(fallback: Supabase): Supabase {
 export async function sendQueuedEmails(
 	client: Supabase,
 	userId: string,
-	options: { quotaClient?: Supabase; now?: Date; maxSends?: number } = {},
+	options: {
+		quotaClient?: Supabase;
+		now?: Date;
+		maxSends?: number;
+		/**
+		 * M2-3: a reminder email carries the public link, so it is delivery.
+		 * `false` leaves every event queued; `undefined` reads the owning
+		 * account's entitlement. The sweep passes `true` because it already
+		 * checked the owner in its batched read (no extra subrequest there).
+		 */
+		deliveryAllowed?: boolean;
+	} = {},
 ) {
 	const workspaceId = await resolveActiveWorkspaceId(client, userId);
 	if (!workspaceId)
 		return { sent: 0, skipped: 0, reason: "No active workspace." };
+
+	const now = options.now ?? new Date();
+	if (options.deliveryAllowed !== true) {
+		const server = serverScopedClient(client);
+		const ownerId =
+			(await resolveWorkspaceOwnerId(server, workspaceId)) ?? userId;
+		const allowed =
+			options.deliveryAllowed ??
+			(await ownerHasDeliveryCapability(server, ownerId, now.getTime()));
+		if (!allowed) {
+			return {
+				sent: 0,
+				skipped: 0,
+				reason:
+					"Delivery is not included in this account's plan; queued until an upgrade.",
+			};
+		}
+	}
+
 	const { data: events, error } = await client
 		.from("reminder_events")
 		.select("*")
@@ -104,10 +139,7 @@ export async function sendQueuedEmails(
 	// above and every write below stay on the caller's client — tenancy for
 	// reads/writes is unchanged.
 	const quotaClient = options.quotaClient ?? accountQuotaClient(client);
-	const sentToday = await countAccountEmailsSentToday(
-		quotaClient,
-		options.now ?? new Date(),
-	);
+	const sentToday = await countAccountEmailsSentToday(quotaClient, now);
 	const remainingCapacity = Math.max(
 		0,
 		RESEND_FREE_TIER_DAILY_LIMIT - sentToday,

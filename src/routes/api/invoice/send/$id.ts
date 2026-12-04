@@ -6,7 +6,15 @@ import {
 	INVOICE_LINE_CLASSIFICATION_REQUIRED_MESSAGE,
 } from "#/features/invoices/customer-gate";
 import { formatInvoiceDate, formatMoney } from "#/features/invoices/format";
-import { assertSendCustomerGate } from "#/server/data/invoices";
+import {
+	assertSendCustomerGate,
+	mintInvoiceToken,
+} from "#/server/data/invoices";
+import { resolveActiveWorkspaceId } from "#/server/data/workspaces";
+import {
+	CapabilityRequiredError,
+	requireDeliveryCapability,
+} from "#/server/delivery-gate";
 import {
 	resolveSellerDisplayName,
 	resolveSellerReplyTo,
@@ -133,6 +141,46 @@ async function sendInvoiceEmail({
 		);
 	}
 
+	const invoice = await getAuthenticatedInvoiceById(params.id, context);
+	if (!invoice) {
+		return Response.json(
+			{ ok: false, error: "Invoice not found." },
+			{ status: 404 },
+		);
+	}
+
+	// M2: resolve the session's workspace (never the body) and require the
+	// workspace OWNER's `delivery` capability before anything else. This runs
+	// after the invoice load, so a non-member still gets a 404 rather than an
+	// existence leak, and before the B2 gate, the PDF render and the provider
+	// call. A Free/trial/lapsed account is refused here.
+	const workspaceId = await resolveActiveWorkspaceId(
+		context.client,
+		context.userId,
+	);
+	if (!workspaceId) {
+		return Response.json(
+			{ ok: false, error: "No active workspace." },
+			{ status: 403 },
+		);
+	}
+	try {
+		await requireDeliveryCapability({
+			client: context.client,
+			userId: context.userId,
+			workspaceId,
+			resource: "invoice_send",
+		});
+	} catch (error) {
+		if (error instanceof CapabilityRequiredError) {
+			return Response.json(
+				{ ok: false, code: error.code, error: error.reason },
+				{ status: 403 },
+			);
+		}
+		throw error;
+	}
+
 	let payload: { to?: string };
 	try {
 		payload = await request.json();
@@ -148,14 +196,6 @@ async function sendInvoiceEmail({
 		return Response.json(
 			{ ok: false, error: "A valid recipient email is required." },
 			{ status: 400 },
-		);
-	}
-
-	const invoice = await getAuthenticatedInvoiceById(params.id, context);
-	if (!invoice) {
-		return Response.json(
-			{ ok: false, error: "Invoice not found." },
-			{ status: 404 },
 		);
 	}
 
@@ -176,6 +216,25 @@ async function sendInvoiceEmail({
 			return Response.json({ ok: false, error: gateMessage }, { status: 400 });
 		}
 		throw error;
+	}
+
+	// M2-2: the public token is minted at first delivery, not at creation. An
+	// invoice that already has one keeps it byte-for-byte; a token-less invoice
+	// mints one now, BEFORE the delivery event stamps the row issued (once
+	// issued, `token` is immutable under the C2 lock guard).
+	if (!invoice.token) {
+		const minted = await mintInvoiceToken(
+			context.client,
+			workspaceId,
+			invoice.id,
+		);
+		if (!minted) {
+			return Response.json(
+				{ ok: false, error: "Could not prepare the invoice link." },
+				{ status: 409 },
+			);
+		}
+		invoice.token = minted;
 	}
 
 	const publicUrl = `${new URL(request.url).origin}/i/${invoice.token}`;
@@ -320,7 +379,13 @@ async function sendInvoiceEmail({
 		documentType: invoice.documentType,
 	});
 
-	return Response.json({ ok: true, id: result.data?.id ?? null });
+	return Response.json({
+		ok: true,
+		id: result.data?.id ?? null,
+		// M2-2: the token minted at first delivery, so the success screen can
+		// reveal the working public link without a second round trip.
+		token: invoice.token,
+	});
 }
 
 export async function handle({

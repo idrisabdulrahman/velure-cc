@@ -1065,7 +1065,7 @@ export type Database = {
           sync: Json | null
           template: string | null
           template_settings: Json | null
-          token: string
+          token: string | null
           token_revoked_at: string | null
           top_block: Json | null
           updated_at: string
@@ -1122,7 +1122,7 @@ export type Database = {
           sync?: Json | null
           template?: string | null
           template_settings?: Json | null
-          token: string
+          token?: string | null
           token_revoked_at?: string | null
           top_block?: Json | null
           updated_at?: string
@@ -1179,7 +1179,7 @@ export type Database = {
           sync?: Json | null
           template?: string | null
           template_settings?: Json | null
-          token?: string
+          token?: string | null
           token_revoked_at?: string | null
           top_block?: Json | null
           updated_at?: string

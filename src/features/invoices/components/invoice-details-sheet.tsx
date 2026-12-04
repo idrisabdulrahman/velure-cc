@@ -88,6 +88,7 @@ import {
 } from "#/features/compliance/types";
 import type { MockScenario } from "#/features/einvoicing/provider-adapter";
 import { invoiceTotal } from "#/features/invoices/calculate";
+import { DeliveryUpgradeNotice } from "#/features/invoices/components/delivery-upgrade-notice";
 import { NotesEditor } from "#/features/invoices/components/editor/notes-editor";
 import { PaymentClaimsSection } from "#/features/invoices/components/payment-claims-section";
 import { formatInvoiceDate, formatMoney } from "#/features/invoices/format";
@@ -96,8 +97,10 @@ import { buildInvoiceShareLinks } from "#/features/invoices/share-links";
 import type { InvoiceLineItem, InvoiceRecord } from "#/features/invoices/types";
 import { INVOICE_DOCUMENT_TYPE_LABELS } from "#/features/invoices/types";
 import { useUnifiedAuth } from "#/lib/auth-hook";
+import { hasCapability } from "#/lib/entitlement";
 import type { EditorDoc } from "#/lib/invoice-document/types";
 import { useSupabaseSession } from "#/lib/supabase-session";
+import { useEntitlement } from "#/lib/use-entitlement";
 import { cancelSchedule, reschedule } from "#/server/data/invoices";
 import { getInvoiceWorkspaceSettings } from "#/server/data/workspaces";
 
@@ -484,6 +487,19 @@ export function InvoiceDetailsSheet({
 	const authState = useUnifiedAuth();
 	const userId = authState.data?.user?.id;
 	const { client: supabaseClient } = useSupabaseSession(userId);
+	// M2: the acting account's delivery capability. The server refuses a send
+	// the plan does not cover; the UI mirrors that so it never offers it.
+	const {
+		status: deliveryStatus,
+		entitlement,
+		isPending: entitlementPending,
+	} = useEntitlement();
+	const canDeliver =
+		deliveryStatus !== null &&
+		hasCapability(
+			{ status: deliveryStatus, plan: entitlement?.plan ?? null },
+			"delivery",
+		);
 	const requireSupabase = () => {
 		if (!supabaseClient || !userId) throw new Error("Session unavailable");
 		return { client: supabaseClient, userId };
@@ -1994,137 +2010,152 @@ export function InvoiceDetailsSheet({
 										</Section>
 
 										<Section title="Share">
-											<div className="space-y-3">
-												<div>
-													<label
-														htmlFor="invoice-share-recipient-email"
-														id="invoice-share-recipient-email-label"
-														className="mb-2 block text-xs font-medium text-ink-2"
-													>
-														Recipient email
-													</label>
-													<div className="flex gap-2">
-														<Input
-															id="invoice-share-recipient-email"
-															value={recipientEmail}
-															onChange={(event) =>
-																setRecipientEmail(event.target.value)
-															}
-															type="email"
-															placeholder="client@email.com"
-															className="h-10 rounded-md border-rule bg-paper text-ink"
-														/>
-														<Button
-															type="button"
-															onClick={onSendEmail}
-															disabled={isSendingEmail}
-															variant="ghost"
-															aria-label="Send invoice email"
-															title="Send invoice email"
-															aria-describedby="invoice-share-recipient-email-label"
-															className="h-10 rounded-md border border-rule bg-paper px-3 hover:bg-paper-2"
+											{entitlementPending && deliveryStatus === null ? (
+												<p className="text-xs text-ink-2">
+													Checking your plan…
+												</p>
+											) : !canDeliver ? (
+												<DeliveryUpgradeNotice />
+											) : (
+												<div className="space-y-3">
+													<div>
+														<label
+															htmlFor="invoice-share-recipient-email"
+															id="invoice-share-recipient-email-label"
+															className="mb-2 block text-xs font-medium text-ink-2"
 														>
-															{isSendingEmail ? (
-																<Spinner size={16} />
-															) : (
-																<Send className="h-4 w-4" />
-															)}
-														</Button>
+															Recipient email
+														</label>
+														<div className="flex gap-2">
+															<Input
+																id="invoice-share-recipient-email"
+																value={recipientEmail}
+																onChange={(event) =>
+																	setRecipientEmail(event.target.value)
+																}
+																type="email"
+																placeholder="client@email.com"
+																className="h-10 rounded-md border-rule bg-paper text-ink"
+															/>
+															<Button
+																type="button"
+																onClick={onSendEmail}
+																disabled={isSendingEmail}
+																variant="ghost"
+																aria-label="Send invoice email"
+																title="Send invoice email"
+																aria-describedby="invoice-share-recipient-email-label"
+																className="h-10 rounded-md border border-rule bg-paper px-3 hover:bg-paper-2"
+															>
+																{isSendingEmail ? (
+																	<Spinner size={16} />
+																) : (
+																	<Send className="h-4 w-4" />
+																)}
+															</Button>
+														</div>
+														{emailStatus ? (
+															<p className="mt-2 text-xs text-ink-2">
+																{emailStatus}
+															</p>
+														) : null}
 													</div>
-													{emailStatus ? (
-														<p className="mt-2 text-xs text-ink-2">
-															{emailStatus}
-														</p>
-													) : null}
-												</div>
 
-												<div className="flex flex-wrap gap-2">
-													<a
-														href={invoiceShareLinks(draft).telegramHref}
-														target="_blank"
-														rel="noreferrer"
-														aria-label="Share on Telegram"
-														title="Share on Telegram"
-														className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-rule bg-paper text-ink-2 transition-colors hover:bg-paper-2 hover:text-ink"
-													>
-														<FaTelegram className="h-4 w-4" />
-													</a>
-													<a
-														href={invoiceShareLinks(draft).whatsappHref}
-														target="_blank"
-														rel="noreferrer"
-														aria-label="Share on WhatsApp"
-														title="Share on WhatsApp"
-														className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-rule bg-paper text-ink-2 transition-colors hover:bg-paper-2 hover:text-ink"
-													>
-														<FaWhatsapp className="h-4 w-4" />
-													</a>
-													<button
-														type="button"
-														onClick={async () => {
-															const links = invoiceShareLinks(draft);
-															if (navigator.share) {
-																const label =
-																	INVOICE_DOCUMENT_TYPE_LABELS[
-																		draft.documentType ?? "standard"
-																	];
-																await navigator.share({
-																	title: `${label} ${draft.invoiceNumber}`,
-																	text: `${label} ${draft.invoiceNumber} for ${draft.customerName}`,
-																	url: links.publicUrl,
-																});
-																return;
-															}
-															await navigator.clipboard.writeText(
-																links.publicUrl,
-															);
-														}}
-														aria-label="Share invoice link"
-														title="Share invoice link"
-														className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-rule bg-paper text-ink-2 transition-colors hover:bg-paper-2 hover:text-ink"
-													>
-														<Share2 className="h-4 w-4" />
-													</button>
-													<button
-														type="button"
-														onClick={() =>
-															window.open(
-																`/i/${draft.token}`,
-																"_blank",
-																"noopener,noreferrer",
-															)
-														}
-														aria-label="Open invoice in new tab"
-														title="Open invoice in new tab"
-														className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-rule bg-paper text-ink-2 transition-colors hover:bg-paper-2 hover:text-ink"
-													>
-														<ExternalLink className="h-4 w-4" />
-													</button>
-													<button
-														type="button"
-														onClick={() =>
-															void navigator.clipboard.writeText(
-																invoiceShareLinks(draft).publicUrl,
-															)
-														}
-														aria-label="Copy invoice link"
-														title="Copy invoice link"
-														className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-rule bg-paper text-ink-2 transition-colors hover:bg-paper-2 hover:text-ink"
-													>
-														<Copy className="h-4 w-4" />
-													</button>
-													<a
-														href={`/api/invoice/download/${encodeURIComponent(draft.token)}`}
-														target="_blank"
-														rel="noreferrer"
-														aria-label="Download invoice PDF"
-														title="Download invoice PDF"
-														className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-rule bg-paper text-ink-2 transition-colors hover:bg-paper-2 hover:text-ink"
-													>
-														<ArrowDownToLine className="h-4 w-4" />
-													</a>
+													{draft.token ? (
+														<div className="flex flex-wrap gap-2">
+															<a
+																href={invoiceShareLinks(draft).telegramHref}
+																target="_blank"
+																rel="noreferrer"
+																aria-label="Share on Telegram"
+																title="Share on Telegram"
+																className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-rule bg-paper text-ink-2 transition-colors hover:bg-paper-2 hover:text-ink"
+															>
+																<FaTelegram className="h-4 w-4" />
+															</a>
+															<a
+																href={invoiceShareLinks(draft).whatsappHref}
+																target="_blank"
+																rel="noreferrer"
+																aria-label="Share on WhatsApp"
+																title="Share on WhatsApp"
+																className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-rule bg-paper text-ink-2 transition-colors hover:bg-paper-2 hover:text-ink"
+															>
+																<FaWhatsapp className="h-4 w-4" />
+															</a>
+															<button
+																type="button"
+																onClick={async () => {
+																	const links = invoiceShareLinks(draft);
+																	if (navigator.share) {
+																		const label =
+																			INVOICE_DOCUMENT_TYPE_LABELS[
+																				draft.documentType ?? "standard"
+																			];
+																		await navigator.share({
+																			title: `${label} ${draft.invoiceNumber}`,
+																			text: `${label} ${draft.invoiceNumber} for ${draft.customerName}`,
+																			url: links.publicUrl,
+																		});
+																		return;
+																	}
+																	await navigator.clipboard.writeText(
+																		links.publicUrl,
+																	);
+																}}
+																aria-label="Share invoice link"
+																title="Share invoice link"
+																className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-rule bg-paper text-ink-2 transition-colors hover:bg-paper-2 hover:text-ink"
+															>
+																<Share2 className="h-4 w-4" />
+															</button>
+															<button
+																type="button"
+																onClick={() =>
+																	window.open(
+																		`/i/${draft.token}`,
+																		"_blank",
+																		"noopener,noreferrer",
+																	)
+																}
+																aria-label="Open invoice in new tab"
+																title="Open invoice in new tab"
+																className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-rule bg-paper text-ink-2 transition-colors hover:bg-paper-2 hover:text-ink"
+															>
+																<ExternalLink className="h-4 w-4" />
+															</button>
+															<button
+																type="button"
+																onClick={() =>
+																	void navigator.clipboard.writeText(
+																		invoiceShareLinks(draft).publicUrl,
+																	)
+																}
+																aria-label="Copy invoice link"
+																title="Copy invoice link"
+																className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-rule bg-paper text-ink-2 transition-colors hover:bg-paper-2 hover:text-ink"
+															>
+																<Copy className="h-4 w-4" />
+															</button>
+															<a
+																href={`/api/invoice/download/${encodeURIComponent(draft.token)}`}
+																target="_blank"
+																rel="noreferrer"
+																aria-label="Download invoice PDF"
+																title="Download invoice PDF"
+																className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-rule bg-paper text-ink-2 transition-colors hover:bg-paper-2 hover:text-ink"
+															>
+																<ArrowDownToLine className="h-4 w-4" />
+															</a>
+														</div>
+													) : (
+														<p className="text-xs text-ink-2">
+															The public link is created the first time this
+															invoice is sent.
+														</p>
+													)}
 												</div>
-											</div>
+											)}
 										</Section>
 									</div>
 

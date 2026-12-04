@@ -159,7 +159,12 @@ async function drain(
 	userId: string,
 	client: ReturnType<typeof createFakeSupabase>["client"],
 ) {
-	return sendQueuedEmails(client, userId, { quotaClient: client, now: NOW });
+	return sendQueuedEmails(client, userId, {
+		quotaClient: client,
+		now: NOW,
+		// The delivery gate is covered separately; these tests pin the quota.
+		deliveryAllowed: true,
+	});
 }
 
 beforeEach(() => {
