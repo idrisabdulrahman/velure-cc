@@ -132,7 +132,7 @@ local integration branch.
 | --- | --- | --- |
 | W1 | M1 + M3 | M1 done 2026-12-04; M3 data layer done 2026-12-04 (M3b UI pending). |
 | W2 | M2 (+ M3b) | M2 done 2026-12-04. Next: M3b (correction UI) + M4 (money). |
-| W3 | M3b + M4 | M3b is UI-only; M4 owns all money-math files, so the money path still lands without a second money change. |
+| W3 | M3b + M4 | M3b done 2026-12-04; M4 (money) in flight and owns all money-math files. |
 | W4 | M5 + M6 | AI drafting and CRM are separate surfaces; M5 needs D9, M6 needs D7. |
 | W5 | M7 + M8 | Provider integration and the runtime trigger are independent; M7 needs D5 + Q-H, M8 needs D4. |
 
@@ -208,10 +208,10 @@ Lane rules:
 
 ### M3 - Corrections, versions and grace delete
 
-- **Data layer done 2026-12-04** (`3bf67b4`), integrated on the testing branch:
-  version table, `correct_invoice` RPC, public version marker, grace delete,
-  1714 tests, 0 lint errors. **M3b (the operator correction UI) is pending and
-  runs after M2**, because both touch `invoice-details-sheet.tsx`.
+- **Done 2026-12-04**: data layer at `3bf67b4`, operator UI (M3b) at `04a2784`.
+  Version table, `correct_invoice` RPC, public version marker, grace delete and
+  the correction dialog/history. 1775 tests, 0 lint errors. No real-browser
+  breakpoint run yet.
 - Depends on D6 — **answered 2026-12-04**: the live link shows the latest
   version, superseded versions stay retrievable, buyer notification is not
   automatic, and the version marker ships with M3.

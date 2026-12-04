@@ -1859,3 +1859,32 @@ only to regenerate `src/routeTree.gen.ts`, not to deploy.
 
 **Note.** The main worktree was found checked out on `main`; it was left intact
 and `main` was merged into the testing branch. `feat/strategy` was never pushed.
+
+---
+
+## 2026-12-04 — M3b integrated: the operator correction UI
+
+**Task ID:** `strategy-m3b-correction-ui`
+
+**Result.** M3b was implemented in its own worktree/session and fast-forwarded
+at `04a2784`. No push, no merge to `main`.
+
+- New components: `correct-invoice-dialog.tsx`, `invoice-version-history.tsx`,
+  `grace-delete-invoice-control.tsx`, `correction-copy.ts`, each with tests.
+- `invoice-details-sheet.tsx` gained a **+45-line mount** after the status/share
+  grid; M2's share controls and `useWorkspaceDeliveryCapability` are untouched,
+  and M4's currency/rate region is far away.
+- The dialog edits **non-money fields only** (customer name, PO number, issue
+  and due dates, payment details/link, internal notes) and always requires a
+  reason; no buyer email, no client-side money math. Version history reads
+  newest-first under workspace RLS; the actor shows as "Operator"/"System",
+  never a raw user id.
+- Grace-delete eligibility mirrors the server rule as far as the client can; the
+  RPC remains the enforcement and its stable codes are translated, never shown
+  raw.
+- Checks: typecheck clean; **1775 passed / 97 skipped**; `pnpm check` 0 errors /
+  359 warnings.
+
+**Unverified:** no headless-browser run at 320/375/414/768; accessibility and
+responsiveness were covered by jsdom contract tests only. M3 is now reachable
+from the product.
