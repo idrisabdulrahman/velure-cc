@@ -144,13 +144,11 @@ export function InvoiceVersionHistory({
 													className="flex justify-between gap-3"
 												>
 													<span className="min-w-0 truncate text-ink">
-														{line.name || "Untitled line"} × {line.quantity}
+														{line.name || "Untitled line"}
 													</span>
 													<span className="shrink-0">
-														{formatMoney(
-															line.quantity * line.price,
-															version.invoice.currency,
-														)}
+														{line.quantity} ×{" "}
+														{formatMoney(line.price, version.invoice.currency)}
 													</span>
 												</li>
 											))}
