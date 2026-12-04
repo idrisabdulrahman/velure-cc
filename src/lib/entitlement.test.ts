@@ -1,14 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
 	type AccountEntitlement,
+	CAPABILITIES,
+	type Capability,
+	capabilitiesFor,
 	DAY_MS,
 	effectiveStatus,
 	entitlementDisplayStatus,
+	hasCapability,
 	isReminderSendingAllowed,
 	isTrialActive,
 	isTrialInvoiceCapReached,
 	isWriteBlocked,
+	PLAN_IDS,
 	readOnlyReason,
+	resolvePlanId,
 	TRIAL_DAYS,
 	TRIAL_INVOICE_CAP,
 	trialDaysRemaining,
@@ -297,5 +303,154 @@ describe("small helpers", () => {
 	it("entitlementDisplayStatus is null only when the row is missing", () => {
 		expect(entitlementDisplayStatus(null, NOW)).toBeNull();
 		expect(entitlementDisplayStatus(entitlement(), NOW)).toBe("trial");
+	});
+});
+
+describe("capability matrix", () => {
+	const ALL: Capability[] = [
+		"delivery",
+		"team_roles",
+		"multi_currency",
+		"ai_drafting",
+		"crm",
+	];
+	const FREE: Capability[] = [];
+	const STARTER: Capability[] = ["delivery"];
+
+	/**
+	 * Deliberately exhaustive: every effective status × known/unknown plan.
+	 * A new status, plan or capability must be added here (the `CAPABILITIES`
+	 * length check and the pair count fail otherwise) instead of defaulting to
+	 * a grant.
+	 */
+	const PLAN_INPUTS = [
+		null,
+		"free",
+		"starter",
+		"pro",
+		"internal",
+		"enterprise",
+		"",
+	] as const;
+
+	const EXPECTED: Record<
+		AccountEntitlement["status"],
+		Record<string, Capability[]>
+	> = {
+		trial: {
+			null: FREE,
+			free: FREE,
+			starter: FREE,
+			pro: FREE,
+			internal: FREE,
+			enterprise: FREE,
+			"": FREE,
+		},
+		expired: {
+			null: FREE,
+			free: FREE,
+			starter: FREE,
+			pro: FREE,
+			internal: FREE,
+			enterprise: FREE,
+			"": FREE,
+		},
+		internal: {
+			null: ALL,
+			free: ALL,
+			starter: ALL,
+			pro: ALL,
+			internal: ALL,
+			enterprise: ALL,
+			"": ALL,
+		},
+		active: {
+			null: FREE,
+			free: FREE,
+			starter: STARTER,
+			pro: ALL,
+			internal: FREE,
+			enterprise: FREE,
+			"": FREE,
+		},
+	};
+
+	it("declares the five capabilities in a stable order", () => {
+		expect(CAPABILITIES).toEqual([
+			"delivery",
+			"team_roles",
+			"multi_currency",
+			"ai_drafting",
+			"crm",
+		]);
+	});
+
+	it("covers every status and plan input explicitly", () => {
+		const statuses = Object.keys(EXPECTED);
+		expect(statuses.sort()).toEqual(
+			["active", "expired", "internal", "trial"].sort(),
+		);
+		for (const status of statuses) {
+			expect(
+				Object.keys(EXPECTED[status as AccountEntitlement["status"]]).sort(),
+			).toEqual([...PLAN_INPUTS].map(String).sort());
+		}
+		expect(statuses.length * PLAN_INPUTS.length).toBe(28);
+	});
+
+	it("maps every status/plan pair to an explicit capability set", () => {
+		for (const [status, byPlan] of Object.entries(EXPECTED)) {
+			for (const plan of PLAN_INPUTS) {
+				expect(
+					capabilitiesFor({
+						status: status as AccountEntitlement["status"],
+						plan,
+					}),
+					`${status} / ${String(plan)}`,
+				).toEqual(byPlan[String(plan)]);
+			}
+		}
+	});
+
+	it("fails an active row with an unknown or missing plan closed to Free", () => {
+		for (const plan of [null, "", "enterprise", "PRO", "growth", undefined]) {
+			expect(resolvePlanId({ status: "active", plan })).toBe("free");
+			expect(capabilitiesFor({ status: "active", plan })).toEqual([]);
+		}
+	});
+
+	it("keeps operator access on the internal status regardless of plan", () => {
+		for (const plan of PLAN_INPUTS) {
+			expect(resolvePlanId({ status: "internal", plan })).toBe("internal");
+			expect(capabilitiesFor({ status: "internal", plan })).toEqual(ALL);
+		}
+	});
+
+	it("treats trial and lapsed rows as Free-tier", () => {
+		for (const status of ["trial", "expired"] as const) {
+			expect(resolvePlanId({ status, plan: "pro" })).toBe("free");
+			expect(capabilitiesFor({ status, plan: "pro" })).toEqual([]);
+		}
+	});
+
+	it("grants delivery to Starter but not team roles", () => {
+		expect(
+			hasCapability({ status: "active", plan: "starter" }, "delivery"),
+		).toBe(true);
+		expect(
+			hasCapability({ status: "active", plan: "starter" }, "team_roles"),
+		).toBe(false);
+	});
+
+	it("grants delivery and team roles to Pro", () => {
+		for (const capability of ["delivery", "team_roles"] as const) {
+			expect(hasCapability({ status: "active", plan: "pro" }, capability)).toBe(
+				true,
+			);
+		}
+	});
+
+	it("exposes exactly the modelled plan ids", () => {
+		expect(PLAN_IDS).toEqual(["free", "starter", "pro", "internal"]);
 	});
 });

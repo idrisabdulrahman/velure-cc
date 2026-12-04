@@ -1,27 +1,23 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Check } from "lucide-react";
-import { useState } from "react";
+import { PLAN_PRICES_NGN } from "#/lib/entitlement";
 
 /**
- * Single source of truth for the one paid plan. The homepage pricing
- * section (getinboxzero.com-style: heading, frequency toggle, plan card)
- * and the /pricing page both read from here so the numbers and the honest
- * feature list can never drift apart.
+ * Single source of truth for the one paid plan offered today. The homepage
+ * pricing section (getinboxzero.com-style: heading, plan card) and the
+ * /pricing page both read from here so the number and the honest feature list
+ * can never drift apart.
  *
- * Money is modelled explicitly: `monthly` and `annualMonthly` are both
- * per-month figures, while `annualTotal` is the one-time charge for a full
- * year. That keeps the "₦9,600 / month billed annually" card honest instead
- * of treating the annual figure as a separate monthly tier.
+ * Only monthly billing is offered. Annual prices are provisional
+ * (docs/DECISIONS.md, 2026-12-04), so no annual figure is shown or sold.
  */
 export const plans = [
 	{
 		name: "Pro",
-		monthly: 12000,
-		annualMonthly: 9600,
-		annualTotal: 115200,
+		monthly: PLAN_PRICES_NGN.pro,
 		featured: true,
 		blurb:
-			"One plan with the full Invoicly toolkit: invoice, get paid, and keep the records.",
+			"The paid plan: invoice clients, get paid, and keep the records that back it up.",
 		features: [
 			"Client records and payment terms",
 			"PDF download and public invoice links",
@@ -30,6 +26,7 @@ export const plans = [
 			"Collect invoice payments by bank transfer (NGN, in pilot)",
 			"Recurring invoices on a schedule",
 			"Payment reminders (sent automatically)",
+			"Invite your accountant as a read-only viewer",
 			"Tax summary and customer ledger CSV exports",
 		],
 	},
@@ -39,49 +36,12 @@ export function money(value: number) {
 	return `₦${new Intl.NumberFormat("en-NG").format(value)}`;
 }
 
-/** Annual/monthly pill toggle — the getinboxzero.com pattern (active pill is
- * filled ink; the saving badge sits beside it). */
-export function PricingToggle({
-	annual,
-	onChange,
-}: {
-	annual: boolean;
-	onChange: (annual: boolean) => void;
-}) {
-	return (
-		<div className="flex justify-center" data-fade-scroll>
-			<div className="flex items-center gap-1 rounded-full border border-[var(--hm-rule)] bg-[var(--hm-paper-2)] p-1">
-				<button
-					type="button"
-					onClick={() => onChange(false)}
-					className={`rounded-full px-4 py-1.5 text-[13.5px] font-medium transition-colors duration-150 ${
-						annual ? "text-[var(--hm-ink-2)]" : "bg-[var(--hm-ink)] text-white"
-					}`}
-				>
-					Monthly
-				</button>
-				<button
-					type="button"
-					onClick={() => onChange(true)}
-					className={`rounded-full px-4 py-1.5 text-[13.5px] font-medium transition-colors duration-150 ${
-						annual ? "bg-[var(--hm-ink)] text-white" : "text-[var(--hm-ink-2)]"
-					}`}
-				>
-					Annual
-				</button>
-			</div>
-			<span className="ml-2.5 self-center rounded-full border border-[var(--hm-ok-line)] bg-[var(--hm-ok-soft)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--hm-ok)]">
-				Annual saves 20%
-			</span>
-		</div>
-	);
-}
-
-/** Plan card — one real trial CTA (the reference site gives every card a
- * button; the single plan gets the filled pill). The one card is centered
- * and capped so it stays readable instead of stretching across a two-column
- * grid, and it stays full width on small screens. */
-export function PricingCards({ annual }: { annual: boolean }) {
+/**
+ * Plan card — one real trial CTA (the reference site gives every card a
+ * button; the single plan gets the filled pill). The card is centered and
+ * capped so it stays readable, and stays full width on small screens.
+ */
+export function PricingCards() {
 	return (
 		<div className="mx-auto mt-10 grid max-w-[560px] gap-4">
 			{plans.map((plan) => (
@@ -92,26 +52,19 @@ export function PricingCards({ annual }: { annual: boolean }) {
 				>
 					<div className="flex items-center justify-between gap-3">
 						<h3 className="hm-display text-lg font-medium">{plan.name}</h3>
-						{annual ? (
-							<span className="rounded-full border border-[var(--hm-info-line)] bg-[var(--hm-info-soft)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--hm-info)]">
-								Save 20%
-							</span>
-						) : null}
 					</div>
 					<p className="mt-1.5 max-w-[42ch] text-[13.5px] leading-6 text-[var(--hm-ink-2)]">
 						{plan.blurb}
 					</p>
 					<p className="mt-6 text-[2.5rem] font-medium leading-none tracking-[-0.02em]">
-						{money(annual ? plan.annualMonthly : plan.monthly)}
+						{money(plan.monthly)}
 						<span className="hm-display ml-1.5 text-[13px] font-normal tracking-normal text-[var(--hm-ink-3)]">
 							/ month
 						</span>
 					</p>
 					<p className="mt-2 text-xs leading-5 text-[var(--hm-ink-3)]">
-						{annual
-							? `billed annually (${money(plan.annualTotal)}/year, save 20%)`
-							: "billed monthly"}{" "}
-						· every plan starts with 14 days or 10 invoices free
+						billed monthly · every account starts with 14 days or 10 invoices
+						free
 					</p>
 					<div className="mt-7 border-t border-[var(--hm-rule-soft)] pt-6">
 						<Link
@@ -147,12 +100,9 @@ export function PricingCards({ annual }: { annual: boolean }) {
 
 /**
  * Homepage pricing section — the getinboxzero.com pattern: centered heading,
- * one-line reassurance, annual/monthly toggle, then one plan card with its
- * trial CTA.
+ * one-line reassurance, then one plan card with its trial CTA.
  */
 export function PricingSection() {
-	const [annual, setAnnual] = useState(true);
-
 	return (
 		<section className="px-5 py-[90px] sm:px-7">
 			<div className="mx-auto max-w-[1152px]">
@@ -167,15 +117,12 @@ export function PricingSection() {
 						Try Invoicly free, then go Pro.
 					</h2>
 					<p className="hm-lede mx-auto mt-3.5">
-						One plan, naira pricing. Every account starts with a 14-day trial of
-						up to 10 invoices. No credit card required.
+						One paid plan, naira pricing. Every account starts with a 14-day
+						trial of up to 10 invoices. No credit card required.
 					</p>
 				</div>
 
-				<div className="mt-9">
-					<PricingToggle annual={annual} onChange={setAnnual} />
-				</div>
-				<PricingCards annual={annual} />
+				<PricingCards />
 
 				<p className="mt-6 text-center text-[13.5px] text-[var(--hm-ink-3)]">
 					<Link
@@ -185,7 +132,7 @@ export function PricingSection() {
 						Full pricing details
 					</Link>
 					<span className="mx-2">·</span>
-					Pro is a one-time payment with no auto-renew; bank transfer collection
+					Pro is a monthly payment with no auto-renew; bank transfer collection
 					is in pilot.
 				</p>
 			</div>

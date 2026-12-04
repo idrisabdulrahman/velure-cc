@@ -22,6 +22,88 @@ export const TRIAL_INVOICE_CAP = 10;
 
 export type EntitlementStatus = "trial" | "active" | "expired" | "internal";
 
+/**
+ * The modelled account plans. `internal` is an operator/CI account, never a
+ * purchasable tier. The database constrains `account_entitlements.plan` to
+ * null plus the purchasable values (`free`, `starter`, `pro`); `internal` is
+ * carried by `status`, not by a plan string.
+ */
+export const PLAN_IDS = ["free", "starter", "pro", "internal"] as const;
+export type PlanId = (typeof PLAN_IDS)[number];
+
+/**
+ * Premium capabilities. Delivery and wider team roles are enforced today;
+ * the rest are **reserved** to Pro in the model but are not advertised until
+ * they ship (`docs/DECISIONS.md`, 2026-12-04 honesty note).
+ */
+export const CAPABILITIES = [
+	"delivery",
+	"team_roles",
+	"multi_currency",
+	"ai_drafting",
+	"crm",
+] as const;
+export type Capability = (typeof CAPABILITIES)[number];
+
+/**
+ * Monthly prices in whole naira (author, 2026-12-04). No annual plan is
+ * offered: the annual figures remain provisional until the author confirms
+ * them. Kept here so the plan panel, pricing copy and checkout cannot drift.
+ */
+export const PLAN_PRICES_NGN = {
+	starter: 6_000,
+	pro: 14_000,
+} as const;
+
+const CAPABILITIES_BY_PLAN: Record<PlanId, readonly Capability[]> = {
+	free: [],
+	starter: ["delivery"],
+	pro: ["delivery", "team_roles", "multi_currency", "ai_drafting", "crm"],
+	internal: ["delivery", "team_roles", "multi_currency", "ai_drafting", "crm"],
+};
+
+export type CapabilityInput = {
+	/**
+	 * The **effective** status: apply `effectiveStatus` first so a lapsed
+	 * trial or paid period resolves to Free rather than to its stored status.
+	 */
+	status: EntitlementStatus;
+	plan: string | null | undefined;
+};
+
+/**
+ * Map a status/plan pair to exactly one modelled plan. Every pair is explicit:
+ *
+ *   * `internal` status keeps operator access regardless of `plan`;
+ *   * `trial` and `expired` are Free-tier for capabilities (D1);
+ *   * an `active` row resolves only `pro` / `starter` / `free`;
+ *   * an unknown or null plan on an active row resolves to **Free**, never Pro.
+ */
+export function resolvePlanId({ status, plan }: CapabilityInput): PlanId {
+	if (status === "internal") return "internal";
+	if (status !== "active") return "free";
+	if (plan === "pro") return "pro";
+	if (plan === "starter") return "starter";
+	// `free`, null and anything unrecognised fail closed to Free.
+	return "free";
+}
+
+/**
+ * The capabilities granted by a status/plan pair, in canonical order. This is
+ * the single source of truth for the delivery gate (M2) and team-role invites.
+ */
+export function capabilitiesFor(input: CapabilityInput): Capability[] {
+	return [...CAPABILITIES_BY_PLAN[resolvePlanId(input)]];
+}
+
+/** True when the effective status/plan pair grants `capability`. */
+export function hasCapability(
+	input: CapabilityInput,
+	capability: Capability,
+): boolean {
+	return CAPABILITIES_BY_PLAN[resolvePlanId(input)].includes(capability);
+}
+
 /** App-shaped entitlement (camelCase, ISO timestamps). */
 export type AccountEntitlement = {
 	ownerId: string;

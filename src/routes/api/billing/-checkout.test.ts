@@ -83,11 +83,24 @@ it("rejects a period the server does not sell", async () => {
 	expect(createCheckout).not.toHaveBeenCalled();
 });
 
+it("refuses the provisional annual period before any provider call", async () => {
+	identity.mockResolvedValue({ userId: "owner-1" });
+	const response = await handleBillingCheckout({
+		request: post({ period: "annual" }),
+	});
+	expect(response.status).toBe(400);
+	await expect(response.json()).resolves.toMatchObject({
+		error: expect.stringMatching(/annual billing is not available/i),
+	});
+	expect(rateLimit).not.toHaveBeenCalled();
+	expect(createCheckout).not.toHaveBeenCalled();
+});
+
 it("rate-limits by the verified account, not the request body", async () => {
 	identity.mockResolvedValue({ userId: "owner-1" });
 	rateLimit.mockResolvedValue(false);
 	const response = await handleBillingCheckout({
-		request: post({ period: "annual" }),
+		request: post({ period: "monthly" }),
 	});
 	expect(response.status).toBe(429);
 	expect(rateLimit).toHaveBeenCalledWith(
@@ -105,7 +118,7 @@ it("answers 409 when Bachs is not configured", async () => {
 	rateLimit.mockResolvedValue(true);
 	configured.mockReturnValue(null);
 	const response = await handleBillingCheckout({
-		request: post({ period: "annual" }),
+		request: post({ period: "monthly" }),
 	});
 	expect(response.status).toBe(409);
 	expect(createCheckout).not.toHaveBeenCalled();
@@ -138,7 +151,7 @@ it("hides provider failures behind a retryable status", async () => {
 	ownedAccount();
 	createCheckout.mockRejectedValue(new Error("Bachs checkout HTTP 502"));
 	const response = await handleBillingCheckout({
-		request: post({ period: "annual" }),
+		request: post({ period: "monthly" }),
 	});
 	expect(response.status).toBe(503);
 	expect(JSON.stringify(await response.json())).not.toContain("Bachs");
@@ -150,7 +163,7 @@ it("refuses to charge an account that owns no workspace", async () => {
 	configured.mockReturnValue({ origin: "https://app.example.com" });
 	ownEntitlement.mockResolvedValue(null);
 	const response = await handleBillingCheckout({
-		request: post({ period: "annual" }),
+		request: post({ period: "monthly" }),
 	});
 	expect(response.status).toBe(409);
 	expect(createCheckout).not.toHaveBeenCalled();
@@ -162,7 +175,7 @@ it("rejects a non-JSON body before reading it", async () => {
 		request: new Request("https://app.example.com/api/billing/checkout", {
 			method: "POST",
 			headers: { "content-type": "text/plain" },
-			body: '{"period":"annual"}',
+			body: '{"period":"monthly"}',
 		}),
 	});
 	expect(response.status).toBe(415);

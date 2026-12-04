@@ -29,7 +29,7 @@ export type PlanActivatedNotice = {
 	checkoutId: string;
 	plan: string;
 	period: string;
-	/** Whole NGN, as charged (for example 115200). */
+	/** Whole NGN, as charged (for example 134400). */
 	amount: number;
 	/** ISO 8601 instant the paid period ends, after fulfilment. */
 	paidUntil: string;

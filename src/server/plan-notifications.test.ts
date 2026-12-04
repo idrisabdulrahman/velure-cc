@@ -35,7 +35,7 @@ const basis = {
 	checkoutId: "chk_planA",
 	plan: "pro",
 	period: "annual",
-	amount: 115200,
+	amount: 134_400,
 	paidUntil: "2027-12-01T11:22:55.360Z",
 };
 
@@ -56,7 +56,7 @@ describe("plan activation notification", () => {
 			subject: "Invoicly Pro is active",
 			tags: [{ name: "source", value: "plan-activated" }],
 		});
-		expect(message.text).toContain("₦115,200.00");
+		expect(message.text).toContain("₦134,400.00");
 		expect(message.text).toContain("1 December 2027");
 		expect(message.text).toContain("does not auto-renew");
 		expect(message.text).toContain("https://invoicly.cv/settings");

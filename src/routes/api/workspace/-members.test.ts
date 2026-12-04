@@ -14,6 +14,7 @@ const {
 	findUserIdByEmailMock,
 	listWorkspaceMembersMock,
 	addWorkspaceMemberMock,
+	requireCapabilityMock,
 	poolMock,
 } = vi.hoisted(() => ({
 	getContextMock: vi.fn(),
@@ -21,6 +22,7 @@ const {
 	findUserIdByEmailMock: vi.fn(),
 	listWorkspaceMembersMock: vi.fn(),
 	addWorkspaceMemberMock: vi.fn(),
+	requireCapabilityMock: vi.fn(),
 	poolMock: { tag: "pg-pool" },
 }));
 
@@ -41,8 +43,28 @@ vi.mock("#/server/member-directory", () => ({
 vi.mock("#/server/supabase", () => ({
 	getSupabaseAdminClient: () => "admin-client",
 }));
+vi.mock("#/server/entitlement-gate", async (importOriginal) => {
+	const actual =
+		await importOriginal<typeof import("#/server/entitlement-gate")>();
+	return { ...actual, requireCapability: requireCapabilityMock };
+});
 
+import { CapabilityRequiredError } from "#/server/entitlement-gate";
 import { handleGet, handlePost } from "./members";
+
+const TEAM_ROLES_DECISION = {
+	capability: "team_roles" as const,
+	planId: "pro" as const,
+	status: "active" as const,
+	entitlement: null,
+	capabilities: [
+		"delivery",
+		"team_roles",
+		"multi_currency",
+		"ai_drafting",
+		"crm",
+	] as const,
+};
 
 const CONTEXT = { client: { tag: "user-scoped" }, userId: "owner-1" };
 
@@ -58,7 +80,7 @@ function post(body: unknown, raw?: string) {
 	});
 }
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => vi.resetAllMocks());
 
 describe("GET /api/workspace/members", () => {
 	it("401s without a session and reads nothing", async () => {
@@ -84,6 +106,8 @@ describe("GET /api/workspace/members", () => {
 
 		expect(response.status).toBe(200);
 		expect(listWorkspaceMembersMock).toHaveBeenCalledWith(poolMock, "ws-1");
+		// Listing stays open to every member; the capability gate is invite-only.
+		expect(requireCapabilityMock).not.toHaveBeenCalled();
 		await expect(response.json()).resolves.toMatchObject({
 			ok: true,
 			role: "viewer",
@@ -109,6 +133,7 @@ describe("POST /api/workspace/members", () => {
 			workspaceId: "ws-1",
 			role: "owner",
 		});
+		requireCapabilityMock.mockResolvedValue(TEAM_ROLES_DECISION);
 	}
 
 	it("401s without a session", async () => {
@@ -134,11 +159,53 @@ describe("POST /api/workspace/members", () => {
 			});
 
 			expect(response.status).toBe(403);
-			// The gate runs before any directory lookup or write.
+			// The owner check runs first: no capability read, directory lookup
+			// or write for a non-owner.
+			expect(requireCapabilityMock).not.toHaveBeenCalled();
 			expect(findUserIdByEmailMock).not.toHaveBeenCalled();
 			expect(addWorkspaceMemberMock).not.toHaveBeenCalled();
 		},
 	);
+
+	it("403s with a stable code when the owner's plan lacks team roles", async () => {
+		getContextMock.mockResolvedValue(CONTEXT);
+		getWorkspaceContextMock.mockResolvedValue({
+			workspaceId: "ws-1",
+			role: "owner",
+		});
+		requireCapabilityMock.mockRejectedValue(
+			new CapabilityRequiredError({
+				capability: "team_roles",
+				status: "active",
+				plan: "starter",
+				planId: "starter",
+			}),
+		);
+
+		const response = await handlePost({
+			request: post({ email: "accountant@example.com" }),
+		});
+
+		expect(response.status).toBe(403);
+		await expect(response.json()).resolves.toMatchObject({
+			ok: false,
+			code: "CAPABILITY_REQUIRED",
+			error: expect.stringMatching(/member invitations/i),
+		});
+		expect(requireCapabilityMock).toHaveBeenCalledWith(
+			{
+				client: CONTEXT.client,
+				userId: "owner-1",
+				workspaceId: "ws-1",
+				requestId: expect.any(String),
+				resource: "workspace_members",
+			},
+			"team_roles",
+		);
+		// Denied before the request body or invitee directory is touched.
+		expect(findUserIdByEmailMock).not.toHaveBeenCalled();
+		expect(addWorkspaceMemberMock).not.toHaveBeenCalled();
+	});
 
 	it("400s on an invalid email and malformed JSON", async () => {
 		ownerSession();

@@ -106,7 +106,11 @@ describe("settings plan panel", () => {
 		expect(planPanel).toContain("useEntitlement");
 		expect(planPanel).toContain('"/api/billing/checkout"');
 		expect(planPanel).toContain("no auto-renew");
-		expect(planPanel).toContain("Read-only");
+		// The pill names the real tier; the paragraph explains read-only.
+		expect(planPanel).toContain("read-only");
+		expect(planPanel).toContain("Free");
+		expect(planPanel).toContain("Starter");
+		expect(planPanel).toContain("Pro");
 		expect(planPanel).toContain("Upgrade");
 		expect(planPanel).toContain("Renew");
 		expect(planPanel).toContain("Card or bank transfer");

@@ -31,7 +31,7 @@ export type PlanActivatedEmailInput = {
 	/** "Invoicly Pro" for the paid plan. */
 	planLabel: string;
 	period: "annual" | "monthly";
-	/** Pre-formatted amount, for example "₦115,200.00". */
+	/** Pre-formatted amount, for example "₦134,400.00". */
 	amount: string;
 	/** Pre-formatted end date, for example "1 December 2027". */
 	activeUntil: string;

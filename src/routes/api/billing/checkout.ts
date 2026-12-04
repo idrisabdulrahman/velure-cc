@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { bachsConfig } from "#/server/bachs-invoices";
-import { createBachsPlanCheckout, isPlanPeriod } from "#/server/bachs-plans";
+import { createBachsPlanCheckout } from "#/server/bachs-plans";
 import { getMyEntitlement } from "#/server/data/entitlements";
 import {
 	consumeFixedWindowRateLimit,
@@ -19,6 +19,10 @@ import { getSupabaseAdminClient } from "#/server/supabase";
  * JSON body, a per-user rate limit, and the existence of an owner entitlement
  * row. A member who owns no workspace has no row to credit, so they are
  * refused rather than charged.
+ *
+ * Only the monthly plan is sold. Annual prices are provisional
+ * (docs/DECISIONS.md, 2026-12-04), so an annual period is refused here rather
+ * than silently charging a figure the author has not confirmed.
  */
 export async function handleBillingCheckout({ request }: { request: Request }) {
 	const context = await getInvoiceUserContext(request);
@@ -41,9 +45,11 @@ export async function handleBillingCheckout({ request }: { request: Request }) {
 	} catch {
 		return Response.json({ error: "Invalid request." }, { status: 400 });
 	}
-	if (!isPlanPeriod(period))
+	if (period !== "monthly")
 		return Response.json(
-			{ error: "Choose a monthly or annual plan." },
+			{
+				error: "Annual billing is not available yet. Choose the monthly plan.",
+			},
 			{ status: 400 },
 		);
 

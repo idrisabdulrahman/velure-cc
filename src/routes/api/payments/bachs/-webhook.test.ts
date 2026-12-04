@@ -219,7 +219,7 @@ const planCheckout = {
 		},
 		charge: {
 			id: "ch_planA",
-			amount: "115200.00",
+			amount: "134400.00",
 			currency: "NGN",
 			status: "succeeded",
 		},
@@ -390,7 +390,7 @@ it("grants a live plan bound to the deployment's own Bachs account", async () =>
 		checkoutId: "chk_planA",
 		plan: "pro",
 		period: "annual",
-		amount: 115200,
+		amount: 134_400,
 		paidUntil: planCheckout.data.metadata.period_end,
 	});
 });

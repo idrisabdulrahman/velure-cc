@@ -52,8 +52,8 @@ describe("plan pricing", () => {
 		expect(isPlanPeriod("annual")).toBe(true);
 		expect(isPlanPeriod("monthly")).toBe(true);
 		expect(isPlanPeriod("weekly")).toBe(false);
-		expect(planAmount("monthly")).toBe(12_000);
-		expect(planAmount("annual")).toBe(115_200);
+		expect(planAmount("monthly")).toBe(14_000);
+		expect(planAmount("annual")).toBe(134_400);
 		expect(Date.parse(planPeriodEnd("annual", NOW)) - NOW).toBe(
 			PLAN_PERIOD_DAYS.annual * 24 * 60 * 60 * 1000,
 		);
@@ -89,7 +89,7 @@ describe("createBachsPlanCheckout", () => {
 	it("posts a raw NGN amount with replay-safe metadata and returns the URL", async () => {
 		const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
 			const body = JSON.parse(String(init.body));
-			expect(body.pricing).toEqual({ currency: "NGN", amount: "115200.00" });
+			expect(body.pricing).toEqual({ currency: "NGN", amount: "134400.00" });
 			expect(body.payment_method_types).toEqual([
 				"NGN_CARD",
 				"NGN_BANK_TRANSFER",
@@ -144,7 +144,7 @@ describe("parseBachsPlanEvent", () => {
 			},
 			charge: {
 				id: "ch_planA",
-				amount: "12000.00",
+				amount: "14000.00",
 				currency: "NGN",
 				status: "succeeded",
 			},
@@ -158,7 +158,7 @@ describe("parseBachsPlanEvent", () => {
 			period: "monthly",
 			paidUntil: periodEnd,
 			checkoutId: "chk_planA",
-			amount: 12_000,
+			amount: 14_000,
 		});
 	});
 
@@ -272,7 +272,7 @@ describe("invoice/plan event separation", () => {
 					metadata: { kind: "plan" },
 					charge: {
 						id: "ch_planA",
-						amount: "12000.00",
+						amount: "14000.00",
 						currency: "NGN",
 						status: "succeeded",
 					},

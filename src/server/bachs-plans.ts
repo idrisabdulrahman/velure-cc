@@ -1,4 +1,4 @@
-import { DAY_MS } from "#/lib/entitlement";
+import { DAY_MS, PLAN_PRICES_NGN } from "#/lib/entitlement";
 import { bachsConfig, validateBachsCheckoutResponse } from "./bachs-invoices";
 
 /**
@@ -18,19 +18,21 @@ import { bachsConfig, validateBachsCheckoutResponse } from "./bachs-invoices";
 export type PlanPeriod = "monthly" | "annual";
 
 /**
- * The single paid plan. Annual is the primary offer (20 % off); the monthly
- * figure is kept so the toggle and the saving stay visible.
+ * The single paid plan. Only monthly billing is offered (author, 2026-12-04):
+ * the annual figures are **provisional** and the checkout route rejects an
+ * annual period until the author confirms them. They stay here so a legacy
+ * annual fulfilment can still be priced and parsed.
  */
 export const PRO_PLAN = {
 	id: "pro",
 	name: "Invoicly Pro",
-	/** NGN per month, paid monthly. */
-	monthly: 12_000,
-	/** NGN per year, paid once. */
-	annual: 115_200,
-	/** Annual price expressed per month (₦115,200 / 12). */
-	annualMonthly: 9_600,
-	/** Annual saving versus paying monthly for a year. */
+	/** NGN per month, paid monthly (author, 2026-12-04). */
+	monthly: PLAN_PRICES_NGN.pro,
+	/** Provisional annual total (20 % off twelve months); not offered. */
+	annual: 134_400,
+	/** Provisional annual price expressed per month (₦134,400 / 12). */
+	annualMonthly: 11_200,
+	/** Provisional annual saving versus paying monthly for a year. */
 	savingPercent: 20,
 } as const;
 

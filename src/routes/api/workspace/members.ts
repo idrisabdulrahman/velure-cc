@@ -6,6 +6,10 @@ import {
 	listWorkspaceMembers,
 } from "#/server/data/workspace-members";
 import { getWorkspaceContext } from "#/server/data/workspaces";
+import {
+	CapabilityRequiredError,
+	requireCapability,
+} from "#/server/entitlement-gate";
 import { getInvoiceUserContext } from "#/server/invoice-repository";
 import { getMemberDirectoryPool } from "#/server/member-directory";
 import {
@@ -87,6 +91,31 @@ export const handlePost = withRequestObservability(
 				{ ok: false, error: "Only the workspace owner can invite members." },
 				{ status: 403 },
 			);
+		}
+
+		// Owner-only is not enough: wider team roles are a Pro capability. This
+		// runs before the body is read or the invitee directory is touched, so a
+		// Free/Starter owner leaks nothing either. The gate derives the owner
+		// from the verified session (this route is owner-only).
+		try {
+			await requireCapability(
+				{
+					client: context.client,
+					userId: context.userId,
+					workspaceId: workspace.workspaceId,
+					requestId,
+					resource: "workspace_members",
+				},
+				"team_roles",
+			);
+		} catch (error) {
+			if (error instanceof CapabilityRequiredError) {
+				return Response.json(
+					{ ok: false, code: error.code, error: error.reason },
+					{ status: 403 },
+				);
+			}
+			throw error;
 		}
 
 		let body: unknown;

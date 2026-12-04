@@ -16,7 +16,7 @@ import {
 const input: PlanActivatedEmailInput = {
 	planLabel: "Invoicly Pro",
 	period: "annual",
-	amount: "₦115,200.00",
+	amount: "₦134,400.00",
 	activeUntil: "1 December 2027",
 	manageUrl: "https://invoicly.cv/settings",
 };
@@ -30,7 +30,7 @@ describe("plan activation email", () => {
 
 	it("shows the amount paid and the expiry on the branded card", async () => {
 		const { html } = await renderPlanActivatedEmail(input);
-		expect(html).toContain("₦115,200.00");
+		expect(html).toContain("₦134,400.00");
 		expect(html).toContain("1 December 2027");
 		expect(html).toContain("Annual");
 		expect(html).toContain("Amount paid");
@@ -60,7 +60,7 @@ describe("plan activation email", () => {
 	it("renders a plain-text fallback carrying the same facts", async () => {
 		const { text } = await renderPlanActivatedEmail(input);
 		expect(text).toContain("Invoicly Pro is active");
-		expect(text).toContain("₦115,200.00");
+		expect(text).toContain("₦134,400.00");
 		expect(text).toContain("1 December 2027");
 		expect(text).toContain("does not auto-renew");
 		expect(text).toContain("https://invoicly.cv/settings");

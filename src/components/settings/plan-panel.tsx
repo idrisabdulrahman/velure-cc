@@ -3,11 +3,14 @@ import { useEffect, useState } from "react";
 import { StatusPill } from "#/components/redesign/status-pill";
 import { Button } from "#/components/ui/button";
 import { toast } from "#/components/ui/use-toast";
-import { DAY_MS, TRIAL_INVOICE_CAP } from "#/lib/entitlement";
+import {
+	DAY_MS,
+	PLAN_PRICES_NGN,
+	resolvePlanId,
+	TRIAL_INVOICE_CAP,
+} from "#/lib/entitlement";
 import { useEntitlement } from "#/lib/use-entitlement";
 
-const MONTHLY_NGN = 12_000;
-const ANNUAL_NGN = 115_200;
 /** Renewals are offered (and reminded about) this close to `paid_until`. */
 const RENEWAL_WINDOW_MS = 7 * DAY_MS;
 
@@ -26,11 +29,11 @@ function formatDate(value: string | null) {
 	}).format(new Date(ms));
 }
 
-type BillingPeriod = "annual" | "monthly";
-
 /**
  * The Account info → Plan card. Shows the real entitlement state instead of the
  * old decorative "Free Plan" pill, and opens a one-time Bachs NGN checkout.
+ * Only the monthly Pro plan is offered: annual pricing is provisional and no
+ * annual checkout exists (author, 2026-12-04).
  */
 export function PlanPanel() {
 	const {
@@ -42,7 +45,6 @@ export function PlanPanel() {
 		isError,
 		refetch,
 	} = useEntitlement();
-	const [period, setPeriod] = useState<BillingPeriod>("annual");
 	const [opening, setOpening] = useState(false);
 
 	// Returning from the Bachs checkout: fulfilment arrives by webhook, which
@@ -62,6 +64,20 @@ export function PlanPanel() {
 		return () => window.clearTimeout(timer);
 	}, [refetch]);
 
+	// The tier to name in the panel. `status` is already the effective status, so
+	// a lapsed trial or paid period resolves to Free (never to its stored plan).
+	const planId =
+		entitlement && status
+			? resolvePlanId({ status, plan: entitlement.plan })
+			: null;
+	const tierLabel =
+		planId === "internal"
+			? "Internal"
+			: planId === "pro"
+				? "Pro"
+				: planId === "starter"
+					? "Starter"
+					: "Free";
 	const trialEnds = formatDate(entitlement?.trialEndsAt ?? null);
 	const paidUntil = formatDate(entitlement?.paidUntil ?? null);
 	const paidUntilMs = entitlement?.paidUntil
@@ -82,9 +98,9 @@ export function PlanPanel() {
 	const showPurchase =
 		canPurchase && !isPending && (status !== "active" || withinRenewalWindow);
 	const actionLabel =
-		status === "active"
-			? `Renew — ${naira(period === "annual" ? ANNUAL_NGN : MONTHLY_NGN)}`
-			: `Upgrade — ${period === "annual" ? `${naira(ANNUAL_NGN)}/year` : `${naira(MONTHLY_NGN)}/month`}`;
+		status === "active" && planId === "pro"
+			? `Renew — ${naira(PLAN_PRICES_NGN.pro)}`
+			: `Upgrade — ${naira(PLAN_PRICES_NGN.pro)}/month`;
 
 	const startCheckout = async () => {
 		if (opening) return;
@@ -93,7 +109,7 @@ export function PlanPanel() {
 			const response = await fetch("/api/billing/checkout", {
 				method: "POST",
 				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ period }),
+				body: JSON.stringify({ period: "monthly" }),
 			});
 			const body = (await response.json().catch(() => null)) as {
 				url?: string;
@@ -126,43 +142,12 @@ export function PlanPanel() {
 				) : status === "internal" ? (
 					<StatusPill tone="ok">Internal</StatusPill>
 				) : status === "active" ? (
-					<StatusPill tone="ok">Pro</StatusPill>
+					<StatusPill tone="ok">{tierLabel}</StatusPill>
 				) : status === "trial" ? (
-					<StatusPill tone="info">Trial</StatusPill>
+					<StatusPill tone="info">Free trial</StatusPill>
 				) : (
-					<StatusPill tone="warn">Read-only</StatusPill>
+					<StatusPill tone="warn">Free</StatusPill>
 				)}
-				{showPurchase ? (
-					<fieldset
-						className="flex items-center gap-1 rounded-full border border-rule bg-paper p-0.5"
-						aria-label="Billing period"
-					>
-						<button
-							type="button"
-							aria-pressed={period === "annual"}
-							onClick={() => setPeriod("annual")}
-							className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
-								period === "annual"
-									? "bg-ink text-white"
-									: "text-ink-3 hover:text-ink"
-							}`}
-						>
-							Annual
-						</button>
-						<button
-							type="button"
-							aria-pressed={period === "monthly"}
-							onClick={() => setPeriod("monthly")}
-							className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
-								period === "monthly"
-									? "bg-ink text-white"
-									: "text-ink-3 hover:text-ink"
-							}`}
-						>
-							Monthly
-						</button>
-					</fieldset>
-				) : null}
 			</div>
 
 			{isError ? (
@@ -183,9 +168,19 @@ export function PlanPanel() {
 				</p>
 			) : status === "active" ? (
 				<p className="mt-2 text-xs leading-5 text-ink-3">
-					Pro is active{paidUntil ? ` until ${paidUntil}` : ""}. This is a
-					one-time payment with no auto-renew; we email you before it lapses.
-					{withinRenewalWindow
+					{planId === "pro" ? (
+						<>Pro is active{paidUntil ? ` until ${paidUntil}` : ""}.</>
+					) : planId === "starter" ? (
+						<>
+							Starter is active{paidUntil ? ` until ${paidUntil}` : ""}.
+							Inviting members is part of Pro.
+						</>
+					) : (
+						"This account has a paid period but no recognised plan, so only Free features are enabled."
+					)}{" "}
+					This is a one-time payment with no auto-renew; we email you before it
+					lapses.
+					{planId !== "free" && withinRenewalWindow
 						? " Renewing starts a new period from purchase — unused days are not carried over."
 						: ""}
 				</p>
@@ -193,20 +188,23 @@ export function PlanPanel() {
 				<p className="mt-2 text-xs leading-5 text-ink-3">
 					{readOnlyReason === "invoice_limit"
 						? `You have used all ${TRIAL_INVOICE_CAP} trial invoices, so editing is paused.`
-						: "Your free trial ended, so editing is paused."}{" "}
+						: readOnlyReason === "plan_ended"
+							? "Your paid period ended, so editing is paused."
+							: "Your free trial ended, so editing is paused."}{" "}
 					Automatic reminders and recurring drafts are paused too. Reading,
 					exports, and workspace switching still work. Upgrade to resume.
 				</p>
 			) : status === "trial" ? (
 				<p className="mt-2 text-xs leading-5 text-ink-3">
-					Pro trial:{" "}
+					Free trial:{" "}
 					<span className="font-medium text-ink">
 						{trialDaysRemaining === 1
 							? "1 day left"
 							: `${trialDaysRemaining} days left`}
 					</span>
-					{trialEnds ? ` (ends ${trialEnds})` : ""}. Up to {TRIAL_INVOICE_CAP}{" "}
-					invoices included, after which the workspace becomes read-only.
+					{trialEnds ? ` (ends ${trialEnds})` : ""}. Create, preview and issue
+					up to {TRIAL_INVOICE_CAP} invoices, after which the workspace becomes
+					read-only.
 				</p>
 			) : (
 				<p className="mt-2 text-xs leading-5 text-ink-3">
@@ -229,10 +227,8 @@ export function PlanPanel() {
 			) : null}
 			{showPurchase ? (
 				<p className="mt-2 text-[11px] leading-4 text-ink-3">
-					{period === "annual"
-						? `Billed once a year (${naira(ANNUAL_NGN)}). Card or bank transfer.`
-						: `Billed once a month (${naira(MONTHLY_NGN)}). Card or bank transfer.`}{" "}
-					No auto-renew.
+					Billed once a month ({naira(PLAN_PRICES_NGN.pro)}).{" "}
+					{"Card or bank transfer."} No auto-renew.
 				</p>
 			) : null}
 		</div>

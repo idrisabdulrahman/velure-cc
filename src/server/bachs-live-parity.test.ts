@@ -106,7 +106,7 @@ function planEvent(options: PlanEventOptions = {}) {
 		topLevelAccount,
 		period = "annual",
 		periodEnd = new Date(NOW + 365 * DAY).toISOString(),
-		amount = "115200.00",
+		amount = "134400.00",
 		currency = "NGN",
 		reference = "plan-owner-1-annual-0123",
 		omitMetadata = false,
@@ -327,11 +327,11 @@ for (const environment of ENVIRONMENTS) {
 			const [monthly, annual] = bodies;
 			expect(monthly.pricing).toEqual({
 				currency: "NGN",
-				amount: "12000.00",
+				amount: "14000.00",
 			});
 			expect(annual.pricing).toEqual({
 				currency: "NGN",
-				amount: "115200.00",
+				amount: "134400.00",
 			});
 			expect(monthly.payment_method_types).toEqual([
 				"NGN_CARD",
@@ -566,18 +566,18 @@ describe("amount matching is identical and strict in both environments", () => {
 		[
 			{
 				period: "monthly",
-				amount: "12000.00",
+				amount: "14000.00",
 				periodEnd: new Date(NOW + 30 * DAY).toISOString(),
 			},
-			12_000,
+			14_000,
 		],
 		[
 			{
 				period: "annual",
-				amount: "115200.00",
+				amount: "134400.00",
 				periodEnd: new Date(NOW + 365 * DAY).toISOString(),
 			},
-			115_200,
+			134_400,
 		],
 	];
 	for (const [options, amount] of accepted) {
@@ -589,14 +589,14 @@ describe("amount matching is identical and strict in both environments", () => {
 	}
 
 	const rejected: Array<[string, PlanEventOptions]> = [
-		["no decimals", { amount: "115200" }],
-		["one decimal", { amount: "115200.0" }],
-		["three decimals", { amount: "115200.000" }],
-		["leading space", { amount: " 115200.00" }],
-		["trailing space", { amount: "115200.00 " }],
+		["no decimals", { amount: "134400" }],
+		["one decimal", { amount: "134400.0" }],
+		["three decimals", { amount: "134400.000" }],
+		["leading space", { amount: " 134400.00" }],
+		["trailing space", { amount: "134400.00 " }],
 		["one naira over", { amount: "115201.00" }],
 		["one naira under", { amount: "115199.00" }],
-		["monthly amount on annual", { amount: "12000.00" }],
+		["monthly amount on annual", { amount: "14000.00" }],
 		["another currency", { currency: "USD" }],
 	];
 	for (const [label, options] of rejected) {
@@ -646,7 +646,7 @@ describe("period end helper", () => {
 					planEvent({
 						period,
 						periodEnd: end,
-						amount: period === "annual" ? "115200.00" : "12000.00",
+						amount: period === "annual" ? "134400.00" : "14000.00",
 					}),
 					NOW,
 					"acct_live_parity",
@@ -659,7 +659,7 @@ describe("period end helper", () => {
 /**
  * The documented `checkout.completed` payload, copied field-for-field from
  * https://docs.bachs.io/guides/webhooks/events/checkout-completed, with the
- * plan's NGN values substituted (annual, ₦115,200). Bachs documents that new
+ * plan's NGN values substituted (annual, ₦134,400). Bachs documents that new
  * fields may appear at any time, so the parser must ignore what it does not
  * need while still binding on the fields it does.
  */
@@ -674,8 +674,8 @@ function documentedCheckoutCompleted(overrides: Record<string, unknown> = {}) {
 			status: "completed",
 			mode: "payment",
 			payment_status: "paid",
-			amount: "115200.00",
-			subtotal: "115200.00",
+			amount: "134400.00",
+			subtotal: "134400.00",
 			discount: null,
 			currency: "NGN",
 			reference: "plan-owner-1-annual-0123",
@@ -701,10 +701,10 @@ function documentedCheckoutCompleted(overrides: Record<string, unknown> = {}) {
 				id: "ch_1a2b3c4d5e6f",
 				organization_id: "acct_live_parity",
 				customer_id: "cust_1a2b3c4d5e6f",
-				amount: "115200.00",
+				amount: "134400.00",
 				currency: "NGN",
 				settlement_currency: "NGN",
-				settlement_amount: "114048.00",
+				settlement_amount: "133056.00",
 				status: "succeeded",
 				metadata: {},
 				created_at: "2026-07-20T09:14:40Z",
@@ -740,7 +740,7 @@ describe("documented provider payloads", () => {
 			ownerId: "owner-1",
 			plan: "pro",
 			period: "annual",
-			amount: 115_200,
+			amount: 134_400,
 			checkoutId: "chk_6R7s8T9u0V1w2X3y",
 		});
 	});
@@ -779,7 +779,7 @@ describe("documented provider payloads", () => {
 				charge_id: "ch_1a2b3c4d5e6f",
 				checkout_id: "chk_6R7s8T9u0V1w2X3y",
 				status: "SUCCEEDED",
-				amount: "115200.00",
+				amount: "134400.00",
 				currency: "NGN",
 			},
 		};

@@ -351,3 +351,85 @@ describe("account entitlement migration", () => {
 		expect(executableDown).toEqual([]);
 	});
 });
+
+/**
+ * M1 — the tier constraint (authored, not applied).
+ *
+ * The plan set is a contract between the pure capability model and the
+ * database: `null` plus `free`, `starter` and `pro`. The migration must inspect
+ * before constraining, never rewrite a row, and reverse with a comment-only
+ * drop.
+ */
+const tiersSql = readFileSync(
+	fileURLToPath(
+		new URL(
+			"../../../supabase/migrations/20261204000000_account_entitlement_tiers.sql",
+			import.meta.url,
+		),
+	),
+	"utf8",
+);
+
+const tiersDownIndex = tiersSql.indexOf("-- down");
+const tiersUpSql =
+	tiersDownIndex === -1 ? tiersSql : tiersSql.slice(0, tiersDownIndex);
+const tiersDownSql =
+	tiersDownIndex === -1 ? "" : tiersSql.slice(tiersDownIndex);
+const tiersUpBody = tiersUpSql
+	.split("\n")
+	.filter((line) => !line.trimStart().startsWith("--"))
+	.join("\n");
+
+describe("account entitlement tiers migration", () => {
+	it("inspects for unmodelled plan values before constraining", () => {
+		expect(tiersUpBody).toMatch(
+			/select string_agg\(distinct plan, ', ' order by plan\)/i,
+		);
+		expect(tiersUpBody).toMatch(
+			/where plan is not null[\s\S]*?and plan not in \('free', 'starter', 'pro'\)/i,
+		);
+		expect(tiersUpBody).toMatch(/raise exception/i);
+		expect(tiersUpBody).toMatch(/errcode = '23514'/i);
+		// The inspection guard runs before the ALTER, so a bad value fails with
+		// the readable message rather than a generic constraint violation.
+		expect(tiersUpBody.search(/raise exception/i)).toBeLessThan(
+			tiersUpBody.search(/alter table public\.account_entitlements/i),
+		);
+	});
+
+	it("admits null plus exactly free, starter and pro", () => {
+		expect(tiersUpBody).toMatch(
+			/add constraint account_entitlements_plan_known[\s\S]*?check \(plan is null or plan in \('free', 'starter', 'pro'\)\)/i,
+		);
+		expect(
+			tiersUpBody.match(/account_entitlements_plan_known/gi) ?? [],
+		).toHaveLength(1);
+	});
+
+	it("preserves every existing row and paid period", () => {
+		// No data rewrite: no INSERT/UPDATE/DELETE and no column change.
+		expect(tiersUpBody).not.toMatch(/\b(insert|update|delete)\b/i);
+		expect(tiersUpBody).not.toMatch(/alter column/i);
+		expect(tiersUpBody).not.toMatch(/drop constraint/i);
+		expect(tiersUpBody).not.toMatch(/paid_until\s*=/i);
+	});
+
+	it("does not touch RLS, grants, triggers or the fulfilment RPC", () => {
+		expect(tiersUpBody).not.toMatch(/row level security/i);
+		expect(tiersUpBody).not.toMatch(/\bgrant\b|\brevoke\b/i);
+		expect(tiersUpBody).not.toMatch(/create (or replace )?function/i);
+		expect(tiersUpBody).not.toMatch(/create trigger/i);
+	});
+
+	it("is reversible with a comment-only drop", () => {
+		expect(tiersDownIndex).toBeGreaterThan(-1);
+		expect(tiersDownSql).toMatch(
+			/drop constraint if exists account_entitlements_plan_known/i,
+		);
+		const executableDown = tiersDownSql
+			.split("\n")
+			.filter((line) => line.trim().length > 0)
+			.filter((line) => !line.trim().startsWith("--"));
+		expect(executableDown).toEqual([]);
+	});
+});

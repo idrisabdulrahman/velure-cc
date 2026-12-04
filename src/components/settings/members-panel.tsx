@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Panel } from "#/components/redesign/panel";
 import { StatusPill } from "#/components/redesign/status-pill";
@@ -6,16 +7,20 @@ import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
 import { PanelLoader } from "#/components/ui/panel-loader";
 import { toast } from "#/components/ui/use-toast";
+import { hasCapability } from "#/lib/entitlement";
+import { useEntitlement } from "#/lib/use-entitlement";
 
 /**
  * WP-E — the Members panel on Settings › General.
  *
- * Lists the workspace's members with role and email and, for the owner only,
- * invites an accountant as a read-only `viewer`. The list and the invite go
- * through the session-authenticated server route; the invite itself runs
- * server-side because RLS does not let a user add another user's membership.
- * The owner gate here is cosmetic — the route re-checks the role — and the
- * viewer's read-only access is enforced by RLS, not by this component.
+ * Lists the workspace's members with role and email and, for an owner whose
+ * plan grants `team_roles` (Pro/internal), invites an accountant as a
+ * read-only `viewer`. The list and the invite go through the
+ * session-authenticated server route; the invite itself runs server-side
+ * because RLS does not let a user add another user's membership. Every gate
+ * here is cosmetic — the route re-checks the owner role first and then the
+ * capability — and the viewer's read-only access is enforced by RLS, not by
+ * this component.
  */
 
 export type WorkspaceMemberView = {
@@ -69,6 +74,18 @@ async function inviteMember(email: string): Promise<void> {
 export function MembersPanel({ canInvite }: { canInvite: boolean }) {
 	const queryClient = useQueryClient();
 	const [email, setEmail] = useState("");
+	const {
+		entitlement,
+		status,
+		isPending: planPending,
+		isError: planError,
+		refetch: refetchPlan,
+	} = useEntitlement();
+	// The route is the enforcement. This only chooses which control to render:
+	// an owner on Free/Starter sees the upgrade state, never a dead form.
+	const canUseTeamRoles =
+		status !== null &&
+		hasCapability({ status, plan: entitlement?.plan ?? null }, "team_roles");
 	const membersQuery = useQuery({
 		queryKey: ["workspace-members"],
 		queryFn: loadMembers,
@@ -145,44 +162,79 @@ export function MembersPanel({ canInvite }: { canInvite: boolean }) {
 			)}
 
 			{canInvite ? (
-				<form
-					className="mt-4 flex flex-col gap-3 border-t border-rule/60 pt-4 sm:flex-row sm:items-end"
-					onSubmit={(event) => {
-						event.preventDefault();
-						const value = email.trim();
-						if (!value) return;
-						invite.mutate(value);
-					}}
-				>
-					<div className="min-w-0 flex-1">
-						<label
-							htmlFor="member-invite-email"
-							className="mb-1.5 block text-xs font-medium text-ink-2"
-						>
-							Invite an accountant (read-only viewer)
-						</label>
-						<Input
-							id="member-invite-email"
-							type="email"
-							required
-							autoComplete="email"
-							value={email}
-							onChange={(event) => setEmail(event.target.value)}
-							placeholder="accountant@example.com"
-							className="rounded-md border-rule bg-paper text-ink focus-visible:border-brand"
-						/>
-						<p className="mt-1.5 text-[11.5px] text-ink-3">
-							They must already have an Invoicly account.
+				planPending ? (
+					<p className="mt-4 border-t border-rule/60 pt-4 text-xs text-ink-3">
+						Checking your plan…
+					</p>
+				) : planError ? (
+					<div className="mt-4 flex flex-col items-start gap-2 border-t border-rule/60 pt-4">
+						<p role="alert" className="text-xs text-danger">
+							We could not check your plan just now.
 						</p>
+						<Button
+							type="button"
+							variant="outline"
+							onClick={() => {
+								void refetchPlan();
+							}}
+							className="h-8 rounded-md border-rule bg-transparent px-3 text-xs text-ink-2 hover:bg-paper-3"
+						>
+							Retry
+						</Button>
 					</div>
-					<Button
-						type="submit"
-						disabled={invite.isPending || !email.trim()}
-						className="h-10 rounded-md bg-brand px-4 text-sm font-medium text-brand-ink hover:bg-brand-hi"
+				) : canUseTeamRoles ? (
+					<form
+						className="mt-4 flex flex-col gap-3 border-t border-rule/60 pt-4 sm:flex-row sm:items-end"
+						onSubmit={(event) => {
+							event.preventDefault();
+							const value = email.trim();
+							if (!value) return;
+							invite.mutate(value);
+						}}
 					>
-						{invite.isPending ? "Inviting…" : "Send invite"}
-					</Button>
-				</form>
+						<div className="min-w-0 flex-1">
+							<label
+								htmlFor="member-invite-email"
+								className="mb-1.5 block text-xs font-medium text-ink-2"
+							>
+								Invite an accountant (read-only viewer)
+							</label>
+							<Input
+								id="member-invite-email"
+								type="email"
+								required
+								autoComplete="email"
+								value={email}
+								onChange={(event) => setEmail(event.target.value)}
+								placeholder="accountant@example.com"
+								className="rounded-md border-rule bg-paper text-ink focus-visible:border-brand"
+							/>
+							<p className="mt-1.5 text-[11.5px] text-ink-3">
+								They must already have an Invoicly account.
+							</p>
+						</div>
+						<Button
+							type="submit"
+							disabled={invite.isPending || !email.trim()}
+							className="h-10 rounded-md bg-brand px-4 text-sm font-medium text-brand-ink hover:bg-brand-hi"
+						>
+							{invite.isPending ? "Inviting…" : "Send invite"}
+						</Button>
+					</form>
+				) : (
+					<div className="mt-4 border-t border-rule/60 pt-4">
+						<p className="text-xs leading-5 text-ink-3">
+							Inviting members is part of Pro. Your current plan can still list
+							everyone with access.
+						</p>
+						<Link
+							to="/pricing"
+							className="mt-2 inline-block text-xs font-medium text-ink underline underline-offset-2"
+						>
+							See plans
+						</Link>
+					</div>
+				)
 			) : (
 				<p className="mt-4 border-t border-rule/60 pt-4 text-xs text-ink-3">
 					Only the workspace owner can invite members.
