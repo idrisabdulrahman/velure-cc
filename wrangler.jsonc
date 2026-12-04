@@ -21,6 +21,19 @@
 	"observability": {
 		"enabled": true
 	},
+	// Free-plan cold starts are the budget risk (measured: 97% cold, ~204 ms CPU,
+	// ~2 s wall). Wrangler bundles but defaulted to no minification, shipping a
+	// 12.9 MB single module the isolate must compile on every cold start.
+	// Minifying shrinks the uploaded module and the compile cost; it changes the
+	// artifact only, never runtime behaviour.
+	"minify": true,
+	// The Supabase pooler is in eu-central-1 while the isolate lands with the
+	// user (Nigeria). A rendered page makes ~22 sequential round trips, so
+	// running the isolate near the database trades a little edge latency for a
+	// large cut in wall time. Free, config-only.
+	"placement": {
+		"mode": "smart"
+	},
 	// The password hasher lives in its own script because the class must be
 	// exported from a Worker entry and Nitro owns this Worker's entry module.
 	// `script_name` binds the namespace defined there; the class is not redefined
