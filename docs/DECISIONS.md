@@ -1650,3 +1650,26 @@ bury them in an unrelated milestone.
 
 **Not changed:** no source file was formatted or edited, no auto-fix applied, no
 production probe, no push.
+
+---
+
+## 2026-12-04 — M2 delivery-gate questions (defaults recorded, not answered)
+
+**Task ID:** `strategy-m2-delivery-gate`
+
+M1 ships the capability gate; M2 applies it to delivery. Three sub-questions the
+plan left to M2, each recorded with the default an unattended lane would use.
+The author may override any of them.
+
+| ID | Question | Default if forced |
+| --- | --- | --- |
+| M2-1 | Do trial accounts get delivery? | **No** — a trial is Free-tier for capabilities (D1), so the first delivery attempt shows the upgrade prompt. |
+| M2-2 | Is the public token minted at issue, or at first delivery? | **At first delivery** (or it already exists for a document delivered while entitled). A Free account cannot hand out a live page; an existing token is never revoked. |
+| M2-3 | Do reminder or scheduled emails carry a public link for an account that cannot deliver? | **No** — a link-bearing email is delivery. The sweep and scheduled paths check the owner's `delivery` capability; a Free or lapsed account queues instead of sending. |
+
+Compatibility: already-live public pages and inbound payment collection stay
+reachable for every tier, including a lapsed one (2026-11-27/2026-12-01
+decisions). The gate is on creating a *new* delivery, never on keeping an issued
+document alive.
+
+**Not changed:** no code; M2's lane is blocked on M1's capability gate.
