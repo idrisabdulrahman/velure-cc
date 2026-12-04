@@ -5,7 +5,9 @@ import { Button } from "#/components/ui/button";
 import { toast } from "#/components/ui/use-toast";
 import {
 	DAY_MS,
-	PLAN_PRICES_NGN,
+	PLAN_CATALOG,
+	type PlanPeriod,
+	type PurchasablePlanId,
 	resolvePlanId,
 	TRIAL_INVOICE_CAP,
 } from "#/lib/entitlement";
@@ -13,6 +15,12 @@ import { useEntitlement } from "#/lib/use-entitlement";
 
 /** Renewals are offered (and reminded about) this close to `paid_until`. */
 const RENEWAL_WINDOW_MS = 7 * DAY_MS;
+
+/** Honest, enforced differences only; no unbuilt capability is named. */
+const PLAN_BLURB: Record<PurchasablePlanId, string> = {
+	starter: "Delivery — the invoice email and its public link.",
+	pro: "Everything in Starter, plus member invitations (team roles).",
+};
 
 function naira(value: number) {
 	return `₦${new Intl.NumberFormat("en-NG").format(value)}`;
@@ -31,9 +39,9 @@ function formatDate(value: string | null) {
 
 /**
  * The Account info → Plan card. Shows the real entitlement state instead of the
- * old decorative "Free Plan" pill, and opens a one-time Bachs NGN checkout.
- * Only the monthly Pro plan is offered: annual pricing is provisional and no
- * annual checkout exists (author, 2026-12-04).
+ * old decorative "Free Plan" pill, and opens a one-time Bachs NGN checkout for
+ * either purchasable tier (Starter or Pro), monthly or annually. Amounts come
+ * from the shared catalog, so the panel and checkout cannot drift.
  */
 export function PlanPanel() {
 	const {
@@ -46,6 +54,8 @@ export function PlanPanel() {
 		refetch,
 	} = useEntitlement();
 	const [opening, setOpening] = useState(false);
+	const [plan, setPlan] = useState<PurchasablePlanId>("pro");
+	const [period, setPeriod] = useState<PlanPeriod>("monthly");
 
 	// Returning from the Bachs checkout: fulfilment arrives by webhook, which
 	// can land a moment after the redirect, so re-read now and once more shortly
@@ -97,10 +107,13 @@ export function PlanPanel() {
 	const canPurchase = hasAccount && !isError && status !== "internal";
 	const showPurchase =
 		canPurchase && !isPending && (status !== "active" || withinRenewalWindow);
-	const actionLabel =
-		status === "active" && planId === "pro"
-			? `Renew — ${naira(PLAN_PRICES_NGN.pro)}`
-			: `Upgrade — ${naira(PLAN_PRICES_NGN.pro)}/month`;
+
+	const selected = PLAN_CATALOG[plan];
+	const amount = period === "annual" ? selected.annual : selected.monthly;
+	const renewing = status === "active" && planId === plan;
+	const actionLabel = `${renewing ? "Renew" : "Upgrade"} — ${naira(amount)}${
+		period === "monthly" ? "/month" : "/year"
+	}`;
 
 	const startCheckout = async () => {
 		if (opening) return;
@@ -109,7 +122,7 @@ export function PlanPanel() {
 			const response = await fetch("/api/billing/checkout", {
 				method: "POST",
 				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ period: "monthly" }),
+				body: JSON.stringify({ plan, period }),
 			});
 			const body = (await response.json().catch(() => null)) as {
 				url?: string;
@@ -215,21 +228,85 @@ export function PlanPanel() {
 			)}
 
 			{showPurchase ? (
-				<Button
-					type="button"
-					onClick={startCheckout}
-					disabled={opening}
-					className="mt-3 h-9 w-full rounded-md text-xs"
-				>
-					{opening ? "Opening checkout…" : actionLabel}
-					<ArrowRight className="ml-1 h-3.5 w-3.5" aria-hidden="true" />
-				</Button>
-			) : null}
-			{showPurchase ? (
-				<p className="mt-2 text-[11px] leading-4 text-ink-3">
-					Billed once a month ({naira(PLAN_PRICES_NGN.pro)}).{" "}
-					{"Card or bank transfer."} No auto-renew.
-				</p>
+				<div className="mt-3 space-y-3">
+					<div className="grid grid-cols-2 gap-2">
+						{(["starter", "pro"] as const).map((option) => {
+							const definition = PLAN_CATALOG[option];
+							const active = plan === option;
+							return (
+								<button
+									key={option}
+									type="button"
+									onClick={() => setPlan(option)}
+									aria-pressed={active}
+									disabled={opening}
+									className={`min-w-0 rounded-md border px-3 py-2 text-left transition-colors ${
+										active
+											? "border-ink bg-paper-3"
+											: "border-rule bg-paper hover:border-ink-3"
+									}`}
+								>
+									<span className="block text-xs font-medium text-ink">
+										{definition.id === "pro" ? "Pro" : "Starter"}
+									</span>
+									<span className="mt-0.5 block text-[11px] leading-4 text-ink-3">
+										{naira(definition.monthly)}/month
+									</span>
+								</button>
+							);
+						})}
+					</div>
+					<p className="text-[11px] leading-4 text-ink-3">{PLAN_BLURB[plan]}</p>
+
+					<div className="grid grid-cols-2 gap-2">
+						{(["monthly", "annual"] as const).map((option) => {
+							const active = period === option;
+							return (
+								<button
+									key={option}
+									type="button"
+									onClick={() => setPeriod(option)}
+									aria-pressed={active}
+									disabled={opening}
+									className={`min-w-0 rounded-md border px-3 py-2 text-xs font-medium transition-colors ${
+										active
+											? "border-ink bg-paper-3 text-ink"
+											: "border-rule bg-paper text-ink-3 hover:border-ink-3"
+									}`}
+								>
+									{option === "monthly"
+										? "Monthly"
+										: `Annual — save ${selected.savingPercent}%`}
+								</button>
+							);
+						})}
+					</div>
+
+					<p className="text-xs leading-5 text-ink-2">
+						<span className="font-medium text-ink">{naira(amount)}</span>{" "}
+						{period === "annual" ? (
+							<>
+								per year ({naira(selected.annualMonthly)}/month equivalent,
+								saving {selected.savingPercent}%).
+							</>
+						) : (
+							"per month, billed monthly."
+						)}
+					</p>
+
+					<Button
+						type="button"
+						onClick={startCheckout}
+						disabled={opening}
+						className="h-9 w-full rounded-md text-xs"
+					>
+						{opening ? "Opening checkout…" : actionLabel}
+						<ArrowRight className="ml-1 h-3.5 w-3.5" aria-hidden="true" />
+					</Button>
+					<p className="text-[11px] leading-4 text-ink-3">
+						One-time payment, no auto-renew. Card or bank transfer.
+					</p>
+				</div>
 			) : null}
 		</div>
 	);

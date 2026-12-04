@@ -1,5 +1,27 @@
-import { DAY_MS, PLAN_PRICES_NGN } from "#/lib/entitlement";
+import {
+	DAY_MS,
+	isPlanPeriod,
+	isPurchasablePlan,
+	type PlanPeriod,
+	type PurchasablePlanId,
+	planAmount,
+} from "#/lib/entitlement";
 import { bachsConfig, validateBachsCheckoutResponse } from "./bachs-invoices";
+
+export type { PlanPeriod, PurchasablePlanId } from "#/lib/entitlement";
+/**
+ * The plan catalog is defined once in `#/lib/entitlement` (pure, shared with
+ * the plan panel and pricing copy). Re-exported here so the Bachs rail and its
+ * tests keep importing from the server module that owns the checkout.
+ */
+export {
+	isPlanPeriod,
+	isPurchasablePlan,
+	PLAN_CATALOG,
+	PRO_PLAN,
+	planAmount,
+	STARTER_PLAN,
+} from "#/lib/entitlement";
 
 /**
  * Bachs plan checkout — the paid upgrade rail (account trial/entitlements WP-4).
@@ -14,27 +36,6 @@ import { bachsConfig, validateBachsCheckoutResponse } from "./bachs-invoices";
  * `data.metadata` (the invoice path's `collection.succeeded` does not):
  *   https://docs.bachs.io/guides/webhooks/events/checkout-completed
  */
-
-export type PlanPeriod = "monthly" | "annual";
-
-/**
- * The single paid plan. Only monthly billing is offered (author, 2026-12-04):
- * the annual figures are **provisional** and the checkout route rejects an
- * annual period until the author confirms them. They stay here so a legacy
- * annual fulfilment can still be priced and parsed.
- */
-export const PRO_PLAN = {
-	id: "pro",
-	name: "Invoicly Pro",
-	/** NGN per month, paid monthly (author, 2026-12-04). */
-	monthly: PLAN_PRICES_NGN.pro,
-	/** Provisional annual total (20 % off twelve months); not offered. */
-	annual: 134_400,
-	/** Provisional annual price expressed per month (₦134,400 / 12). */
-	annualMonthly: 11_200,
-	/** Provisional annual saving versus paying monthly for a year. */
-	savingPercent: 20,
-} as const;
 
 export const PLAN_PERIOD_DAYS: Record<PlanPeriod, number> = {
 	monthly: 30,
@@ -53,17 +54,14 @@ export const PLAN_PERIOD_DAYS: Record<PlanPeriod, number> = {
  */
 export const PLAN_PERIOD_GRACE_MS = 60 * 60 * 1000;
 
-export function isPlanPeriod(value: unknown): value is PlanPeriod {
-	return value === "monthly" || value === "annual";
-}
-
 /**
- * Owners that may receive Pro from a *sandbox* checkout.
+ * Owners that may receive a plan from a *sandbox* checkout.
  *
  * Sandbox money is not real, so on a public deployment a blanket sandbox grant
- * would hand out free Pro. Sandbox fulfilment therefore stays fail-closed by
- * default and is allowed only for the explicit test owner ids listed in
- * `BACHS_SANDBOX_PLAN_OWNERS` (comma-separated). Live payments are unaffected.
+ * would hand out a free paid plan. Sandbox fulfilment therefore stays
+ * fail-closed by default and is allowed only for the explicit test owner ids
+ * listed in `BACHS_SANDBOX_PLAN_OWNERS` (comma-separated). Live payments are
+ * unaffected.
  */
 export function isSandboxPlanGrantOwner(ownerId: string): boolean {
 	const raw = process.env.BACHS_SANDBOX_PLAN_OWNERS ?? "";
@@ -74,34 +72,31 @@ export function isSandboxPlanGrantOwner(ownerId: string): boolean {
 		.includes(ownerId);
 }
 
-/** The NGN amount in whole naira for a billing period. */
-export function planAmount(period: PlanPeriod): number {
-	return period === "annual" ? PRO_PLAN.annual : PRO_PLAN.monthly;
-}
-
 /** The UTC instant the paid period ends, as an ISO 8601 string. */
 export function planPeriodEnd(period: PlanPeriod, now = Date.now()): string {
 	return new Date(now + PLAN_PERIOD_DAYS[period] * DAY_MS).toISOString();
 }
 
 /**
- * Creates a hosted Bachs checkout for the plan and returns the redirect URL,
- * or null when no Bachs environment is configured (the caller maps null to a
- * 409/404). Mirrors `createBachsCheckout` in `bachs-invoices.ts`, including
- * the deliberate absence of the Connect `X-Account-Id` header: Bachs rejects
- * it when it names the platform's own organization, so the key alone
- * identifies the account.
+ * Creates a hosted Bachs checkout for a purchased `(plan, period)` and returns
+ * the redirect URL, or null when no Bachs environment is configured (the
+ * caller maps null to a 409/404). Mirrors `createBachsCheckout` in
+ * `bachs-invoices.ts`, including the deliberate absence of the Connect
+ * `X-Account-Id` header: Bachs rejects it when it names the platform's own
+ * organization, so the key alone identifies the account.
  */
 export async function createBachsPlanCheckout({
 	ownerId,
+	plan,
 	period,
 }: {
 	ownerId: string;
+	plan: PurchasablePlanId;
 	period: PlanPeriod;
 }): Promise<string | null> {
 	const config = bachsConfig();
 	if (!config) return null;
-	const amount = planAmount(period);
+	const amount = planAmount(plan, period);
 	// `reference` must be unique per organization forever, including expired
 	// checkouts (max 128 chars), so every attempt gets a fresh UUID. The owner
 	// prefix is capped: Better Auth ids are short, but the reference has a hard
@@ -127,7 +122,7 @@ export async function createBachsPlanCheckout({
 			metadata: {
 				kind: "plan",
 				owner_id: ownerId,
-				plan: PRO_PLAN.id,
+				plan,
 				period,
 				period_end: planPeriodEnd(period),
 			},
@@ -144,7 +139,7 @@ export async function createBachsPlanCheckout({
 
 export type ParsedBachsPlanEvent = {
 	ownerId: string;
-	plan: "pro";
+	plan: PurchasablePlanId;
 	period: PlanPeriod;
 	paidUntil: string;
 	checkoutId: string;
@@ -211,7 +206,8 @@ export function parseBachsPlanEvent(
 	if (metadata.kind !== "plan") return null;
 	if (typeof metadata.owner_id !== "string" || !metadata.owner_id.trim())
 		return null;
-	if (metadata.plan !== PRO_PLAN.id) return null;
+	const plan = metadata.plan;
+	if (!isPurchasablePlan(plan)) return null;
 	const period = metadata.period;
 	if (!isPlanPeriod(period)) return null;
 	if (typeof metadata.period_end !== "string") return null;
@@ -245,7 +241,7 @@ export function parseBachsPlanEvent(
 		charge.currency !== "NGN"
 	)
 		return null;
-	const expected = planAmount(period).toFixed(2);
+	const expected = planAmount(plan, period).toFixed(2);
 	if (
 		typeof charge.amount !== "string" ||
 		!DECIMAL_2DP.test(charge.amount) ||
@@ -255,7 +251,7 @@ export function parseBachsPlanEvent(
 
 	return {
 		ownerId: metadata.owner_id,
-		plan: "pro",
+		plan,
 		period,
 		paidUntil: metadata.period_end,
 		checkoutId: data.checkout_id,

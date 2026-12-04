@@ -56,9 +56,9 @@ describe("signed-out start CTA contract", () => {
 	it("gives pricing working trial CTAs in the shared tier cards, not inert price blocks", () => {
 		// The /pricing page and the homepage section share PricingCards.
 		expect(pricing).toContain("PricingCards");
-		// Annual pricing is provisional, so no billing-period toggle is offered.
-		expect(pricing).not.toContain("PricingToggle");
-		expect(pricingSection).not.toContain("PricingToggle");
+		// The cards carry a monthly/annual toggle from one shared source.
+		expect(pricingSection).toContain("PeriodToggle");
+		expect(pricingSection).toContain("Annual");
 		// The trial banner stays on the pricing page.
 		expect(pricing).toContain(
 			"Every account starts with a 14-day trial of up to 10 invoices. No credit card required.",
@@ -71,14 +71,15 @@ describe("signed-out start CTA contract", () => {
 		expect(pricing).not.toContain("#/components/ui/button");
 	});
 
-	it("sells one monthly paid plan (Pro) and no Starter/Growth tiers", () => {
+	it("sells Starter and Pro, monthly and annually, with no unbuilt tier", () => {
+		expect(pricingSection).toContain('name: "Starter"');
 		expect(pricingSection).toContain('name: "Pro"');
-		expect(pricingSection).not.toContain('name: "Starter"');
 		expect(pricingSection).not.toContain('name: "Growth"');
-		expect(pricingSection).not.toContain("Two plans");
-		expect(pricingSection).not.toContain("annualMonthly");
-		expect(pricingSection).not.toContain("billed annually");
-		expect(pricing).toContain("One paid plan");
+		// No unbuilt capability is advertised.
+		expect(pricingSection).not.toContain("multi-currency");
+		expect(pricingSection).not.toContain("CRM");
+		expect(pricing).toContain("Two plans");
+		expect(pricing).not.toContain("One paid plan");
 	});
 
 	it("features claims automatic sending (live since 2026-11-22) and no Slack escalation", () => {

@@ -63,6 +63,22 @@ describe("plan activation notification", () => {
 		expect(options.idempotencyKey).toMatch(/^[0-9a-f]{64}$/);
 	});
 
+	it("names Starter when a Starter purchase is confirmed", async () => {
+		query.mockResolvedValue({ rows: [{ email: "owner@example.com" }] });
+
+		await notifyPlanActivated({
+			...basis,
+			plan: "starter",
+			period: "monthly",
+			amount: 6_000,
+		});
+
+		const [message] = send.mock.calls[0];
+		expect(message.subject).toBe("Invoicly Starter is active");
+		expect(message.text).toContain("₦6,000.00");
+		expect(message.text).toContain("Billing period: Monthly");
+	});
+
 	it("keys the send per checkout so a redelivery cannot double-send", async () => {
 		query.mockResolvedValue({ rows: [{ email: "owner@example.com" }] });
 

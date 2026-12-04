@@ -13,7 +13,7 @@ import { render } from "@react-email/render";
 import { FONT_BODY, FONT_NUM, T } from "./email-tokens";
 
 /**
- * Branded transactional email for the one-time Invoicly Pro purchase.
+ * Branded transactional email for a one-time Invoicly plan purchase.
  *
  * This is the account/billing sibling of `reminder-email-template.tsx`: same
  * brand header, summary card, CTA + plain-text fallback and restrained footer,
@@ -28,7 +28,7 @@ import { FONT_BODY, FONT_NUM, T } from "./email-tokens";
  */
 
 export type PlanActivatedEmailInput = {
-	/** "Invoicly Pro" for the paid plan. */
+	/** "Invoicly Pro" or "Invoicly Starter" for the purchased plan. */
 	planLabel: string;
 	period: "annual" | "monthly";
 	/** Pre-formatted amount, for example "₦134,400.00". */
@@ -270,7 +270,9 @@ function PlanActivatedEmail({ input }: { input: PlanActivatedEmailInput }) {
 										<Text style={subtitleStyle}>Billing</Text>
 									</td>
 									<td align="right" valign="top">
-										<span style={pillStyle}>Pro</span>
+										<span style={pillStyle}>
+											{input.planLabel.replace(/^Invoicly\s+/, "")}
+										</span>
 									</td>
 								</tr>
 							</tbody>

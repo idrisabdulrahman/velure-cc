@@ -1,106 +1,179 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Check } from "lucide-react";
-import { PLAN_PRICES_NGN } from "#/lib/entitlement";
+import { useState } from "react";
+import {
+	PLAN_CATALOG,
+	type PlanPeriod,
+	type PurchasablePlanId,
+} from "#/lib/entitlement";
 
 /**
- * Single source of truth for the one paid plan offered today. The homepage
- * pricing section (getinboxzero.com-style: heading, plan card) and the
- * /pricing page both read from here so the number and the honest feature list
- * can never drift apart.
+ * Single source of truth for the two purchasable tiers. The homepage pricing
+ * section (getinboxzero.com-style: heading, plan cards) and the /pricing page
+ * both read from here so the numbers and the honest feature lists can never
+ * drift apart.
  *
- * Only monthly billing is offered. Annual prices are provisional
- * (docs/DECISIONS.md, 2026-12-04), so no annual figure is shown or sold.
+ * Both tiers are sold monthly and annually; the amount comes from the shared
+ * catalog (`PLAN_CATALOG`). Feature lists name only what is enforced today —
+ * Starter adds delivery, Pro adds delivery plus team roles. Unbuilt capabilities
+ * are never advertised (docs/DECISIONS.md honesty note).
  */
-export const plans = [
+
+type MarketingPlan = {
+	id: PurchasablePlanId;
+	name: string;
+	featured: boolean;
+	blurb: string;
+	features: string[];
+};
+
+export const plans: MarketingPlan[] = [
 	{
-		name: "Pro",
-		monthly: PLAN_PRICES_NGN.pro,
-		featured: true,
+		id: "starter",
+		name: "Starter",
+		featured: false,
 		blurb:
-			"The paid plan: invoice clients, get paid, and keep the records that back it up.",
+			"Send the invoice and share its public link — everything the free trial does, plus delivery.",
 		features: [
-			"Client records and payment terms",
-			"PDF download and public invoice links",
+			"Everything in the free trial",
+			"Send invoice emails and share public links",
+			"Hosted PDF download for your clients",
 			"VAT and WHT fields on every invoice",
-			"Payment tracking and invoice history",
-			"Collect invoice payments by bank transfer (NGN, in pilot)",
-			"Recurring invoices on a schedule",
-			"Payment reminders (sent automatically)",
-			"Invite your accountant as a read-only viewer",
+			"Recurring invoices and automatic payment reminders",
+			"Invoice payment tracking and history",
 			"Tax summary and customer ledger CSV exports",
 		],
 	},
-] as const;
+	{
+		id: "pro",
+		name: "Pro",
+		featured: true,
+		blurb:
+			"Everything in Starter, plus bring your accountant and teammates into the workspace.",
+		features: [
+			"Everything in Starter",
+			"Invite your accountant and teammates as owners, members or viewers",
+		],
+	},
+];
 
 export function money(value: number) {
 	return `₦${new Intl.NumberFormat("en-NG").format(value)}`;
 }
 
-/**
- * Plan card — one real trial CTA (the reference site gives every card a
- * button; the single plan gets the filled pill). The card is centered and
- * capped so it stays readable, and stays full width on small screens.
- */
-export function PricingCards() {
+function PeriodToggle({
+	period,
+	onChange,
+}: {
+	period: PlanPeriod;
+	onChange: (period: PlanPeriod) => void;
+}) {
 	return (
-		<div className="mx-auto mt-10 grid max-w-[560px] gap-4">
-			{plans.map((plan) => (
-				<article
-					key={plan.name}
-					data-fade-scroll
-					className="relative flex min-w-0 flex-col rounded-[18px] border border-[var(--hm-rule)] bg-[var(--hm-paper)] p-7 shadow-[0_2px_16px_0_rgba(0,0,0,0.05)]"
-				>
-					<div className="flex items-center justify-between gap-3">
-						<h3 className="hm-display text-lg font-medium">{plan.name}</h3>
-					</div>
-					<p className="mt-1.5 max-w-[42ch] text-[13.5px] leading-6 text-[var(--hm-ink-2)]">
-						{plan.blurb}
-					</p>
-					<p className="mt-6 text-[2.5rem] font-medium leading-none tracking-[-0.02em]">
-						{money(plan.monthly)}
-						<span className="hm-display ml-1.5 text-[13px] font-normal tracking-normal text-[var(--hm-ink-3)]">
-							/ month
-						</span>
-					</p>
-					<p className="mt-2 text-xs leading-5 text-[var(--hm-ink-3)]">
-						billed monthly · every account starts with 14 days or 10 invoices
-						free
-					</p>
-					<div className="mt-7 border-t border-[var(--hm-rule-soft)] pt-6">
-						<Link
-							to="/auth"
-							search={{ mode: "sign-up" }}
-							className={`hm-btn hm-btn--xl w-full ${
-								plan.featured ? "hm-btn--primary" : "hm-btn--ghost"
+		<div className="flex justify-center">
+			<div
+				role="group"
+				aria-label="Billing period"
+				className="inline-flex rounded-full border border-[var(--hm-rule)] bg-[var(--hm-paper)] p-1"
+			>
+				{(["monthly", "annual"] as const).map((option) => {
+					const active = period === option;
+					return (
+						<button
+							key={option}
+							type="button"
+							aria-pressed={active}
+							onClick={() => onChange(option)}
+							className={`hm-label min-w-0 rounded-full px-4 py-1.5 transition-colors ${
+								active
+									? "bg-[var(--hm-ink)] text-[var(--hm-paper)]"
+									: "text-[var(--hm-ink-2)] hover:text-[var(--hm-ink)]"
 							}`}
 						>
-							Try 14 days free
-							<ArrowRight className="h-4 w-4" />
-						</Link>
-					</div>
-					<div className="mt-6 space-y-2.5">
-						{plan.features.map((feature) => (
-							<div
-								key={feature}
-								className="flex gap-2.5 text-[13.5px] leading-6 text-[var(--hm-ink-2)]"
-							>
-								<Check
-									className="mt-1 h-4 w-4 shrink-0 text-[var(--hm-accent)]"
-									aria-hidden="true"
-								/>
-								<span>{feature}</span>
+							{option === "monthly" ? "Monthly" : "Annual · save 20%"}
+						</button>
+					);
+				})}
+			</div>
+		</div>
+	);
+}
+
+/**
+ * Plan cards — one real trial CTA per card (the featured tier gets the filled
+ * pill) and a monthly/annual toggle above them. Amounts come from the catalog,
+ * so the cards and the checkout cannot drift.
+ */
+export function PricingCards() {
+	const [period, setPeriod] = useState<PlanPeriod>("monthly");
+	return (
+		<div className="mx-auto mt-10 max-w-[880px]">
+			<PeriodToggle period={period} onChange={setPeriod} />
+			<div className="mt-8 grid gap-4 sm:grid-cols-2">
+				{plans.map((plan) => {
+					const catalog = PLAN_CATALOG[plan.id];
+					const perMonth =
+						period === "annual" ? catalog.annualMonthly : catalog.monthly;
+					return (
+						<article
+							key={plan.id}
+							data-fade-scroll
+							className="relative flex min-w-0 flex-col rounded-[18px] border border-[var(--hm-rule)] bg-[var(--hm-paper)] p-7 shadow-[0_2px_16px_0_rgba(0,0,0,0.05)]"
+						>
+							<div className="flex items-center justify-between gap-3">
+								<h3 className="hm-display text-lg font-medium">{plan.name}</h3>
 							</div>
-						))}
-					</div>
-				</article>
-			))}
+							<p className="mt-1.5 max-w-[42ch] text-[13.5px] leading-6 text-[var(--hm-ink-2)]">
+								{plan.blurb}
+							</p>
+							<p className="mt-6 text-[2.5rem] font-medium leading-none tracking-[-0.02em]">
+								{money(perMonth)}
+								<span className="hm-display ml-1.5 text-[13px] font-normal tracking-normal text-[var(--hm-ink-3)]">
+									/ month
+								</span>
+							</p>
+							<p className="mt-2 text-xs leading-5 text-[var(--hm-ink-3)]">
+								{period === "annual"
+									? `${money(catalog.annual)} billed annually · save ${catalog.savingPercent}%`
+									: "billed monthly"}{" "}
+								· every account starts with 14 days or 10 invoices free
+							</p>
+							<div className="mt-7 border-t border-[var(--hm-rule-soft)] pt-6">
+								<Link
+									to="/auth"
+									search={{ mode: "sign-up" }}
+									className={`hm-btn hm-btn--xl w-full ${
+										plan.featured ? "hm-btn--primary" : "hm-btn--ghost"
+									}`}
+								>
+									Try 14 days free
+									<ArrowRight className="h-4 w-4" />
+								</Link>
+							</div>
+							<div className="mt-6 space-y-2.5">
+								{plan.features.map((feature) => (
+									<div
+										key={feature}
+										className="flex gap-2.5 text-[13.5px] leading-6 text-[var(--hm-ink-2)]"
+									>
+										<Check
+											className="mt-1 h-4 w-4 shrink-0 text-[var(--hm-accent)]"
+											aria-hidden="true"
+										/>
+										<span>{feature}</span>
+									</div>
+								))}
+							</div>
+						</article>
+					);
+				})}
+			</div>
 		</div>
 	);
 }
 
 /**
  * Homepage pricing section — the getinboxzero.com pattern: centered heading,
- * one-line reassurance, then one plan card with its trial CTA.
+ * one-line reassurance, then the tier cards with their trial CTA.
  */
 export function PricingSection() {
 	return (
@@ -114,11 +187,11 @@ export function PricingSection() {
 						className="hm-display font-medium mt-[14px] text-[clamp(1.75rem,3.2vw,2.5rem)] leading-[1.12] tracking-[-0.025em]"
 						data-fade-scroll
 					>
-						Try Invoicly free, then go Pro.
+						Try Invoicly free, then pick a plan.
 					</h2>
 					<p className="hm-lede mx-auto mt-3.5">
-						One paid plan, naira pricing. Every account starts with a 14-day
-						trial of up to 10 invoices. No credit card required.
+						Two plans, naira pricing — monthly or annual. Every account starts
+						with a 14-day trial of up to 10 invoices. No credit card required.
 					</p>
 				</div>
 
@@ -132,8 +205,8 @@ export function PricingSection() {
 						Full pricing details
 					</Link>
 					<span className="mx-2">·</span>
-					Pro is a monthly payment with no auto-renew; bank transfer collection
-					is in pilot.
+					Plans are one-time payments with no auto-renew; bank transfer
+					collection is in pilot.
 				</p>
 			</div>
 		</section>

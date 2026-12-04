@@ -254,6 +254,60 @@ it("grants the plan from a signed checkout.completed, never the invoice ledger",
 	expect(notifySettled).not.toHaveBeenCalled();
 });
 
+const starterCheckout = {
+	type: "checkout.completed",
+	organization_id: "acct_sellerA",
+	data: {
+		checkout_id: "chk_starterA",
+		status: "completed",
+		mode: "payment",
+		payment_status: "paid",
+		metadata: {
+			kind: "plan",
+			owner_id: "owner-2",
+			plan: "starter",
+			period: "monthly",
+			period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+		},
+		charge: {
+			id: "ch_starterA",
+			amount: "6000.00",
+			currency: "NGN",
+			status: "succeeded",
+		},
+	},
+};
+
+it("grants Starter from a signed checkout, never Pro", async () => {
+	vi.stubEnv("BACHS_LIVE_WEBHOOK_SECRET", "live-secret");
+	stubLiveEnv();
+	rpc.mockResolvedValue({
+		data: {
+			owner_id: "owner-2",
+			status: "active",
+			plan: "starter",
+			paid_until: starterCheckout.data.metadata.period_end,
+		},
+		error: null,
+	});
+	const response = await handle({
+		request: deliveryOf("live-secret", starterCheckout),
+	});
+	expect(response.status).toBe(200);
+	expect(rpc).toHaveBeenCalledWith("grant_plan_entitlement", {
+		p_owner_id: "owner-2",
+		p_plan: "starter",
+		p_paid_until: starterCheckout.data.metadata.period_end,
+	});
+	expect(notifyPlan).toHaveBeenCalledWith(
+		expect.objectContaining({
+			plan: "starter",
+			period: "monthly",
+			amount: 6000,
+		}),
+	);
+});
+
 it("asks Bachs to redeliver when plan fulfilment fails", async () => {
 	vi.stubEnv("BACHS_LIVE_WEBHOOK_SECRET", "live-secret");
 	stubLiveEnv();

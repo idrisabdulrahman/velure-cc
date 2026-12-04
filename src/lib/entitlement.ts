@@ -46,14 +46,93 @@ export const CAPABILITIES = [
 export type Capability = (typeof CAPABILITIES)[number];
 
 /**
- * Monthly prices in whole naira (author, 2026-12-04). No annual plan is
- * offered: the annual figures remain provisional until the author confirms
- * them. Kept here so the plan panel, pricing copy and checkout cannot drift.
+ * Monthly prices in whole naira (author, 2026-12-04). Kept here so the plan
+ * panel, pricing copy and checkout cannot drift.
  */
 export const PLAN_PRICES_NGN = {
 	starter: 6_000,
 	pro: 14_000,
 } as const;
+
+/**
+ * Annual prices in whole naira (author, 2026-12-05): a real 20 % saving over
+ * twelve monthly payments. Monthly stays an option. Kept here so the catalog,
+ * the plan panel and the marketing copy cannot drift; the math is pinned in
+ * `bachs-plans.test.ts`.
+ */
+export const PLAN_ANNUAL_PRICES_NGN = {
+	starter: 57_600,
+	pro: 134_400,
+} as const;
+
+/** The annual saving built into `PLAN_ANNUAL_PRICES_NGN`, in whole percent. */
+export const ANNUAL_SAVING_PERCENT = 20;
+
+/** A billing period a purchasable plan can be sold on. */
+export type PlanPeriod = "monthly" | "annual";
+
+/** A purchasable tier. `free` and `internal` are never sold. */
+export type PurchasablePlanId = "starter" | "pro";
+
+export type PlanDefinition = {
+	id: PurchasablePlanId;
+	name: string;
+	/** NGN per month, paid monthly. */
+	monthly: number;
+	/** NGN total, paid once for twelve months. */
+	annual: number;
+	/** The annual total expressed per month, for honest comparison copy. */
+	annualMonthly: number;
+	/** Saving versus paying monthly for a year, in whole percent. */
+	savingPercent: number;
+};
+
+/**
+ * The plan catalog. Starter's only difference is delivery; Pro adds delivery
+ * plus wider team roles (the reserved capabilities are modelled but never
+ * advertised until each ships — `docs/DECISIONS.md` honesty note).
+ */
+export const STARTER_PLAN: PlanDefinition = {
+	id: "starter",
+	name: "Invoicly Starter",
+	monthly: PLAN_PRICES_NGN.starter,
+	annual: PLAN_ANNUAL_PRICES_NGN.starter,
+	annualMonthly: 4_800,
+	savingPercent: ANNUAL_SAVING_PERCENT,
+};
+
+export const PRO_PLAN: PlanDefinition = {
+	id: "pro",
+	name: "Invoicly Pro",
+	monthly: PLAN_PRICES_NGN.pro,
+	annual: PLAN_ANNUAL_PRICES_NGN.pro,
+	annualMonthly: 11_200,
+	savingPercent: ANNUAL_SAVING_PERCENT,
+};
+
+export const PLAN_CATALOG: Record<PurchasablePlanId, PlanDefinition> = {
+	starter: STARTER_PLAN,
+	pro: PRO_PLAN,
+};
+
+/** True for a `(plan)` a customer may buy today. */
+export function isPurchasablePlan(value: unknown): value is PurchasablePlanId {
+	return value === "starter" || value === "pro";
+}
+
+/** True for a `(period)` the checkout may price. */
+export function isPlanPeriod(value: unknown): value is PlanPeriod {
+	return value === "monthly" || value === "annual";
+}
+
+/** The NGN amount in whole naira for a purchasable `(plan, period)` pair. */
+export function planAmount(
+	plan: PurchasablePlanId,
+	period: PlanPeriod,
+): number {
+	const definition = PLAN_CATALOG[plan];
+	return period === "annual" ? definition.annual : definition.monthly;
+}
 
 const CAPABILITIES_BY_PLAN: Record<PlanId, readonly Capability[]> = {
 	free: [],

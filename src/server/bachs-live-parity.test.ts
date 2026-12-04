@@ -286,6 +286,7 @@ for (const environment of ENVIRONMENTS) {
 
 			const url = await createBachsPlanCheckout({
 				ownerId: "owner-1",
+				plan: "pro",
 				period: "annual",
 			});
 
@@ -321,7 +322,11 @@ for (const environment of ENVIRONMENTS) {
 			});
 
 			for (const period of ["monthly", "annual"] as const) {
-				await createBachsPlanCheckout({ ownerId: "owner-1", period });
+				await createBachsPlanCheckout({
+					ownerId: "owner-1",
+					plan: "pro",
+					period,
+				});
 			}
 
 			const [monthly, annual] = bodies;
@@ -372,7 +377,11 @@ for (const environment of ENVIRONMENTS) {
 			);
 			stubFetch(() => checkoutResponse(other?.checkout ?? ""));
 			await expect(
-				createBachsPlanCheckout({ ownerId: "owner-1", period: "annual" }),
+				createBachsPlanCheckout({
+					ownerId: "owner-1",
+					plan: "pro",
+					period: "annual",
+				}),
 			).rejects.toThrow("Unexpected Bachs checkout response");
 		});
 
@@ -386,10 +395,12 @@ for (const environment of ENVIRONMENTS) {
 			// A long owner id must not be able to push the reference over the cap.
 			await createBachsPlanCheckout({
 				ownerId: "x".repeat(200),
+				plan: "pro",
 				period: "annual",
 			});
 			await createBachsPlanCheckout({
 				ownerId: "x".repeat(200),
+				plan: "pro",
 				period: "annual",
 			});
 			for (const reference of references) {

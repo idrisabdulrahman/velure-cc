@@ -7,7 +7,7 @@ import { getMemberDirectoryPool } from "./member-directory";
 import { renderPlanActivatedEmail } from "./plan-notification-email";
 
 /**
- * Purchase confirmation for the one-time Invoicly Pro plan.
+ * Purchase confirmation for a one-time Invoicly plan (Starter or Pro).
  *
  * The Bachs webhook is the fulfilment source of truth but it is not a message
  * to the buyer: Bachs emails the *merchant* a "payment received" notice and the
@@ -54,7 +54,9 @@ async function resolveOwnerEmail(ownerId: string): Promise<string | null> {
 }
 
 function planLabel(plan: string) {
-	return plan === "pro" ? "Invoicly Pro" : "your Invoicly plan";
+	if (plan === "pro") return "Invoicly Pro";
+	if (plan === "starter") return "Invoicly Starter";
+	return "your Invoicly plan";
 }
 
 /** UTC calendar date; the exact expiry instant is not the user's concern. */

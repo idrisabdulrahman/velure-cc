@@ -76,4 +76,18 @@ describe("plan activation email", () => {
 		expect(html).toContain("Monthly");
 		expect(text).toContain("Billing period: Monthly");
 	});
+
+	it("shows the Starter tier, not Pro, when Starter was bought", async () => {
+		const { html, subject, text } = await renderPlanActivatedEmail({
+			...input,
+			planLabel: "Invoicly Starter",
+			period: "monthly",
+			amount: "₦6,000.00",
+		});
+		expect(subject).toBe("Invoicly Starter is active");
+		expect(html).toContain("Invoicly Starter");
+		expect(html).toContain("₦6,000.00");
+		expect(html).not.toContain(">Pro<");
+		expect(text).toContain("Invoicly Starter is active");
+	});
 });

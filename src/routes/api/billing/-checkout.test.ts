@@ -1,12 +1,12 @@
 import { afterEach, expect, it, vi } from "vitest";
 
 /**
- * WP-4 — POST /api/billing/checkout.
+ * WP-4 / P1 — POST /api/billing/checkout.
  *
  * The route is the one place a read-only account can still cause a write, so
  * the test pins its trust boundary: identity only from the verified session,
- * the amount only from the server-side period, and no provider detail leaking
- * into the response.
+ * the `(plan, period)` pair validated against the server catalog, the amount
+ * only from the server, and no provider detail leaking into the response.
  */
 
 const { createCheckout, identity, rateLimit, configured, ownEntitlement } =
@@ -19,7 +19,6 @@ const { createCheckout, identity, rateLimit, configured, ownEntitlement } =
 	}));
 
 vi.mock("#/server/bachs-plans", () => ({
-	isPlanPeriod: (value: unknown) => value === "monthly" || value === "annual",
 	createBachsPlanCheckout: createCheckout,
 }));
 vi.mock("#/server/bachs-invoices", () => ({ bachsConfig: configured }));
@@ -68,7 +67,11 @@ function ownedAccount() {
 it("requires a verified session and never trusts a body owner id", async () => {
 	identity.mockResolvedValue(null);
 	const response = await handleBillingCheckout({
-		request: post({ period: "annual", owner_id: "someone-else" }),
+		request: post({
+			plan: "pro",
+			period: "annual",
+			owner_id: "someone-else",
+		}),
 	});
 	expect(response.status).toBe(401);
 	expect(createCheckout).not.toHaveBeenCalled();
@@ -77,22 +80,35 @@ it("requires a verified session and never trusts a body owner id", async () => {
 it("rejects a period the server does not sell", async () => {
 	identity.mockResolvedValue({ userId: "owner-1" });
 	const response = await handleBillingCheckout({
-		request: post({ period: "weekly" }),
+		request: post({ plan: "pro", period: "weekly" }),
 	});
 	expect(response.status).toBe(400);
 	expect(createCheckout).not.toHaveBeenCalled();
 });
 
-it("refuses the provisional annual period before any provider call", async () => {
+it("rejects a plan the server does not sell", async () => {
 	identity.mockResolvedValue({ userId: "owner-1" });
 	const response = await handleBillingCheckout({
-		request: post({ period: "annual" }),
+		request: post({ plan: "growth", period: "monthly" }),
 	});
 	expect(response.status).toBe(400);
 	await expect(response.json()).resolves.toMatchObject({
-		error: expect.stringMatching(/annual billing is not available/i),
+		error: expect.stringMatching(/plan/i),
 	});
 	expect(rateLimit).not.toHaveBeenCalled();
+	expect(createCheckout).not.toHaveBeenCalled();
+});
+
+it("rejects a missing plan or period before any provider call", async () => {
+	identity.mockResolvedValue({ userId: "owner-1" });
+	const missingPlan = await handleBillingCheckout({
+		request: post({ period: "monthly" }),
+	});
+	expect(missingPlan.status).toBe(400);
+	const missingPeriod = await handleBillingCheckout({
+		request: post({ plan: "starter" }),
+	});
+	expect(missingPeriod.status).toBe(400);
 	expect(createCheckout).not.toHaveBeenCalled();
 });
 
@@ -100,7 +116,7 @@ it("rate-limits by the verified account, not the request body", async () => {
 	identity.mockResolvedValue({ userId: "owner-1" });
 	rateLimit.mockResolvedValue(false);
 	const response = await handleBillingCheckout({
-		request: post({ period: "monthly" }),
+		request: post({ plan: "pro", period: "monthly" }),
 	});
 	expect(response.status).toBe(429);
 	expect(rateLimit).toHaveBeenCalledWith(
@@ -118,30 +134,36 @@ it("answers 409 when Bachs is not configured", async () => {
 	rateLimit.mockResolvedValue(true);
 	configured.mockReturnValue(null);
 	const response = await handleBillingCheckout({
-		request: post({ period: "monthly" }),
+		request: post({ plan: "pro", period: "monthly" }),
 	});
 	expect(response.status).toBe(409);
 	expect(createCheckout).not.toHaveBeenCalled();
 });
 
-it("creates the checkout for the session owner and returns only the URL", async () => {
+it("creates a checkout for each purchasable plan and period", async () => {
 	identity.mockResolvedValue({ userId: "owner-1" });
 	rateLimit.mockResolvedValue(true);
 	configured.mockReturnValue({ origin: "https://app.example.com" });
 	ownedAccount();
 	createCheckout.mockResolvedValue("https://sandbox-checkout.bachs.io/c/abc");
-	const response = await handleBillingCheckout({
-		request: post({ period: "monthly" }),
-	});
-	expect(response.status).toBe(200);
-	expect(createCheckout).toHaveBeenCalledWith({
-		ownerId: "owner-1",
-		period: "monthly",
-	});
-	expect(await response.json()).toEqual({
-		url: "https://sandbox-checkout.bachs.io/c/abc",
-	});
-	expect(response.headers.get("Cache-Control")).toBe("no-store");
+	for (const plan of ["starter", "pro"] as const) {
+		for (const period of ["monthly", "annual"] as const) {
+			const response = await handleBillingCheckout({
+				request: post({ plan, period }),
+			});
+			expect(response.status).toBe(200);
+			expect(createCheckout).toHaveBeenCalledWith({
+				ownerId: "owner-1",
+				plan,
+				period,
+			});
+			expect(await response.json()).toEqual({
+				url: "https://sandbox-checkout.bachs.io/c/abc",
+			});
+			expect(response.headers.get("Cache-Control")).toBe("no-store");
+		}
+	}
+	expect(createCheckout).toHaveBeenCalledTimes(4);
 });
 
 it("hides provider failures behind a retryable status", async () => {
@@ -151,7 +173,7 @@ it("hides provider failures behind a retryable status", async () => {
 	ownedAccount();
 	createCheckout.mockRejectedValue(new Error("Bachs checkout HTTP 502"));
 	const response = await handleBillingCheckout({
-		request: post({ period: "monthly" }),
+		request: post({ plan: "pro", period: "monthly" }),
 	});
 	expect(response.status).toBe(503);
 	expect(JSON.stringify(await response.json())).not.toContain("Bachs");
@@ -163,7 +185,7 @@ it("refuses to charge an account that owns no workspace", async () => {
 	configured.mockReturnValue({ origin: "https://app.example.com" });
 	ownEntitlement.mockResolvedValue(null);
 	const response = await handleBillingCheckout({
-		request: post({ period: "monthly" }),
+		request: post({ plan: "pro", period: "monthly" }),
 	});
 	expect(response.status).toBe(409);
 	expect(createCheckout).not.toHaveBeenCalled();
@@ -175,7 +197,7 @@ it("rejects a non-JSON body before reading it", async () => {
 		request: new Request("https://app.example.com/api/billing/checkout", {
 			method: "POST",
 			headers: { "content-type": "text/plain" },
-			body: '{"period":"monthly"}',
+			body: '{"plan":"pro","period":"monthly"}',
 		}),
 	});
 	expect(response.status).toBe(415);

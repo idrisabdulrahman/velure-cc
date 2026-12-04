@@ -122,6 +122,22 @@ describe("settings plan panel", () => {
 		);
 	});
 
+	it("sells both tiers and both periods, and renews either plan", () => {
+		// The panel is the only buyer surface: it must send the chosen pair.
+		expect(planPanel).toContain("PLAN_CATALOG");
+		expect(planPanel).toContain("JSON.stringify({ plan, period })");
+		expect(planPanel).toContain('"starter"');
+		expect(planPanel).toContain('"pro"');
+		expect(planPanel).toContain("Monthly");
+		expect(planPanel).toContain("Annual");
+		// Honest, enforced differences only.
+		expect(planPanel).toContain("PLAN_BLURB");
+		const lower = planPanel.toLowerCase();
+		for (const unbuilt of ["multi-currency", "ai drafting", "crm"]) {
+			expect(lower).not.toContain(unbuilt);
+		}
+	});
+
 	it("refreshes after returning from the Bachs checkout", () => {
 		expect(planPanel).toContain('get("billing") !== "return"');
 		expect(planPanel).toContain("refetch");

@@ -3,23 +3,25 @@ import { parseBachsEvent } from "./bachs-invoices";
 import {
 	createBachsPlanCheckout,
 	isPlanPeriod,
+	isPurchasablePlan,
 	isSandboxPlanGrantOwner,
 	PLAN_PERIOD_DAYS,
 	PRO_PLAN,
 	parseBachsPlanEvent,
 	planAmount,
 	planPeriodEnd,
+	STARTER_PLAN,
 } from "./bachs-plans";
 
 /**
- * WP-4 — the one-time NGN Pro purchase.
+ * WP-4 / P1 — the one-time NGN plan purchase for both tiers, monthly or annual.
  *
  * Two trust boundaries:
  *   * `createBachsPlanCheckout` builds the raw-amount checkout and must carry
- *     the owner id + precomputed `period_end` in `metadata`, because
- *     `checkout.completed` is the only event that returns metadata and the
- *     fulfilment must be replay-safe from what the browser-initiated order
- *     already decided;
+ *     the owner id, the chosen plan and a precomputed `period_end` in
+ *     `metadata`, because `checkout.completed` is the only event that returns
+ *     metadata and the fulfilment must be replay-safe from what the
+ *     browser-initiated order already decided;
  *   * `parseBachsPlanEvent` is the strict inverse, and the invoice parser must
  *     refuse plan events so a plan can never settle an invoice.
  */
@@ -40,20 +42,36 @@ function sandboxEnv(extra: Record<string, string> = {}) {
 	}
 }
 
-describe("plan pricing", () => {
-	it("keeps the annual price at a real 20% saving over twelve months", () => {
-		expect(PRO_PLAN.annualMonthly * 12).toBe(PRO_PLAN.annual);
-		expect(
-			Math.round((1 - PRO_PLAN.annual / (PRO_PLAN.monthly * 12)) * 100),
-		).toBe(PRO_PLAN.savingPercent);
+describe("plan pricing catalog", () => {
+	it("prices both plans with a real 20% annual saving", () => {
+		for (const plan of [STARTER_PLAN, PRO_PLAN]) {
+			expect(plan.annualMonthly * 12).toBe(plan.annual);
+			expect(Math.round((1 - plan.annual / (plan.monthly * 12)) * 100)).toBe(
+				plan.savingPercent,
+			);
+			expect(plan.savingPercent).toBe(20);
+		}
 	});
 
-	it("maps a period to its amount and end instant", () => {
-		expect(isPlanPeriod("annual")).toBe(true);
+	it("holds the agreed monthly and annual prices", () => {
+		expect(planAmount("starter", "monthly")).toBe(6_000);
+		expect(planAmount("starter", "annual")).toBe(57_600);
+		expect(planAmount("pro", "monthly")).toBe(14_000);
+		expect(planAmount("pro", "annual")).toBe(134_400);
+	});
+
+	it("recognises only the purchasable plans and periods", () => {
+		expect(isPurchasablePlan("starter")).toBe(true);
+		expect(isPurchasablePlan("pro")).toBe(true);
+		expect(isPurchasablePlan("free")).toBe(false);
+		expect(isPurchasablePlan("growth")).toBe(false);
+		expect(isPurchasablePlan(null)).toBe(false);
 		expect(isPlanPeriod("monthly")).toBe(true);
+		expect(isPlanPeriod("annual")).toBe(true);
 		expect(isPlanPeriod("weekly")).toBe(false);
-		expect(planAmount("monthly")).toBe(14_000);
-		expect(planAmount("annual")).toBe(134_400);
+	});
+
+	it("maps a period to its end instant", () => {
 		expect(Date.parse(planPeriodEnd("annual", NOW)) - NOW).toBe(
 			PLAN_PERIOD_DAYS.annual * 24 * 60 * 60 * 1000,
 		);
@@ -82,29 +100,18 @@ describe("createBachsPlanCheckout", () => {
 	it("returns null when no Bachs environment is configured", async () => {
 		delete process.env.BACHS_SANDBOX_WORKSPACE_ID;
 		expect(
-			await createBachsPlanCheckout({ ownerId: "owner-1", period: "annual" }),
+			await createBachsPlanCheckout({
+				ownerId: "owner-1",
+				plan: "starter",
+				period: "annual",
+			}),
 		).toBeNull();
 	});
 
-	it("posts a raw NGN amount with replay-safe metadata and returns the URL", async () => {
+	it("posts the correct raw NGN amount and replay-safe metadata per plan/period", async () => {
+		const bodies: Record<string, unknown>[] = [];
 		const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
-			const body = JSON.parse(String(init.body));
-			expect(body.pricing).toEqual({ currency: "NGN", amount: "134400.00" });
-			expect(body.payment_method_types).toEqual([
-				"NGN_CARD",
-				"NGN_BANK_TRANSFER",
-			]);
-			expect(body.metadata).toMatchObject({
-				kind: "plan",
-				owner_id: "owner-1",
-				plan: "pro",
-				period: "annual",
-			});
-			expect(typeof body.metadata.period_end).toBe("string");
-			expect(Date.parse(body.metadata.period_end)).toBeGreaterThan(Date.now());
-			expect(body.success_url).toBe(
-				"https://app.example.com/settings?billing=return",
-			);
+			bodies.push(JSON.parse(String(init.body)));
 			return new Response(
 				JSON.stringify({
 					checkout_id: "chk_plan1",
@@ -116,12 +123,41 @@ describe("createBachsPlanCheckout", () => {
 		});
 		vi.stubGlobal("fetch", fetchMock);
 
-		const url = await createBachsPlanCheckout({
-			ownerId: "owner-1",
-			period: "annual",
+		const cases = [
+			["starter", "monthly", "6000.00"],
+			["starter", "annual", "57600.00"],
+			["pro", "monthly", "14000.00"],
+			["pro", "annual", "134400.00"],
+		] as const;
+		for (const [plan, period] of cases) {
+			const url = await createBachsPlanCheckout({
+				ownerId: "owner-1",
+				plan,
+				period,
+			});
+			expect(url).toBe("https://sandbox-checkout.bachs.io/c/abc");
+		}
+		expect(fetchMock).toHaveBeenCalledTimes(cases.length);
+		cases.forEach(([plan, period, amount], index) => {
+			const body = bodies[index];
+			expect(body.pricing).toEqual({ currency: "NGN", amount });
+			expect(body.payment_method_types).toEqual([
+				"NGN_CARD",
+				"NGN_BANK_TRANSFER",
+			]);
+			expect(body.metadata).toMatchObject({
+				kind: "plan",
+				owner_id: "owner-1",
+				plan,
+				period,
+			});
+			expect(typeof (body.metadata as { period_end: string }).period_end).toBe(
+				"string",
+			);
+			expect(body.success_url).toBe(
+				"https://app.example.com/settings?billing=return",
+			);
 		});
-		expect(url).toBe("https://sandbox-checkout.bachs.io/c/abc");
-		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 });
 
@@ -151,6 +187,17 @@ describe("parseBachsPlanEvent", () => {
 		},
 	};
 
+	function withPlan(plan: string, period: string, amount: string) {
+		return {
+			...event,
+			data: {
+				...event.data,
+				metadata: { ...event.data.metadata, plan, period },
+				charge: { ...event.data.charge, amount },
+			},
+		};
+	}
+
 	it("extracts the exact owner, plan and precomputed end from a paid checkout", () => {
 		expect(parseBachsPlanEvent(event, NOW)).toEqual({
 			ownerId: "owner-1",
@@ -160,6 +207,27 @@ describe("parseBachsPlanEvent", () => {
 			checkoutId: "chk_planA",
 			amount: 14_000,
 		});
+	});
+
+	it("grants the plan that was actually bought", () => {
+		// A Starter purchase grants Starter; a Pro purchase grants Pro. The plan
+		// travels in signed metadata and the amount must match it exactly.
+		expect(
+			parseBachsPlanEvent(withPlan("starter", "monthly", "6000.00"), NOW),
+		).toMatchObject({ plan: "starter", amount: 6_000 });
+		expect(
+			parseBachsPlanEvent(withPlan("pro", "annual", "134400.00"), NOW),
+		).toMatchObject({ plan: "pro", amount: 134_400 });
+	});
+
+	it("never credits a plan whose amount does not match", () => {
+		// Pro price on a Starter metadata (or the reverse) must be refused.
+		expect(
+			parseBachsPlanEvent(withPlan("starter", "monthly", "14000.00"), NOW),
+		).toBeNull();
+		expect(
+			parseBachsPlanEvent(withPlan("pro", "monthly", "6000.00"), NOW),
+		).toBeNull();
 	});
 
 	it("rejects every missing or mismatched identity field", () => {
@@ -180,7 +248,7 @@ describe("parseBachsPlanEvent", () => {
 		expect(
 			withData({
 				...event.data,
-				metadata: { ...event.data.metadata, plan: "starter" },
+				metadata: { ...event.data.metadata, plan: "growth" },
 			}),
 		).toBeNull();
 		expect(

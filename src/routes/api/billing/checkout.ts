@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { isPlanPeriod, isPurchasablePlan } from "#/lib/entitlement";
 import { bachsConfig } from "#/server/bachs-invoices";
 import { createBachsPlanCheckout } from "#/server/bachs-plans";
 import { getMyEntitlement } from "#/server/data/entitlements";
@@ -20,9 +21,9 @@ import { getSupabaseAdminClient } from "#/server/supabase";
  * row. A member who owns no workspace has no row to credit, so they are
  * refused rather than charged.
  *
- * Only the monthly plan is sold. Annual prices are provisional
- * (docs/DECISIONS.md, 2026-12-04), so an annual period is refused here rather
- * than silently charging a figure the author has not confirmed.
+ * Both purchasable tiers (Starter, Pro) are sold monthly and annually. The
+ * body carries the `(plan, period)` pair; the amount comes only from the
+ * server-side catalog, so a client can never name a price.
  */
 export async function handleBillingCheckout({ request }: { request: Request }) {
 	const context = await getInvoiceUserContext(request);
@@ -39,17 +40,23 @@ export async function handleBillingCheckout({ request }: { request: Request }) {
 			{ status: 415 },
 		);
 
+	let plan: unknown;
 	let period: unknown;
 	try {
-		period = JSON.parse(await readRequestText(request))?.period;
+		const body = JSON.parse(await readRequestText(request));
+		plan = body?.plan;
+		period = body?.period;
 	} catch {
 		return Response.json({ error: "Invalid request." }, { status: 400 });
 	}
-	if (period !== "monthly")
+	if (!isPurchasablePlan(plan))
 		return Response.json(
-			{
-				error: "Annual billing is not available yet. Choose the monthly plan.",
-			},
+			{ error: "Choose a plan: Starter or Pro." },
+			{ status: 400 },
+		);
+	if (!isPlanPeriod(period))
+		return Response.json(
+			{ error: "Choose monthly or annual billing." },
 			{ status: 400 },
 		);
 
@@ -85,6 +92,7 @@ export async function handleBillingCheckout({ request }: { request: Request }) {
 
 		const url = await createBachsPlanCheckout({
 			ownerId: context.userId,
+			plan,
 			period,
 		});
 		if (!url)
