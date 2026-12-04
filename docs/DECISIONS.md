@@ -1810,3 +1810,52 @@ integrates, to avoid the collision.
 
 **Not applied:** the migration remains an operator step. RLS was verified by
 contract assertions, not by executing DDL against a live database.
+
+---
+
+## 2026-12-04 — M2 integrated: the delivery gate, and the dead-end it caught
+
+**Task ID:** `strategy-m2-delivery-gate`
+
+**Result.** M2 was implemented in its own worktree/session, rebased onto M3 and
+fast-forwarded at `1f726b6`; `main` (found advanced to `77ba186`, worker perf)
+was then merged into the testing branch at `d3ea1d3`. No push, no merge to
+`main`.
+
+- Every delivery surface is gated server-side with M1's `requireCapability`:
+  `POST /api/invoice/send/:id` (after the session-scoped load, before the B2
+  customer gate and the Resend call), `dispatchScheduledInvoiceEmails`, the
+  reminder sweep, and the manual reminder drain (events stay `queued`). Share
+  controls reflect the gate. Public page/API/token download are untouched and
+  keep serving at every tier.
+- **Member/owner read solved:** `src/server/delivery-gate.ts` resolves
+  `workspaces.owner_id` server-side and reads the owner's entitlement with the
+  service client. `GET /api/entitlement/delivery` gives the UI the workspace
+  decision, so a Pro member no longer sees the upgrade notice. M2-1..M2-3
+  defaults stand.
+- **M2-2:** the token is minted at first delivery; a reversible migration drops
+  the `NOT NULL` on `invoices.token`.
+
+**Defect caught in review and fixed before landing.** `markInvoiceSent` recorded
+an off-app send (issued, `delivered_at`) **with no token**; `mintInvoiceToken`
+then refused because the row was issued, so the send route answered **409
+forever** — even after upgrading. Fixed with a sanctioned issued-row mint,
+`public.mint_invoice_token(uuid)` (`SECURITY DEFINER`, membership-checked,
+`FOR UPDATE`, SQL capability check `app.owner_has_delivery`, idempotent) writing
+through M3's transaction-local `invoicly.invoice_correction` passthrough.
+`markInvoiceSent` mints for a delivery-capable owner and records without a link
+for a Free owner; the send route mints an issued token-less row after upgrade.
+The browser-reachable direct-write fast path was removed (it was a bypass).
+Refusals are typed (`CAPABILITY_REQUIRED` / `TOKEN_MINT_FAILED` /
+`TOKEN_MINT_UNAVAILABLE`), never silent.
+
+**Checks (integration branch):** typecheck clean; **1743 passed / 97 skipped**;
+`pnpm check` exit 0, **0 errors / 359 warnings**. Migrations `…001` (M3) and
+`…002` (M2) remain **unapplied** and must apply in that order.
+
+**Deviations accepted.** Recurring generation creates drafts only (no email, no
+token; its scheduled send is gated), so it is not itself gated. `pnpm build` ran
+only to regenerate `src/routeTree.gen.ts`, not to deploy.
+
+**Note.** The main worktree was found checked out on `main`; it was left intact
+and `main` was merged into the testing branch. `feat/strategy` was never pushed.

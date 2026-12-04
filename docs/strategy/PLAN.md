@@ -131,8 +131,8 @@ local integration branch.
 | Wave | Lanes | Why this pairing |
 | --- | --- | --- |
 | W1 | M1 + M3 | M1 done 2026-12-04; M3 data layer done 2026-12-04 (M3b UI pending). |
-| W2 | M2 (+ M3b) | M2 started 2026-12-04 on M1's gate; M3b's correction UI follows M2 because both edit the details sheet. |
-| W3 | M4 | The money path lands alone (sequencing principle 3). |
+| W2 | M2 (+ M3b) | M2 done 2026-12-04. Next: M3b (correction UI) + M4 (money). |
+| W3 | M3b + M4 | M3b is UI-only; M4 owns all money-math files, so the money path still lands without a second money change. |
 | W4 | M5 + M6 | AI drafting and CRM are separate surfaces; M5 needs D9, M6 needs D7. |
 | W5 | M7 + M8 | Provider integration and the runtime trigger are independent; M7 needs D5 + Q-H, M8 needs D4. |
 
@@ -192,6 +192,10 @@ Lane rules:
 
 ### M2 - Delivery gating
 
+- **Done 2026-12-04** (`1f726b6`, integrated; `main` merged in at `d3ea1d3`).
+  Every delivery surface is gated server-side; the member/owner entitlement read
+  is solved; the `markInvoiceSent` token-less dead-end was found and fixed.
+  1743 tests, 0 lint errors. Migrations not applied.
 - Depends on M1.
 - The free tier creates, previews and issues a document but cannot deliver: the
   public link, the emailed invoice and the hosted PDF belong to Starter
