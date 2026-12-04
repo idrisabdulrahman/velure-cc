@@ -1609,3 +1609,44 @@ schema, migration, pricing copy or tier change was made by this entry.
 **Still open:** D4–D9, annual pricing confirmation, and the M0 baseline metrics
 (current test count, sign-in CPU, sweep cost per tick). No product code, schema
 or migration was made by this entry.
+
+---
+
+## 2026-12-04 — M0 baseline captured (typecheck, tests, lint)
+
+**Task ID:** `strategy-m0-decisions`
+
+**What was measured** locally on `feat/strategy` at `db75a9e`, read-only:
+
+- `pnpm typecheck` — clean.
+- `pnpm test` — **179 files passed / 11 skipped** (190); **1650 tests passed /
+  97 skipped** (1747); 27.4 s.
+- `pnpm check` — **9 errors / 359 warnings**. The errors are pre-existing and
+  unrelated to this docs work: seven files need formatting
+  (`src/routes/api/-tenant-isolation.test.ts`,
+  `src/routes/api/auth/-supabase-session.test.ts`,
+  `src/routes/api/billing/checkout.ts`,
+  `src/routes/api/invoice/public/-quote-accept.test.ts`,
+  `src/routes/api/test/-fixtures.test.ts`,
+  `src/server/bachs-live-parity.test.ts`,
+  `src/server/reminder-send-budget.test.ts`) plus two `organizeImports` errors
+  in `src/server/bachs-live-parity.test.ts` and
+  `src/server/reminder-send-budget.test.ts`.
+- Scheduler sweep budget — `REMINDER_SWEEP_DEFAULT_BATCH_SIZE = 8` and
+  `REMINDER_SWEEP_DEFAULT_BUDGET_MS = 5000`
+  (`src/server/reminder-sweep.ts`): ~8 workspaces, ~4 subrequests each
+  (~42 subrequests plus bookkeeping) per tick.
+- Migrations — 65 files under `supabase/migrations/`.
+- Sign-in CPU — **not re-measured**; no production probe was run (AGENTS.md
+  §13 requires approval). Historical figures stand: 131–146 ms edge sign-in
+  and ~142 ms native scrypt (2026-11-01), ~0.7 s on the VPS-equivalent Node
+  run.
+
+**Finding.** `pnpm check` is **not green at baseline**, so the ledger's older
+"exit 0 / 359 warnings" line no longer describes HEAD. The 9 errors arrived
+with code commits after that entry, not with this docs work. They must be fixed
+(or explicitly waived with evidence) before the final P0–P7 merge gate; do not
+bury them in an unrelated milestone.
+
+**Not changed:** no source file was formatted or edited, no auto-fix applied, no
+production probe, no push.

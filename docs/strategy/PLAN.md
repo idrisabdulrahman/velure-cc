@@ -140,8 +140,10 @@ Cross-phase rules:
 - Order and merge rule agreed 2026-12-04: build P0–P7; **no merge to `main`**
   until every decision and milestone is built and tested.
 - Acceptance: decisions recorded and plan approved (2026-12-04); baseline
-  metrics still to capture (current test count, sign-in CPU, sweep cost per
-  tick).
+  captured 2026-12-04 — 1650 tests passed / 97 skipped, typecheck clean,
+  `pnpm check` 9 pre-existing errors / 359 warnings (see `docs/DECISIONS.md`),
+  sweep budget 8 workspaces / 5000 ms, 65 migrations. Sign-in CPU is historical
+  only (no production probe); `pnpm check` must be green before the final merge.
 - Cost: none.
 
 ### M1 - Multi-tier entitlement and gated capability
