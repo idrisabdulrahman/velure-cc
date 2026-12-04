@@ -133,7 +133,7 @@ local integration branch.
 | W1 | M1 + M3 | M1 done 2026-12-04; M3 data layer done 2026-12-04 (M3b UI pending). |
 | W2 | M2 (+ M3b) | M2 done 2026-12-04. Next: M3b (correction UI) + M4 (money). |
 | W3 | M3b + M4 | Done 2026-12-04. M1–M4 all integrated on the testing branch. |
-| W4 | M5 + M6a | M5 done 2026-12-05; M6a (pipeline-first) in flight on the D7 default. |
+| W4 | M5 + M6a | Done 2026-12-05. M1–M6a all integrated on the testing branch. |
 | W5 | M7 + M8 | Provider integration and the runtime trigger are independent; M7 needs D5 + Q-H, M8 needs D4. |
 
 Lane rules:
@@ -258,6 +258,10 @@ Lane rules:
 
 ### M6 - CRM: pipeline to contacts to sequences
 
+- **M6a done 2026-12-05** (`9a267bf`, integrated): pipeline stages +
+  opportunities, member-select/owner-write RLS with cross-workspace guards, won
+  → pro-forma via the existing quote path, audited. 1855 tests, 0 errors.
+  Contacts/timeline/outbound sequences remain deferred.
 - Depends on D7 (depth).
 - Start from the quote-to-invoice path already present; add a lightweight
   pipeline, then contacts, then outbound sequences and an activity timeline.

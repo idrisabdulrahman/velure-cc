@@ -1980,3 +1980,36 @@ at `21b7175`. No push, no merge to `main`.
 
 **Note.** The binding is inert until an operator deploys; M5 ran alongside M6a,
 so the integrator regenerates `src/routeTree.gen.ts` once after both land.
+
+---
+
+## 2026-12-05 — M6a integrated: the CRM pipeline (first slice)
+
+**Task ID:** `strategy-m6a-pipeline`
+
+**Result.** Implemented in its own worktree/session, rebased cleanly onto M5 and
+fast-forwarded at `9a267bf`. No push, no merge to `main`.
+
+- Migration `20261204000005_pipeline.sql`: workspace-scoped `pipeline_stages`
+  and `opportunities`; seeded stages `Lead → Contacted → Quoted → Won → Lost`;
+  RLS member-select, owner|member insert/update, **no delete policy**; composite
+  `WITH CHECK` guards that `client_id` and `stage_id` belong to the same
+  workspace; five audit actions; reversible down. **Not applied.**
+- Reuses the ONE append-only `invoice_audit_log` with
+  `resource_type = opportunity`, not a second ledger.
+- **Won → pro-forma draft** through the existing `autosaveDraft` quote path,
+  linked to the same `clients.id`; idempotent via `converted_invoice_id`. No new
+  money path, no money-math change, no email.
+- Board at `src/components/pipeline/` plus `/pipeline` routes and a nav entry;
+  stage moves use a keyboard-accessible selector (drag-and-drop deferred).
+- Per board render: 3 reads; client names reuse the dashboard's cached query.
+- Checks: typecheck clean; **1855 passed / 97 skipped**; `pnpm check` 0 errors /
+  360 warnings; `pnpm build` green; `routeTree.gen.ts` carries both M5 and M6a.
+
+**Deviations / unverified:** UI lives in `src/components/pipeline/` per repo
+convention; drag-and-drop and stage editing deferred; real Postgres RLS is
+verified by contract tests only (migration not applied); no browser run.
+
+**Wave status:** W4 complete. Remaining: **M7** (real NRS — needs D5 + Q-H),
+**M8** (paid-runtime trigger — needs D4), the annual prices, and the final full
+verification before any merge to `main`.
