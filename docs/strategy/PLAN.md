@@ -130,8 +130,8 @@ local integration branch.
 
 | Wave | Lanes | Why this pairing |
 | --- | --- | --- |
-| W1 | M1 | The dependency root: M2 consumes its gate, so it runs alone. |
-| W2 | M2 + M3 | Delivery gating and versioned corrections touch different surfaces; M2 needs M1, M3 needs D6. |
+| W1 | M1 + M3 | M3 needs only D6 and touches different surfaces; M1 is the gate root M2 waits on. Started 2026-12-04. |
+| W2 | M2 | Waits for M1's gate; integrates after M1, before the money path. |
 | W3 | M4 | The money path lands alone (sequencing principle 3). |
 | W4 | M5 + M6 | AI drafting and CRM are separate surfaces; M5 needs D9, M6 needs D7. |
 | W5 | M7 + M8 | Provider integration and the runtime trigger are independent; M7 needs D5 + Q-H, M8 needs D4. |
