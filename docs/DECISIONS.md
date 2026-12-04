@@ -1747,3 +1747,26 @@ which exposes only the caller's own row. A member sending an invoice on a Pro
 workspace will fail closed unless M2 reads the **workspace owner's** entitlement
 through a server-scoped path (never the request body). M2 must test a member of
 a Pro workspace (allowed) and a member of a Free workspace (denied).
+
+---
+
+## 2026-12-04 — "Proceed as normal": M2 defaults stand; M4 prepped
+
+**Author (2026-12-04):** "proceed as normal". No override was given, so:
+
+- **M2-1..M2-3 stand as recorded** — trials do not deliver; the public token is
+  minted at first delivery; reminder and scheduled email queue for a
+  non-delivering owner.
+- **M2 proceeds** alongside M3, reusing M1's gate and solving the
+  member/owner entitlement read.
+
+**M4 prepped, not started.** `prompts/strategy-m4-multi-currency.md` is written
+from the D8 defaults: NGN + USD + GBP; a live rate captured at issue from one
+named free-tier source; NGN derived for reporting and tax only; VAT/WHT in the
+invoice's own currency; and the static `NGN_PER_CURRENCY` table (USD 1500 /
+GBP 1900, `invoice-details-sheet.tsx:130-135`) removed. W3 runs M4 alone. If no
+free-tier rate source fits, M4 stops and asks rather than adding a billed
+dependency.
+
+**Still open:** D8 rate source (confirm before M4 starts), D4, D5, D7, D9, and
+annual prices.

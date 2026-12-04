@@ -218,6 +218,9 @@ Lane rules:
 
 ### M4 - Multi-currency money authority
 
+- **Prepped 2026-12-04** from the D8 defaults
+  (`prompts/strategy-m4-multi-currency.md`); not started. Needs the rate source
+  confirmed; W3 runs M4 alone.
 - Depends on D8 (currencies, rate source, rounding, tax).
 - Per-invoice currency is the authority; pull a live rate at issue; derive the
   NGN equivalent for reporting and tax only; VAT and WHT computed in the
