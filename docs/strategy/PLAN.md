@@ -130,8 +130,8 @@ local integration branch.
 
 | Wave | Lanes | Why this pairing |
 | --- | --- | --- |
-| W1 | M1 + M3 | M3 needs only D6 and touches different surfaces; M1 is the gate root M2 waits on. M1 done 2026-12-04; M3 in flight. |
-| W2 | M2 | Started 2026-12-04 now that M1's gate is on the testing branch; runs alongside M3. |
+| W1 | M1 + M3 | M1 done 2026-12-04; M3 data layer done 2026-12-04 (M3b UI pending). |
+| W2 | M2 (+ M3b) | M2 started 2026-12-04 on M1's gate; M3b's correction UI follows M2 because both edit the details sheet. |
 | W3 | M4 | The money path lands alone (sequencing principle 3). |
 | W4 | M5 + M6 | AI drafting and CRM are separate surfaces; M5 needs D9, M6 needs D7. |
 | W5 | M7 + M8 | Provider integration and the runtime trigger are independent; M7 needs D5 + Q-H, M8 needs D4. |
@@ -204,6 +204,10 @@ Lane rules:
 
 ### M3 - Corrections, versions and grace delete
 
+- **Data layer done 2026-12-04** (`3bf67b4`), integrated on the testing branch:
+  version table, `correct_invoice` RPC, public version marker, grace delete,
+  1714 tests, 0 lint errors. **M3b (the operator correction UI) is pending and
+  runs after M2**, because both touch `invoice-details-sheet.tsx`.
 - Depends on D6 — **answered 2026-12-04**: the live link shows the latest
   version, superseded versions stay retrievable, buyer notification is not
   automatic, and the version marker ships with M3.

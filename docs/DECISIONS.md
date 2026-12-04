@@ -1770,3 +1770,43 @@ dependency.
 
 **Still open:** D8 rate source (confirm before M4 starts), D4, D5, D7, D9, and
 annual prices.
+
+---
+
+## 2026-12-04 — M3 integrated (data layer): versioned corrections and grace delete
+
+**Task ID:** `strategy-m3-versioned-corrections`
+
+**Result.** M3 was implemented in its own worktree/session, rebased onto the
+testing branch and fast-forwarded at `3bf67b4`. No push, no merge to `main`.
+
+- **Version trail.** `public.invoice_versions` (immutable, `unique (invoice_id,
+  version)`, workspace RLS, SELECT-only to authenticated) plus
+  `invoices.current_version` and `invoices.corrected_at`.
+- **One correction RPC.** `public.correct_invoice(uuid, text, jsonb)` —
+  `SECURITY DEFINER`, membership-checked, `SELECT … FOR UPDATE`: it
+  materialises the locked row as version N (money copied verbatim), applies a
+  whitelisted edit, appends N+1, and bumps the counter. Number, currency,
+  document type, tenant and customer link are not writable.
+- **Public marker.** `public_invoice_by_token` now returns only
+  `current_version` and `corrected_at`; `src/routes/i.$token.tsx` shows
+  "Version N / Revised". Superseded documents never reach the public route.
+- **Grace delete.** `public.grace_delete_invoice(uuid)` — issued + zero
+  `invoice_delivery_events` + no payment + inside
+  `app.invoice_grace_delete_window()` (`interval '24 hours'`); stable refusal
+  codes otherwise. Audit rows are never deleted. Draft/cancel keep the existing
+  path.
+- **Checks:** typecheck clean; **1714 passed / 97 skipped**; `pnpm check` exit 0,
+  **0 errors / 359 warnings**. Migration contract (11 tests) covers schema, RLS
+  posture, immutability, both guard flags, window parity, both RPCs, the public
+  projection and the reversible down.
+
+**Gap recorded — the correction UI is not built.** There is no operator-facing
+control to call `correct_invoice` yet, so the feature is not reachable from the
+product despite the data layer and public marker. The M3 lane deliberately left
+the details sheet alone because its autosave path is large and M2 is editing the
+same file for share controls. This becomes **M3b** and runs *after* M2
+integrates, to avoid the collision.
+
+**Not applied:** the migration remains an operator step. RLS was verified by
+contract assertions, not by executing DDL against a live database.
