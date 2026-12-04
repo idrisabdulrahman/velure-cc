@@ -115,6 +115,37 @@ describe("public invoice fiscalization projection", () => {
 		expect(JSON.stringify(mock)).not.toContain("private provider detail");
 	});
 
+	it("exposes only the current version marker on the public projection", () => {
+		const doc = {
+			id: "invoice-a",
+			token: "public-token",
+			invoiceNumber: "INV-1",
+			customerName: "Buyer",
+			currency: "NGN",
+			status: "unpaid",
+			lineItems: [],
+			total: 0,
+			balance: 0,
+			paymentAmount: 0,
+			createdAt: 1,
+			updatedAt: 1,
+			version: 3,
+			correctedAt: 1_700_000_000_000,
+		};
+		const mapped = mapPublicInvoice(doc as never);
+		expect(mapped.version).toBe(3);
+		expect(mapped.correctedAt).toBe(1_700_000_000_000);
+		// No superseded documents ride along on the public shape.
+		expect(JSON.stringify(mapped)).not.toContain("invoice_versions");
+		expect(
+			mapPublicInvoice({
+				...doc,
+				version: undefined,
+				correctedAt: undefined,
+			} as never).version,
+		).toBe(1);
+	});
+
 	it("hides legacy fiscalization artifacts publicly but never trusts compliance JSON as clearance", () => {
 		const legacyFiscalization = {
 			status: "fiscalized",

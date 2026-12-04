@@ -580,6 +580,31 @@ export function createFakeSupabase(
 				);
 				return Promise.resolve({ data: issued, error: null });
 			}
+			if (name === "correct_invoice") {
+				return Promise.resolve(
+					correctInvoiceRpc(tables, {
+						invoiceId: String(args.p_invoice_id),
+						reason: String(args.p_reason ?? ""),
+						newState: (args.p_new_state ?? {}) as Row,
+					}),
+				);
+			}
+			if (name === "grace_delete_invoice") {
+				const id = String(args.p_invoice_id);
+				const rows = tables.invoices ?? [];
+				const index = rows.findIndex((row) => row.id === id);
+				if (index === -1) {
+					return Promise.resolve({
+						data: null,
+						error: { message: "Invoice not found" },
+					});
+				}
+				rows.splice(index, 1);
+				return Promise.resolve({
+					data: { deleted: true, invoiceId: id },
+					error: null,
+				});
+			}
 			throw new Error(`fake-db: rpc "${name}" is not supported`);
 		},
 	};
@@ -612,6 +637,86 @@ function rowIsIssued(row: Row): boolean {
 		status: (row.status as string | null) ?? null,
 		lifecycle: (row.lifecycle as Record<string, unknown> | null) ?? null,
 	});
+}
+
+/**
+ * Model of `public.correct_invoice` (migration 20261204000001). It mirrors the
+ * transactional shape the data layer depends on: materialise the locked current
+ * row as its version, apply the new state, append the new version, bump
+ * `current_version`. It deliberately does NOT enforce the C2/C3 SQL guard — the
+ * fake has no triggers; the migration contract test pins that behavior.
+ */
+function correctInvoiceRpc(
+	tables: FakeTables,
+	args: { invoiceId: string; reason: string; newState: Row },
+): { data: unknown; error: unknown } {
+	const rows = tables.invoices ?? [];
+	const row = rows.find((candidate) => candidate.id === args.invoiceId);
+	if (!row) return { data: null, error: { message: "Invoice not found" } };
+	if (!rowIsIssued(row)) {
+		return {
+			data: null,
+			error: {
+				message:
+					"INVOICE_NOT_ISSUED: only issued invoices are corrected by version",
+			},
+		};
+	}
+	if (!args.reason.trim()) {
+		return {
+			data: null,
+			error: { message: "A correction reason is required" },
+		};
+	}
+	if (!tables.invoice_versions) tables.invoice_versions = [];
+	const versions = tables.invoice_versions;
+	const currentVersion = Math.max(Number(row.current_version ?? 1), 1);
+	const now = new Date().toISOString();
+	const pushVersion = (version: number, document: Row) => {
+		fakeIdSequence += 1;
+		versions.push({
+			id: `version-${fakeIdSequence}`,
+			workspace_id: row.workspace_id,
+			invoice_id: row.id,
+			version,
+			document: { ...document },
+			reason: args.reason.trim(),
+			actor_id: "fake-user",
+			actor_type: "user",
+			created_at: now,
+		});
+	};
+	if (
+		!versions.some(
+			(candidate) =>
+				candidate.invoice_id === row.id &&
+				Number(candidate.version) === currentVersion,
+		)
+	) {
+		pushVersion(currentVersion, row);
+	}
+	const newVersion = currentVersion + 1;
+	const state = args.newState;
+	Object.assign(row, {
+		customer_name: state.customer_name,
+		customer_po_number: state.customer_po_number,
+		issue_date: state.issue_date,
+		due_date: state.due_date,
+		payment_details: state.payment_details,
+		payment_link: state.payment_link,
+		notes: state.notes,
+		internal_notes: state.internal_notes,
+		template_settings: state.template_settings,
+		line_items: state.line_items,
+		compliance: state.compliance,
+		current_version: newVersion,
+		corrected_at: now,
+	});
+	pushVersion(newVersion, row);
+	return {
+		data: { version: newVersion, correctedAt: now },
+		error: null,
+	};
 }
 
 /**

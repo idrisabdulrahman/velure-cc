@@ -965,14 +965,67 @@ export type Database = {
           },
         ]
       }
+      invoice_versions: {
+        Row: {
+          actor_id: string
+          actor_type: string
+          created_at: string
+          document: Json
+          id: string
+          invoice_id: string
+          reason: string
+          version: number
+          workspace_id: string
+        }
+        Insert: {
+          actor_id: string
+          actor_type: string
+          created_at?: string
+          document: Json
+          id?: string
+          invoice_id: string
+          reason: string
+          version: number
+          workspace_id: string
+        }
+        Update: {
+          actor_id?: string
+          actor_type?: string
+          created_at?: string
+          document?: Json
+          id?: string
+          invoice_id?: string
+          reason?: string
+          version?: number
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoice_versions_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: false
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoice_versions_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       invoices: {
         Row: {
           bottom_block: Json | null
           canceled_at: string | null
           compliance: Json | null
+          corrected_at: string | null
           corrects_invoice_id: string | null
           created_at: string
           currency: string
+          current_version: number
           customer_id: string | null
           customer_name: string
           customer_po_number: string | null
@@ -1023,9 +1076,11 @@ export type Database = {
           bottom_block?: Json | null
           canceled_at?: string | null
           compliance?: Json | null
+          corrected_at?: string | null
           corrects_invoice_id?: string | null
           created_at?: string
           currency: string
+          current_version?: number
           customer_id?: string | null
           customer_name: string
           customer_po_number?: string | null
@@ -1078,9 +1133,11 @@ export type Database = {
           bottom_block?: Json | null
           canceled_at?: string | null
           compliance?: Json | null
+          corrected_at?: string | null
           corrects_invoice_id?: string | null
           created_at?: string
           currency?: string
+          current_version?: number
           customer_id?: string | null
           customer_name?: string
           customer_po_number?: string | null
@@ -2249,8 +2306,20 @@ export type Database = {
         }
         Returns: boolean
       }
+      correct_invoice: {
+        Args: {
+          p_invoice_id: string
+          p_new_state: Json
+          p_reason: string
+        }
+        Returns: Json
+      }
       current_owner_issued_invoice_count: { Args: never; Returns: number }
       custom_access_token_hook: { Args: { event: Json }; Returns: Json }
+      grace_delete_invoice: {
+        Args: { p_invoice_id: string }
+        Returns: Json
+      }
       grant_plan_entitlement: {
         Args: {
           p_owner_id: string

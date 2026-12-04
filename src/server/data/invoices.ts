@@ -17,6 +17,12 @@ import {
 	isCorrectionDocumentType,
 	type QuoteStatus,
 } from "#/features/invoices/types";
+import {
+	applyInvoiceCorrection,
+	evaluateInvoiceGraceDelete,
+	type InvoiceCorrectionPatch,
+	issuedAtForInvoice,
+} from "#/features/invoices/versions";
 import type { Database, Json } from "#/types/database.types";
 import { type InvoiceAuditWriter, recordInvoiceAudit } from "./audit-client";
 import {
@@ -206,6 +212,9 @@ export type Invoice = {
 	reminder?: Record<string, unknown>;
 	sync?: Record<string, unknown>;
 	lifecycle?: Record<string, unknown>;
+	/** M3: current version (1 until a correction) and its timestamp. */
+	version: number;
+	correctedAt?: number;
 	createdAt: number;
 	updatedAt: number;
 };
@@ -708,6 +717,8 @@ type InvoiceRow = {
 	reminder: Record<string, unknown> | null;
 	sync: Record<string, unknown> | null;
 	lifecycle: Record<string, unknown> | null;
+	current_version: number | null;
+	corrected_at: string | null;
 	created_at: string;
 	updated_at: string;
 };
@@ -768,6 +779,8 @@ export function rowToInvoiceDoc(row: InvoiceRow) {
 		reminder: row.reminder ?? undefined,
 		sync: row.sync ?? undefined,
 		lifecycle,
+		version: Number(row.current_version ?? 1),
+		correctedAt: epoch(row.corrected_at),
 		createdAt: epoch(row.created_at) ?? Date.now(),
 		updatedAt: epoch(row.updated_at) ?? Date.now(),
 	};
@@ -870,6 +883,8 @@ export function mapInvoice(invoice: any): Invoice {
 		reminder: invoice.reminder ?? defaultReminder(),
 		sync: invoice.sync ?? defaultSync(),
 		lifecycle: invoice.lifecycle ?? {},
+		version: Number(invoice.version ?? 1),
+		correctedAt: invoice.correctedAt,
 		createdAt: invoice.createdAt ?? Date.now(),
 		updatedAt: invoice.updatedAt ?? Date.now(),
 	};
@@ -939,6 +954,10 @@ export function mapPublicInvoice(invoice: Parameters<typeof mapInvoice>[0]) {
 		compliance: publicCompliance,
 		fiscalization: publicFiscalization,
 		lifecycle: mapped.lifecycle,
+		// M3: the public link exposes the CURRENT version marker only; the
+		// superseded documents stay workspace-only.
+		version: mapped.version,
+		correctedAt: mapped.correctedAt,
 		createdAt: mapped.createdAt,
 		updatedAt: mapped.updatedAt,
 	};
@@ -2717,21 +2736,36 @@ export async function reschedule(
 	return { ok: true, scheduledAt };
 }
 
-async function invoiceHasRelatedRecords(client: Supabase, invoiceId: string) {
-	for (const table of [
-		"payment_transactions",
-		"payment_charges",
-		"invoice_delivery_events",
-	] as const) {
-		const { data, error } = await client
-			.from(table)
-			.select("id")
-			.eq("invoice_id", invoiceId)
-			.limit(1);
-		if (error) throw error;
-		if (data && data.length > 0) return true;
+async function tableHasInvoiceRow(
+	client: Supabase,
+	table: "payment_transactions" | "payment_charges" | "invoice_delivery_events",
+	invoiceId: string,
+) {
+	const { data, error } = await client
+		.from(table)
+		.select("id")
+		.eq("invoice_id", invoiceId)
+		.limit(1);
+	if (error) throw error;
+	return Boolean(data && data.length > 0);
+}
+
+async function invoiceHasPaymentRecords(client: Supabase, invoiceId: string) {
+	if (await tableHasInvoiceRow(client, "payment_transactions", invoiceId)) {
+		return true;
 	}
-	return false;
+	return tableHasInvoiceRow(client, "payment_charges", invoiceId);
+}
+
+async function invoiceHasDeliveryEvents(client: Supabase, invoiceId: string) {
+	return tableHasInvoiceRow(client, "invoice_delivery_events", invoiceId);
+}
+
+async function invoiceHasRelatedRecords(client: Supabase, invoiceId: string) {
+	return (
+		(await invoiceHasPaymentRecords(client, invoiceId)) ||
+		(await invoiceHasDeliveryEvents(client, invoiceId))
+	);
 }
 
 function invoiceHasExternalHistory(invoice: any) {
@@ -2748,34 +2782,104 @@ function invoiceHasExternalHistory(invoice: any) {
 	);
 }
 
-function cleanupSummary(invoice: any, action: "hard-delete" | "archive") {
+function cleanupSummary(
+	invoice: any,
+	action: "hard-delete" | "archive",
+	decision: {
+		allowed: boolean;
+		code: string;
+		message: string;
+	},
+	graceRpc: boolean,
+) {
 	return {
 		id: invoice.id,
 		invoiceNumber: invoice.invoiceNumber,
 		customerName: invoice.customerName,
 		status: getDerivedInvoiceStatus(invoice),
+		// `issued` here means "must pass the grace-delete RPC", not merely the
+		// C2/C3 predicate: draft/canceled rows use the normal delete even when a
+		// historical delivered_at makes `invoice_is_issued` true.
+		issued: graceRpc,
 		action,
+		code: decision.code,
+		message: decision.message,
 	};
 }
 
+/**
+ * M3 — the ONE hard-delete guard every invoice delete path shares.
+ *
+ * Drafts and canceled invoices without external history keep their existing
+ * removal path. An issued invoice may only be hard-deleted when it was never
+ * delivered, carries no payment, and is inside the single grace window. Every
+ * other case is archived (soft-canceled), never erased.
+ */
 async function cleanupPlanForInvoice(client: Supabase, invoice: any) {
-	const hasRelatedRecords = await invoiceHasRelatedRecords(client, invoice.id);
-	// Belt and braces: `isInvoiceIssued` (the C2/C3 lock predicate, mirrored
-	// from public.invoice_is_issued) joins the broader external-history scan
-	// so no issued row can ever be routed to hard-delete.
-	const hasExternalHistory =
-		hasRelatedRecords ||
-		invoiceHasExternalHistory(invoice) ||
-		isInvoiceIssued(invoice);
+	const status = getDerivedInvoiceStatus(invoice);
 
-	if (
-		["draft", "canceled"].includes(getDerivedInvoiceStatus(invoice)) &&
-		!hasExternalHistory
-	) {
-		return cleanupSummary(invoice, "hard-delete");
+	// A draft or canceled row is removable outright only while it is untouched;
+	// otherwise it is archived. This path deliberately precedes the issued
+	// predicate so a canceled invoice that once had a delivered_at is not
+	// dragged into the grace RPC.
+	if (["draft", "canceled"].includes(status)) {
+		const hasExternalHistory =
+			(await invoiceHasRelatedRecords(client, invoice.id)) ||
+			invoiceHasExternalHistory(invoice);
+		const decision = evaluateInvoiceGraceDelete({
+			issued: false,
+			status,
+			delivered: false,
+			hasPayments: hasExternalHistory,
+			issuedAt: issuedAtForInvoice(invoice),
+			now: Date.now(),
+		});
+		return cleanupSummary(
+			invoice,
+			hasExternalHistory ? "archive" : "hard-delete",
+			decision,
+			false,
+		);
 	}
 
-	return cleanupSummary(invoice, "archive");
+	if (!isInvoiceIssued(invoice)) {
+		// A non-draft, non-canceled row that never left the tenant is still
+		// archived on request (the pre-M3 behavior); it is not erasable.
+		const decision = evaluateInvoiceGraceDelete({
+			issued: false,
+			status,
+			delivered: false,
+			hasPayments: false,
+			issuedAt: issuedAtForInvoice(invoice),
+			now: Date.now(),
+		});
+		return cleanupSummary(invoice, "archive", decision, false);
+	}
+
+	// The delivery evidence for the grace rule is the `invoice_delivery_events`
+	// row alone (the M3 decision). A marked-sent invoice whose email never
+	// recorded an event is still never-delivered and stays eligible.
+	const delivered = await invoiceHasDeliveryEvents(client, invoice.id);
+	const hasPayments =
+		(await invoiceHasPaymentRecords(client, invoice.id)) ||
+		legacyPaymentAmount(invoice, invoiceAmount(invoice)) > 0 ||
+		Boolean(invoice.paidAt) ||
+		Boolean(invoice.paymentReference);
+	const decision = evaluateInvoiceGraceDelete({
+		issued: true,
+		status,
+		delivered,
+		hasPayments,
+		issuedAt: issuedAtForInvoice(invoice),
+		now: Date.now(),
+	});
+
+	return cleanupSummary(
+		invoice,
+		decision.allowed ? "hard-delete" : "archive",
+		decision,
+		true,
+	);
 }
 
 async function cleanupPreviewForIds(
@@ -2817,6 +2921,32 @@ async function cleanupPreviewForIds(
 	return { hardDelete, archive, blocked };
 }
 
+/**
+ * The ONE execution point for a hard delete. Issued rows go through the
+ * `grace_delete_invoice` RPC, which re-checks the grace window, delivery
+ * evidence and payments under a row lock; drafts and canceled invoices use the
+ * normal delete. `plan.issued` comes from the same guard that routed it here.
+ */
+async function hardDeleteInvoice(
+	client: Supabase,
+	plan: { id: string; issued: boolean },
+	workspaceId: string,
+) {
+	if (!plan.issued) {
+		const { error } = await client
+			.from("invoices")
+			.delete()
+			.eq("id", plan.id)
+			.eq("workspace_id", workspaceId);
+		if (error) throw error;
+		return;
+	}
+	const { error } = await client.rpc("grace_delete_invoice", {
+		p_invoice_id: plan.id,
+	});
+	if (error) throw new Error(error.message);
+}
+
 export async function remove(
 	client: Supabase,
 	userId: string,
@@ -2839,26 +2969,174 @@ export async function remove(
 				message: "Blocked: issued invoices cannot be deleted; cancel instead.",
 			});
 		}
-		throw new Error("Only untouched draft invoices can be hard deleted.");
+		throw new Error(
+			`${plan.code}: Only untouched draft invoices can be hard deleted. ${plan.message}`,
+		);
 	}
 
-	const { error } = await client
-		.from("invoices")
-		.delete()
-		.eq("id", id)
-		.eq("workspace_id", workspaceId);
-	if (error) throw error;
+	await hardDeleteInvoice(client, plan, workspaceId);
 	await recordInvoiceAudit(client, userId, {
 		action: "invoice.delete",
 		// The row is gone: the audit route resolves an `invoice` entry's
 		// resourceId in the caller's workspace and would answer 404 for a
 		// deleted id (tenancy check), so the identity travels in the payload.
 		resourceId: null,
-		before: { id, invoiceNumber: invoice.invoiceNumber },
+		before: {
+			id,
+			invoiceNumber: invoice.invoiceNumber,
+			issued: plan.issued,
+			code: plan.code,
+		},
 		after: null,
-		message: "Hard deleted an untouched draft invoice.",
+		message: plan.issued
+			? "Hard deleted a never-delivered issued invoice inside the grace window."
+			: "Hard deleted an untouched draft invoice.",
 	});
 	return { ok: true };
+}
+
+export type InvoiceCorrectionInput = InvoiceCorrectionPatch & {
+	id: string;
+	reason: string;
+};
+
+/**
+ * M3 — correct an issued invoice in place by creating a new version.
+ *
+ * The pre-edit document is snapshotted and the edit is applied inside ONE
+ * `correct_invoice` RPC (see the migration): a partial write is impossible and
+ * the superseded money is preserved verbatim. No buyer notification is sent
+ * here — a correction is silent by design (D6).
+ */
+export async function correctInvoice(
+	client: Supabase,
+	userId: string,
+	args: InvoiceCorrectionInput,
+): Promise<{ version: number; correctedAt: number }> {
+	const workspaceId = await resolveActiveWorkspaceId(client, userId);
+	if (!workspaceId) throw new Error("No active workspace.");
+	const current = await getById(client, userId, args.id);
+	if (!current) throw new Error("Invoice not found.");
+	const reason = args.reason?.trim();
+	if (!reason) throw new Error("A correction reason is required.");
+
+	if (!isInvoiceIssued(current)) {
+		await recordInvoiceAudit(client, userId, {
+			action: "invoice.edit",
+			resourceId: args.id,
+			before: current,
+			after: args,
+			message: "Blocked: only issued invoices are corrected by version.",
+		});
+		throw new Error(
+			"INVOICE_NOT_ISSUED: only issued invoices can be corrected by version.",
+		);
+	}
+	if ((current.documentType ?? "standard") !== "standard") {
+		throw new Error(
+			"Only standard invoices are corrected in place; use a credit or debit note.",
+		);
+	}
+
+	// The data-layer `Invoice` and the feature `InvoiceRecord` describe the same
+	// document; the adapter only widens a couple of editor-typed fields.
+	const next = applyInvoiceCorrection(
+		current as unknown as Parameters<typeof applyInvoiceCorrection>[0],
+		args,
+	);
+	if (!next.compliance) {
+		throw new Error("The invoice has no compliance snapshot to correct.");
+	}
+
+	const { data, error } = await client.rpc("correct_invoice", {
+		p_invoice_id: args.id,
+		p_reason: reason,
+		p_new_state: {
+			customer_name: next.customerName,
+			customer_po_number: next.customerPoNumber ?? null,
+			issue_date: next.issueDate,
+			due_date: next.dueDate,
+			payment_details: next.paymentDetails ?? null,
+			payment_link: next.paymentLink ?? null,
+			notes: (next.notes ?? null) as Json,
+			internal_notes: next.internalNotes ?? null,
+			template_settings: (next.templateSettings ?? null) as Json,
+			line_items: next.lineItems as unknown as Json,
+			// A correction can edit tax data, but the fiscalization snapshot
+			// stays server-owned (same boundary as `save`).
+			compliance: stripClientFiscalization(
+				next.compliance as unknown as Record<string, unknown>,
+			) as unknown as Json,
+		},
+	});
+	if (error) throw new Error(error.message);
+
+	const payload = data as { version?: number; correctedAt?: string } | null;
+	const version = Number(payload?.version ?? current.version + 1);
+	const parsedCorrectedAt = payload?.correctedAt
+		? Date.parse(payload.correctedAt)
+		: Number.NaN;
+	const correctedAt = Number.isFinite(parsedCorrectedAt)
+		? parsedCorrectedAt
+		: Date.now();
+
+	await recordInvoiceAudit(client, userId, {
+		action: "invoice.correct",
+		resourceId: args.id,
+		before: { version: current.version },
+		after: { version, reason },
+		message: `Corrected invoice to version ${version}: ${reason}`,
+	});
+
+	return { version, correctedAt };
+}
+
+export type InvoiceVersionSummary = {
+	version: number;
+	reason: string;
+	actorId: string;
+	actorType: "user" | "system";
+	createdAt: number;
+	invoice: Invoice;
+};
+
+/**
+ * Every stored version of one invoice, newest first. Reads are RLS-scoped to
+ * the caller's active workspace; superseded documents never reach the public
+ * surface. The stored `document` is the full raw snapshot, so its money is
+ * exactly what the buyer saw at that version.
+ */
+export async function listInvoiceVersions(
+	client: Supabase,
+	userId: string,
+	invoiceId: string,
+): Promise<InvoiceVersionSummary[]> {
+	const workspaceId = await resolveActiveWorkspaceId(client, userId);
+	if (!workspaceId) return [];
+	const { data, error } = await client
+		.from("invoice_versions")
+		.select("version, reason, actor_id, actor_type, document, created_at")
+		.eq("invoice_id", invoiceId)
+		.eq("workspace_id", workspaceId)
+		.order("version", { ascending: false });
+	if (error) throw error;
+	return (
+		(data ?? []) as unknown as Array<{
+			version: number;
+			reason: string;
+			actor_id: string;
+			actor_type: "user" | "system";
+			document: InvoiceRow;
+			created_at: string;
+		}>
+	).map((row) => ({
+		version: Number(row.version),
+		reason: row.reason,
+		actorId: row.actor_id,
+		actorType: row.actor_type,
+		createdAt: epoch(row.created_at) ?? 0,
+		invoice: mapInvoice(rowToInvoiceDoc(row.document)),
+	}));
 }
 
 export async function previewBulkCleanup(
@@ -2886,21 +3164,23 @@ export async function bulkDeleteOrArchive(
 	const now = Date.now();
 
 	for (const item of preview.hardDelete) {
-		const { error } = await client
-			.from("invoices")
-			.delete()
-			.eq("id", item.id)
-			.eq("workspace_id", workspaceId);
-		if (error) throw error;
+		await hardDeleteInvoice(client, item, workspaceId);
 		// C3: every hard delete leaves an audit row. `resourceId` stays null —
 		// the row is gone, and the audit route refuses to reference invoices
 		// it can no longer resolve in the caller's workspace (404).
 		await recordInvoiceAudit(client, userId, {
 			action: "invoice.delete",
 			resourceId: null,
-			before: { id: item.id, invoiceNumber: item.invoiceNumber },
+			before: {
+				id: item.id,
+				invoiceNumber: item.invoiceNumber,
+				issued: item.issued,
+				code: item.code,
+			},
 			after: null,
-			message: "Hard deleted an untouched draft invoice (bulk cleanup).",
+			message: item.issued
+				? "Hard deleted a never-delivered issued invoice inside the grace window (bulk cleanup)."
+				: "Hard deleted an untouched draft invoice (bulk cleanup).",
 		});
 	}
 
@@ -3035,17 +3315,12 @@ export async function deleteEmptyDrafts(
 	for (const invoice of rows) {
 		if (invoice.deletedAt || invoiceAmount(invoice) > 0) continue;
 		const plan = await cleanupPlanForInvoice(client, invoice);
-		if (plan.action === "hard-delete") candidates.push(invoice);
+		if (plan.action === "hard-delete") candidates.push(plan);
 		if (candidates.length >= 200) break;
 	}
 
-	for (const invoice of candidates) {
-		const { error } = await client
-			.from("invoices")
-			.delete()
-			.eq("id", invoice.id)
-			.eq("workspace_id", workspaceId);
-		if (error) throw error;
+	for (const candidate of candidates) {
+		await hardDeleteInvoice(client, candidate, workspaceId);
 	}
 
 	if (candidates.length > 0) {

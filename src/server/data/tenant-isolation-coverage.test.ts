@@ -202,6 +202,12 @@ const CLASSIFICATIONS: Record<string, Classification> = {
 	saveDraftSettings: "app-scoped",
 	saveTemplateDefaults: "app-scoped",
 	updateStatus: "app-scoped",
+	// M3: the correction RPC and the version listing both resolve the caller's
+	// active workspace with the user-scoped client; the RPC re-checks
+	// membership from the JWT, and the listing is workspace-filtered on top of
+	// the `invoice_versions` member RLS policy.
+	correctInvoice: "app-scoped",
+	listInvoiceVersions: "app-scoped",
 	// B2 leave-Draft gates: workspace id resolved from the verified session,
 	// customer lookup scoped to that workspace (resolveActiveWorkspaceId)
 	assertCustomerForIssueTransition: "app-scoped",

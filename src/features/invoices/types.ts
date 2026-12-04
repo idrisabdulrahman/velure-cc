@@ -176,6 +176,9 @@ export type InvoiceRecord = {
 	reminder?: ReminderSnapshot;
 	sync?: InvoiceSyncSnapshot;
 	lifecycle?: LifecycleSnapshot;
+	/** M3: the current version (1 until a correction) and its timestamp. */
+	version?: number;
+	correctedAt?: number;
 	createdAt: number;
 	updatedAt: number;
 };

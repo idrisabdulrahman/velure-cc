@@ -20,6 +20,7 @@ import {
 import { buildInvoiceShareLinks } from "#/features/invoices/share-links";
 import type { InvoiceRecord } from "#/features/invoices/types";
 import { INVOICE_DOCUMENT_TYPE_LABELS } from "#/features/invoices/types";
+import { publicInvoiceVersion } from "#/features/invoices/versions";
 import { getInvoicePaymentReference } from "#/lib/invoice-document/payment-reference";
 import { HtmlTemplate } from "#/lib/invoice-document/templates/html";
 import type {
@@ -362,6 +363,10 @@ function PublicInvoicePage() {
 			balance: invoice.balance,
 			paymentAmount: invoice.paymentAmount,
 		});
+	// M3: the live link shows the current version only, with a visible marker a
+	// buyer's saved copy can be reconciled against. Superseded versions are
+	// never exposed here.
+	const publicVersion = publicInvoiceVersion(invoice);
 	const invoiceFacts = [
 		{ label: "Invoice no", value: invoice.invoiceNumber },
 		{
@@ -369,7 +374,19 @@ function PublicInvoicePage() {
 			value: formatInvoiceDate(invoice.issueDate, invoice.dateFormat),
 		},
 		{ label: "Due", value: dueDateLabel },
+		{ label: "Version", value: `Version ${publicVersion.version}` },
 		{ label: primaryAmountLabel, value: money(primaryAmountValue) },
+		...(publicVersion.correctedAt
+			? [
+					{
+						label: "Revised",
+						value: formatInvoiceDate(
+							new Date(publicVersion.correctedAt).toISOString().slice(0, 10),
+							invoice.dateFormat,
+						),
+					},
+				]
+			: []),
 	];
 	// With no online collection the manual claim *is* the primary action; with
 	// one, "I've paid" steps back so the panel keeps a single accent.

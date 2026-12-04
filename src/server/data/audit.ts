@@ -72,6 +72,9 @@ export const INVOICE_AUDIT_ACTIONS = [
 	// invoice.edit; the DB CHECK grows in lockstep (migration
 	// 20261020000002, whose down re-adds the old five-action set NOT VALID).
 	"invoice.delete",
+	// M3: a versioned in-place correction is its own action; the DB CHECK
+	// grows in lockstep (migration 20261204000001_invoice_versions.sql).
+	"invoice.correct",
 ] as const;
 
 export type InvoiceAuditAction = (typeof INVOICE_AUDIT_ACTIONS)[number];

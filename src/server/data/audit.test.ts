@@ -234,13 +234,13 @@ describe("audit row construction", () => {
 	});
 
 	it("keeps every action inside the DB check constraint list", () => {
-		// WP8 (20261020000002) restates the COMPLETE current action set of the
-		// invoice_audit_log CHECK; the base G1 migration (20261016000000)
-		// only carries the original five, so the taxonomy must be validated
-		// against the migration that supersedes it.
+		// Each migration that grows the taxonomy restates the COMPLETE current
+		// action set of the invoice_audit_log CHECK. M3 (20261204000001) is the
+		// latest: it carries every action since G1 (20261016000000) plus
+		// `invoice.correct`, so the taxonomy is validated against it.
 		const migration = readFileSync(
 			new URL(
-				"../../../supabase/migrations/20261020000002_einvoice_c3_audit_action_delete.sql",
+				"../../../supabase/migrations/20261204000001_invoice_versions.sql",
 				import.meta.url,
 			),
 			"utf8",
