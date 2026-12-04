@@ -133,7 +133,7 @@ local integration branch.
 | W1 | M1 + M3 | M1 done 2026-12-04; M3 data layer done 2026-12-04 (M3b UI pending). |
 | W2 | M2 (+ M3b) | M2 done 2026-12-04. Next: M3b (correction UI) + M4 (money). |
 | W3 | M3b + M4 | Done 2026-12-04. M1–M4 all integrated on the testing branch. |
-| W4 | M5 + M6a | Started 2026-12-04 on the D9/D7 defaults (author said "go"). M6a is the pipeline-first slice. |
+| W4 | M5 + M6a | M5 done 2026-12-05; M6a (pipeline-first) in flight on the D7 default. |
 | W5 | M7 + M8 | Provider integration and the runtime trigger are independent; M7 needs D5 + Q-H, M8 needs D4. |
 
 Lane rules:
@@ -241,6 +241,11 @@ Lane rules:
 
 ### M5 - AI drafting and opt-in auto-apply
 
+- **Done 2026-12-05** (`21b7175`, integrated): Workers AI
+  (`@cf/meta/llama-3.2-1b-instruct`), owner opt-in **off by default**, drafts
+  only, issued documents refused, strict parse so AI cannot set money/numbering/
+  compliance, labelled and undoable. 1834 tests, 0 errors. No live AI call;
+  migration not applied.
 - Depends on D9 (provider, data handling).
 - AI drafts line items and proposes prices and tax; auto-apply is a per-workspace
   owner opt-in, off by default, always labelled and reversible, and never runs on

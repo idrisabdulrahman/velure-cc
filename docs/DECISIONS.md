@@ -1949,3 +1949,34 @@ Both lanes are open in their own worktrees/sessions. Prompt trails:
 `prompts/strategy-m5-ai-drafting.md`, `prompts/strategy-m6a-pipeline.md`.
 
 **Still open:** D4, D5 (+ Q-H), annual prices.
+
+---
+
+## 2026-12-05 — M5 integrated: AI drafting behind an owner opt-in
+
+**Task ID:** `strategy-m5-ai-drafting`
+
+**Result.** Implemented in its own worktree/session, rebased and fast-forwarded
+at `21b7175`. No push, no merge to `main`.
+
+- Model `@cf/meta/llama-3.2-1b-instruct` (smallest on the Workers AI free
+  allowance), read from the `AI` binding; **no billing enabled** and **no live AI
+  call was made**, so draft quality and Neurons-per-draft are unverified.
+- `src/server/ai/drafting.ts` refuses non-drafts with `AI_DRAFT_ISSUED`; a strict
+  zod parse discards invalid items and strips unknown keys, so totals, numbering
+  and compliance values **cannot survive** the parse. Provider failure, missing
+  binding and allowance exhaustion collapse to one typed
+  `AI_DRAFTING_UNAVAILABLE`.
+- `src/server/ai/gate.ts` reuses M1's `requireCapability` for the Pro
+  `ai_drafting` capability; `opt-in.ts` is owner-scoped and **default off**.
+- Routes `POST /api/ai/draft` and `GET|POST /api/ai/opt-in`; the UI panel renders
+  only when opted in and labels each suggestion (`AI · provider · model · time`)
+  with per-item add/undo.
+- Migration `20261204000004_ai_drafting_optin.sql` adds
+  `workspaces.ai_drafting_opt_in boolean not null default false` — reversible,
+  **not applied**.
+- Checks: typecheck clean; **1834 passed / 97 skipped**; `pnpm check` 0 errors /
+  360 warnings; `pnpm build` green; `wrangler types` emits `AI: Ai`.
+
+**Note.** The binding is inert until an operator deploys; M5 ran alongside M6a,
+so the integrator regenerates `src/routeTree.gen.ts` once after both land.
