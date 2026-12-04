@@ -1509,3 +1509,65 @@ below this one.
 answers to D1–D3, approval of the milestone order in `docs/strategy/PLAN.md`,
 and the baseline metrics (current test count, sign-in CPU, sweep cost per tick).
 No product code, schema, migration, pricing copy or tier change was made.
+
+---
+
+## 2026-12-04 — D1–D3 answered: Free / Starter / Pro, with honest gating
+
+**Task ID:** `strategy-m1-entitlement-tiers` (M0 answers)
+
+**Question.** The M0 register recorded D1–D9 as questions with defaults. The
+author was asked for the three that gate the first product slice.
+
+**Answer (author, 2026-12-04).** "From D1–D3 go with your defaults." The
+register's defaults are therefore the decisions:
+
+- **D1 — tier boundaries.** Free keeps create/preview/issue under the existing
+  14-day + 10-invoice trial. Pro adds delivery, wider team roles,
+  multi-currency, AI drafting and CRM.
+- **D2 — pricing shape.** Keep the recorded Pro price (₦12,000/month or
+  ₦115,200/year) and add a Starter tier that gates delivery only.
+- **D3 — the second tier.** Called **Starter** (working label), gating delivery
+  only; Pro keeps delivery plus wider team roles and the rest of D1.
+
+**Resulting tier model.**
+
+| Tier | Entry | Delivery | Wider team roles | Multi-currency, AI drafting, CRM |
+| --- | --- | --- | --- | --- |
+| Free | trial or lapsed | no | no | no |
+| Starter | paid | yes | no | no |
+| Pro | paid | yes | yes | reserved to Pro (see honesty note) |
+| Internal | operator / CI | yes | yes | yes |
+
+**Consequences recorded with the answer.**
+
+- **Starter's price is still open.** D2's default fixes the shape, not the
+  number, and the author has not given one. Starter is modelled in the
+  entitlement layer but must not be offered in checkout or named with a price
+  in pricing copy until the author sets it. This is a follow-up question, not a
+  licence to invent a number.
+- **Unbuilt Pro capabilities are reserved, not advertised.** The vision forbids
+  stating a capability or a limit before it is enforced (*Honesty*, *Cheap by
+  default*). Multi-currency, AI drafting and CRM may be reserved to Pro in the
+  entitlement model, but no pricing page, plan panel or marketing copy may
+  claim them until each ships. This follows the 2026-10-29 T5 precedent
+  (unbuilt Growth features labelled, never sold).
+- **"Wider team roles" means non-owner members.** Today the owner invites a
+  read-only `viewer` through `POST /api/workspace/members` (roles are
+  `owner` / `member` / `viewer`). Free and Starter workspaces become
+  owner-only for invitations once the gate lands in M1; Pro keeps them.
+- **Trial accounts are Free-tier for capability purposes.** The answer gives
+  delivery to Starter and Pro, so a trial account can create, preview and issue
+  but not deliver. M2 must state the upgrade prompt and decide any temporary
+  trial access to delivery; that is an M2 UX decision, not a change to D1.
+- **Existing Pro grants are preserved.** The live model is one plan
+  (`PRO_PLAN.id = "pro"`); adding `starter` extends
+  `account_entitlements.plan` and the grant path, and must not rewrite an
+  existing row's plan or paid period.
+- **Delivery enforcement is M2.** M1 ships the tier model and the one
+  capability helper; M2 applies it to the public link, the emailed invoice and
+  the hosted PDF.
+
+**Still open:** D4–D9 (unchanged), the Starter price, approval of the milestone
+order in `docs/strategy/PLAN.md`, and the baseline metrics. No product code,
+schema, migration, pricing copy or tier change was made by this entry.

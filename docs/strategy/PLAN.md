@@ -4,7 +4,7 @@ How to carry the approved vision in `STRATEGY.md` from a document to shipped
 work. The vision is the acceptance policy; this plan is the sequence. Governance
 is `AGENTS.md` and it wins over this file.
 
-Status: draft for the author to approve
+Status: draft for the author to approve (D1–D3 answered 2026-12-04)
 Date: 2026-12-04
 Branch: `feat/strategy` (local only, unrelated to any worktree)
 
@@ -67,6 +67,28 @@ multi-tier pricing that gates delivery and team roles; versioned corrections;
 per-invoice currency; AI drafting behind an opt-in; a customer pipeline into a
 CRM; and a real NRS integration behind an experimental, everywhere-labelled flag.
 
+## Priority map (vision principle → work → decision)
+
+Priority is risk-adjusted: the vision's order of care, sequenced so the cheapest
+reversible step lands first and the money path is never widened in the same
+slice as a feature.
+
+| Rank | Vision principle | Work package | Milestone | Decisions |
+| --- | --- | --- | --- | --- |
+| P0 | The acceptance policy itself | Record decisions, capture baseline, approve order | M0 | D1–D9 |
+| P1 | Tenant-safe by construction + Cheap by default | Tier model and one capability gate; delivery surfaces gated | M1–M2 | D1–D3 |
+| P2 | Corrections, history and never hostage | Versioned correction and grace delete | M3 | D6 |
+| P3 | One authority for money | Per-invoice currency and live rate at issue | M4 | D8 |
+| P4 | Honesty, evidence and a trail | Labelled AI drafting behind an owner opt-in | M5 | D9 |
+| P5 | Scope: first contact to paid invoice | CRM pipeline, contacts/timeline, then sequences | M6 | D7 |
+| P6 | Nigerian-first, accountant-ready | Real NRS provider behind an experimental flag | M7 | D5, Q-H |
+| P7 | Cheap by default, and it says so | Paid-runtime trigger and hard automation ceiling | M8 | D4 |
+
+Why money is P3 and not P0: the vision gives money the highest care, which is
+exactly why it is not bundled. The existing single authority stays untouched
+until the tier gate (P1) and the versioned trail (P2) are in place; then the
+currency change lands alone, behind its own tests.
+
 ## Sequencing principles
 
 1. Decision before code. A milestone starts only when its decisions are recorded.
@@ -91,7 +113,8 @@ CRM; and a real NRS integration behind an experimental, everywhere-labelled flag
 
 ### M1 - Multi-tier entitlement and gated capability
 
-- Depends on D1 (tier boundaries) and D2 (pricing).
+- Depends on D1 (tier boundaries) and D2 (pricing) — **answered 2026-12-04**.
+  The Starter price is still open, so Starter is modelled but not offered.
 - Extend the existing `account_entitlements` model from one plan to tiers; keep
   the read-only expiry behaviour and the trial cap.
 - Gate the two premium capabilities the vision names: delivery and wider team
@@ -177,23 +200,30 @@ CRM; and a real NRS integration behind an experimental, everywhere-labelled flag
   the decision is recorded before any plan change.
 - Cost: the one milestone that may add cost; stop-and-ask.
 
-## Open decisions (record in docs/DECISIONS.md, question plus default)
+## Open decisions (recorded in docs/DECISIONS.md)
 
-- D1 Tier boundaries: which capabilities sit in each tier. Default: free keeps
-  create/preview/issue under the existing trial cap; Pro adds delivery, team
-  roles, multi-currency, AI and CRM.
-- D2 Pricing shape and numbers: keep the current Pro price, add a cheaper tier,
-  or usage-based. Default: keep Pro, add a starter tier that gates delivery only.
-- D3 What the second tier is called and what it gates.
+**Answered 2026-12-04 ("go with your defaults"), recorded in
+`docs/DECISIONS.md`:** D1 tier boundaries, D2 pricing shape, D3 the second
+tier. The result is **Free / Starter / Pro**: Free keeps create/preview/issue
+under the trial cap, Starter adds delivery, Pro adds delivery, wider team roles
+and the capabilities reserved by D1. The **Starter price is still open** —
+Starter is modelled but not offered or priced until the author sets it, and
+unbuilt Pro capabilities are reserved rather than advertised (vision honesty;
+2026-10-29 T5 precedent).
+
+Still open:
+
 - D4 Paid-runtime trigger: returning paying customers versus a reliability floor.
   Default: a reliability breach in sign-in or the sweep, or N returning paying
-  customers, whichever comes first.
-- D5 NRS provider and its production process, and the WHT mapping.
+  customers, whichever comes first. N is unset.
+- D5 NRS provider and its production process, and the WHT mapping (Q-H).
 - D6 Versioned-correction UX: does the live link always show the latest version,
   and are buyers notified of a correction.
 - D7 CRM depth: pipeline only, or pipeline plus contacts plus sequences.
 - D8 Currencies to support, the live-rate source, rounding, and tax treatment.
 - D9 AI provider, data sent, retention, and the opt-in default.
+- Starter price: the author's number, required before Starter is sold or
+  named with a price.
 
 ## Risks
 
