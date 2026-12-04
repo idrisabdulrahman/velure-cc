@@ -49,5 +49,12 @@
 				"script_name": "invoicly-password-hasher"
 			}
 		]
+	},
+	// M5: Workers AI binding for AI drafting. Server-side only, reached as
+	// `globalThis.__env__.AI` (see `src/server/ai/drafting.ts`); the smallest
+	// text model is used and the daily free allowance is the only budget. No
+	// paid plan, no key, and the binding is inert until deployed.
+	"ai": {
+		"binding": "AI"
 	}
 }

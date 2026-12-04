@@ -554,6 +554,9 @@ export function createFakeSupabase(
 	tables: FakeTables,
 	options: Readonly<{ onFrom?: (table: string) => void }> = {},
 ): FakeSupabase {
+	// M5: the distributed fixed-window limiter, modelled per fake client so a
+	// route test can exercise the allow/deny boundary without a database.
+	const rateWindows = new Map<string, number>();
 	const client = {
 		from(table: string) {
 			options.onFrom?.(table);
@@ -609,6 +612,20 @@ export function createFakeSupabase(
 				return Promise.resolve(
 					mintInvoiceTokenRpc(tables, String(args.p_invoice_id)),
 				);
+			}
+			if (name === "consume_public_rate_limit") {
+				// Mirror of `public.consume_public_rate_limit`: a fixed-window
+				// counter keyed by (key_hash, window_start). `input_key_hash` is
+				// already a hash in the caller, so the raw identifier never lands
+				// here either.
+				const key = `${String(args.input_key_hash)}:${String(args.input_window_start)}`;
+				const limit = Number(args.input_limit);
+				const count = rateWindows.get(key) ?? 0;
+				if (count >= limit) {
+					return Promise.resolve({ data: false, error: null });
+				}
+				rateWindows.set(key, count + 1);
+				return Promise.resolve({ data: true, error: null });
 			}
 			throw new Error(`fake-db: rpc "${name}" is not supported`);
 		},

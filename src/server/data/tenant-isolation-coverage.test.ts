@@ -567,6 +567,13 @@ const API_DIR = join(import.meta.dirname, "..", "..", "routes", "api");
  * in `src/routes/api/-tenant-isolation.test.ts`.
  */
 const ROUTE_CLASSIFICATIONS: Record<string, Classification> = {
+	// M5: identity + active workspace from the verified session; the workspace
+	// owner's Pro capability and the workspace opt-in are checked server-side,
+	// and any non-draft invoice is refused before a provider call.
+	"ai/draft.ts": "session",
+	// M5: per-workspace AI drafting opt-in. Identity from the verified session;
+	// the write is owner-only (resolved server-side).
+	"ai/opt-in.ts": "session",
 	"auth/$.ts": "session",
 	"auth/$first/$second.ts": "session",
 	"auth/supabase-session.ts": "session",

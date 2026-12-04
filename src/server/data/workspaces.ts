@@ -71,6 +71,12 @@ export type InvoiceWorkspaceSettings = WorkspaceContext & {
 	remindersEnabled: boolean;
 	supplierProfileStatus: string;
 	supplierProfileIssues: string[];
+	/**
+	 * M5: whether the workspace owner has enabled AI drafting. Off by default;
+	 * the server route re-reads the stored value and is the authority, this is
+	 * only what the builder renders from.
+	 */
+	aiDraftingOptIn: boolean;
 };
 
 export async function getInvoiceWorkspaceSettings(
@@ -82,7 +88,7 @@ export async function getInvoiceWorkspaceSettings(
 	const { data, error } = await client
 		.from("workspaces")
 		.select(
-			"phone, address, address_street, address_lga, address_state, website, base_currency, country_code, default_payment_terms_days, default_payment_link, logo_url, payment_details, tax_id, rc_number, seller_tax_status, tax_rule_set_version, invoice_template_defaults, reminder_signature, reminders_enabled, supplier_profile_status, supplier_profile_issues",
+			"phone, address, address_street, address_lga, address_state, website, base_currency, country_code, default_payment_terms_days, default_payment_link, logo_url, payment_details, tax_id, rc_number, seller_tax_status, tax_rule_set_version, invoice_template_defaults, reminder_signature, reminders_enabled, supplier_profile_status, supplier_profile_issues, ai_drafting_opt_in",
 		)
 		.eq("id", context.workspaceId)
 		.maybeSingle();
@@ -116,6 +122,7 @@ export async function getInvoiceWorkspaceSettings(
 		supplierProfileIssues: Array.isArray(data.supplier_profile_issues)
 			? (data.supplier_profile_issues as string[])
 			: [],
+		aiDraftingOptIn: data.ai_drafting_opt_in === true,
 	};
 }
 

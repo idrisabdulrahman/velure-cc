@@ -24,6 +24,7 @@ import { PanelLoader } from "#/components/ui/panel-loader";
 import { Textarea } from "#/components/ui/textarea";
 import { toast } from "#/components/ui/use-toast";
 import { canConfirmAccountDeletion } from "#/features/account/deletion-confirmation";
+import { AiDraftingSettingsPanel } from "#/features/ai/ai-drafting-settings";
 import { NIGERIA_TAX_RULE_SET_VERSION } from "#/features/compliance/nigeria";
 import {
 	composeSupplierAddress,
@@ -1034,6 +1035,8 @@ function SettingsPage() {
 					<PlanPanel />
 				</div>
 			</Panel>
+
+			<AiDraftingSettingsPanel />
 
 			<Panel title="Backup and tax notes">
 				<div className="grid gap-3 sm:grid-cols-2">

@@ -2080,6 +2080,7 @@ export type Database = {
           address_lga: string | null
           address_state: string | null
           address_street: string | null
+          ai_drafting_opt_in: boolean
           atrs: Json | null
           base_currency: string
           country_code: string
@@ -2119,6 +2120,7 @@ export type Database = {
           address_lga?: string | null
           address_state?: string | null
           address_street?: string | null
+          ai_drafting_opt_in?: boolean
           atrs?: Json | null
           base_currency: string
           country_code: string
@@ -2158,6 +2160,7 @@ export type Database = {
           address_lga?: string | null
           address_state?: string | null
           address_street?: string | null
+          ai_drafting_opt_in?: boolean
           atrs?: Json | null
           base_currency?: string
           country_code?: string

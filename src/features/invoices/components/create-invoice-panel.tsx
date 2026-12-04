@@ -85,6 +85,7 @@ import {
 	TooltipTrigger,
 } from "#/components/ui/tooltip";
 import { toast } from "#/components/ui/use-toast";
+import { AiDraftPanel } from "#/features/ai/ai-draft-panel";
 import { calculateInvoiceCompliance } from "#/features/compliance/calculate";
 import {
 	defaultTaxTreatmentForSellerTaxStatus,
@@ -3752,6 +3753,44 @@ export function CreateInvoicePanel({
 										</DndContext>
 									</div>
 								</div>
+
+								{workspace?.aiDraftingOptIn ? (
+									<AiDraftPanel
+										currency={currency}
+										customerName={customerName}
+										getInvoiceId={() => autosaveDraftIdRef.current}
+										ensureDraftSaved={async () => {
+											await persistAutosaveDraft({ force: true });
+											return autosaveDraftIdRef.current;
+										}}
+										onApply={(suggestion) => {
+											setLineItems((prev) => {
+												const kept = prev.filter(
+													(item) => item.name.trim() || item.price !== 0,
+												);
+												return [
+													...kept,
+													{
+														id: suggestion.id,
+														name: suggestion.name,
+														quantity: suggestion.quantity,
+														price: suggestion.price,
+														unit: suggestion.unit ?? "",
+														vatCategory: suggestion.vatCategory,
+													},
+												];
+											});
+										}}
+										onUndo={(suggestionId) => {
+											setLineItems((prev) => {
+												const kept = prev.filter(
+													(item) => item.id !== suggestionId,
+												);
+												return kept.length ? kept : [createEmptyLineItem()];
+											});
+										}}
+									/>
+								) : null}
 
 								<div className="mt-4 grid gap-4 @md:grid-cols-[1fr_290px] @md:items-start">
 									<div>

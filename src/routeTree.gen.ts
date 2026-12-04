@@ -41,6 +41,8 @@ import { Route as SettingsSecurityRouteImport } from './routes/settings.security
 import { Route as SolutionsEnterpriseRouteImport } from './routes/solutions.enterprise'
 import { Route as SolutionsSmallBusinessRouteImport } from './routes/solutions.small-business'
 import { Route as StatementsClientIdRouteImport } from './routes/statements.$clientId'
+import { Route as ApiAiDraftRouteImport } from './routes/api/ai/draft'
+import { Route as ApiAiOptInRouteImport } from './routes/api/ai/opt-in'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiAuthSupabaseSessionRouteImport } from './routes/api/auth/supabase-session'
 import { Route as ApiBillingCheckoutRouteImport } from './routes/api/billing/checkout'
@@ -240,6 +242,16 @@ const StatementsClientIdRoute = StatementsClientIdRouteImport.update({
 } as any).lazy(() =>
   import('./routes/statements.$clientId.lazy').then((d) => d.Route),
 )
+const ApiAiDraftRoute = ApiAiDraftRouteImport.update({
+  id: '/api/ai/draft',
+  path: '/api/ai/draft',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAiOptInRoute = ApiAiOptInRouteImport.update({
+  id: '/api/ai/opt-in',
+  path: '/api/ai/opt-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -444,6 +456,8 @@ export interface FileRoutesByFullPath {
   '/invoices/': typeof InvoicesIndexRoute
   '/reports/': typeof ReportsIndexRoute
   '/settings/': typeof SettingsIndexRoute
+  '/api/ai/draft': typeof ApiAiDraftRoute
+  '/api/ai/opt-in': typeof ApiAiOptInRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/auth/supabase-session': typeof ApiAuthSupabaseSessionRoute
   '/api/billing/checkout': typeof ApiBillingCheckoutRoute
@@ -505,6 +519,8 @@ export interface FileRoutesByTo {
   '/invoices': typeof InvoicesIndexRoute
   '/reports': typeof ReportsIndexRoute
   '/settings': typeof SettingsIndexRoute
+  '/api/ai/draft': typeof ApiAiDraftRoute
+  '/api/ai/opt-in': typeof ApiAiOptInRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/auth/supabase-session': typeof ApiAuthSupabaseSessionRoute
   '/api/billing/checkout': typeof ApiBillingCheckoutRoute
@@ -572,6 +588,8 @@ export interface FileRoutesById {
   '/invoices/': typeof InvoicesIndexRoute
   '/reports/': typeof ReportsIndexRoute
   '/settings/': typeof SettingsIndexRoute
+  '/api/ai/draft': typeof ApiAiDraftRoute
+  '/api/ai/opt-in': typeof ApiAiOptInRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/auth/supabase-session': typeof ApiAuthSupabaseSessionRoute
   '/api/billing/checkout': typeof ApiBillingCheckoutRoute
@@ -640,6 +658,8 @@ export interface FileRouteTypes {
     | '/invoices/'
     | '/reports/'
     | '/settings/'
+    | '/api/ai/draft'
+    | '/api/ai/opt-in'
     | '/api/auth/$'
     | '/api/auth/supabase-session'
     | '/api/billing/checkout'
@@ -701,6 +721,8 @@ export interface FileRouteTypes {
     | '/invoices'
     | '/reports'
     | '/settings'
+    | '/api/ai/draft'
+    | '/api/ai/opt-in'
     | '/api/auth/$'
     | '/api/auth/supabase-session'
     | '/api/billing/checkout'
@@ -767,6 +789,8 @@ export interface FileRouteTypes {
     | '/invoices/'
     | '/reports/'
     | '/settings/'
+    | '/api/ai/draft'
+    | '/api/ai/opt-in'
     | '/api/auth/$'
     | '/api/auth/supabase-session'
     | '/api/billing/checkout'
@@ -821,6 +845,8 @@ export interface RootRouteChildren {
   SolutionsEnterpriseRoute: typeof SolutionsEnterpriseRoute
   SolutionsSmallBusinessRoute: typeof SolutionsSmallBusinessRoute
   StatementsClientIdRoute: typeof StatementsClientIdRoute
+  ApiAiDraftRoute: typeof ApiAiDraftRoute
+  ApiAiOptInRoute: typeof ApiAiOptInRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiAuthSupabaseSessionRoute: typeof ApiAuthSupabaseSessionRoute
   ApiBillingCheckoutRoute: typeof ApiBillingCheckoutRoute
@@ -1077,6 +1103,20 @@ declare module '@tanstack/react-router' {
       path: '/statements/$clientId'
       fullPath: '/statements/$clientId'
       preLoaderRoute: typeof StatementsClientIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/ai/draft': {
+      id: '/api/ai/draft'
+      path: '/api/ai/draft'
+      fullPath: '/api/ai/draft'
+      preLoaderRoute: typeof ApiAiDraftRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/ai/opt-in': {
+      id: '/api/ai/opt-in'
+      path: '/api/ai/opt-in'
+      fullPath: '/api/ai/opt-in'
+      preLoaderRoute: typeof ApiAiOptInRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/auth/$': {
@@ -1413,6 +1453,8 @@ const rootRouteChildren: RootRouteChildren = {
   SolutionsEnterpriseRoute: SolutionsEnterpriseRoute,
   SolutionsSmallBusinessRoute: SolutionsSmallBusinessRoute,
   StatementsClientIdRoute: StatementsClientIdRoute,
+  ApiAiDraftRoute: ApiAiDraftRoute,
+  ApiAiOptInRoute: ApiAiOptInRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiAuthSupabaseSessionRoute: ApiAuthSupabaseSessionRoute,
   ApiBillingCheckoutRoute: ApiBillingCheckoutRoute,
