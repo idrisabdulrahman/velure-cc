@@ -275,3 +275,57 @@ describe("roundCurrency", () => {
 		expect(roundCurrency(Number.NaN)).toBe(0);
 	});
 });
+
+describe("calculateInvoiceCompliance foreign currency (M4)", () => {
+	it("carries the invoice's own currency into the snapshot", () => {
+		const result = calculateInvoiceCompliance({
+			seller: { legalName: "Acme", countryCode: "NG", taxId: "1234567890" },
+			buyer: { legalName: "Export Client", countryCode: "US" },
+			sellerTaxStatus: "vat_registered",
+			currency: "usd",
+			lineItems: [{ quantity: 1, price: 0 }],
+		});
+		expect(result.currency).toBe("USD");
+	});
+
+	it("computes VAT and WHT in the invoice's own currency, never NGN", () => {
+		// A USD export invoice: the tax engine is currency-agnostic, so the
+		// amounts are USD minor units and the NGN lens never feeds them.
+		const result = calculateInvoiceCompliance({
+			seller: { legalName: "Acme", countryCode: "NG", taxId: "1234567890" },
+			buyer: { legalName: "Export Client", countryCode: "US" },
+			sellerTaxStatus: "vat_registered",
+			currency: "USD",
+			taxTreatment: "exclusive_rate",
+			taxRate: 7.5,
+			withholding: {
+				category: "professional_fees",
+				recipientEntityType: "corporate",
+				recipientResidency: "resident",
+			},
+			lineItems: [{ quantity: 1, price: 1000 }],
+		});
+
+		expect(result.currency).toBe("USD");
+		expect(result.subtotal).toBe(1000);
+		expect(result.totalTax).toBe(75);
+		expect(result.grandTotal).toBe(1075);
+		expect(result.withholdingTaxAmount).toBe(53.75);
+		expect(result.netPayable).toBe(1021.25);
+	});
+
+	it("labels a foreign-currency invoice to a Nigerian buyer with the CBN notice but keeps its own currency", () => {
+		const result = calculateInvoiceCompliance({
+			seller: { legalName: "Acme", countryCode: "NG", taxId: "1234567890" },
+			buyer: { legalName: "Client", countryCode: "NG" },
+			sellerTaxStatus: "vat_registered",
+			currency: "GBP",
+			taxTreatment: "exempt",
+			lineItems: [{ quantity: 1, price: 500 }],
+		});
+		expect(result.currency).toBe("GBP");
+		expect(result.regulatoryNotice).toBeTruthy();
+		// No VAT on an exempt line regardless of currency.
+		expect(result.totalTax).toBe(0);
+	});
+});

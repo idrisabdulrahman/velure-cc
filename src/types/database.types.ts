@@ -1034,6 +1034,9 @@ export type Database = {
           delivered_at: string | null
           document_type: Database["public"]["Enums"]["invoice_document_type"]
           due_date: string
+          exchange_rate: number | null
+          exchange_rate_captured_at: string | null
+          exchange_rate_source: string | null
           finalized_at: string | null
           fiscalization: Json | null
           id: string
@@ -1089,6 +1092,9 @@ export type Database = {
           delivered_at?: string | null
           document_type?: Database["public"]["Enums"]["invoice_document_type"]
           due_date: string
+          exchange_rate?: number | null
+          exchange_rate_captured_at?: string | null
+          exchange_rate_source?: string | null
           finalized_at?: string | null
           fiscalization?: Json | null
           id?: string
@@ -1146,6 +1152,9 @@ export type Database = {
           delivered_at?: string | null
           document_type?: Database["public"]["Enums"]["invoice_document_type"]
           due_date?: string
+          exchange_rate?: number | null
+          exchange_rate_captured_at?: string | null
+          exchange_rate_source?: string | null
           finalized_at?: string | null
           fiscalization?: Json | null
           id?: string

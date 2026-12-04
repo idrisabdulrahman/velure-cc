@@ -186,6 +186,7 @@ const CLASSIFICATIONS: Record<string, Classification> = {
 	paginateInvoiceRows: "pure",
 	buildInvoicePaymentScore: "pure",
 	buildInvoiceListSummary: "pure",
+	buildInvoiceNgnLens: "pure",
 	list: "app-scoped",
 	listPage: "app-scoped",
 	listSummary: "app-scoped",

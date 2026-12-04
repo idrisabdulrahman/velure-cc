@@ -7,12 +7,19 @@ import {
 import type { DiscountMode } from "#/features/compliance/types";
 import { isDiscountMode } from "#/features/compliance/types";
 import {
+	deriveNgnMinor,
+	NGN_RATE_MICRO_SCALE,
+	normalizeInvoiceCurrency,
+	rateToMicro,
+} from "#/features/invoices/currency";
+import {
 	CUSTOMER_LINK_CLEARED_ON_ISSUED_MESSAGE,
 	CUSTOMER_REQUIRED_TO_LEAVE_DRAFT_MESSAGE,
 	INVOICE_LINE_CLASSIFICATION_REQUIRED_MESSAGE,
 	lineMissingClassification,
 	transitionLeavesDraft,
 } from "#/features/invoices/customer-gate";
+import { priceToKobo } from "#/features/invoices/line-money";
 import {
 	isCorrectionDocumentType,
 	type QuoteStatus,
@@ -25,6 +32,10 @@ import {
 } from "#/features/invoices/versions";
 import { InvoiceTokenMintError } from "#/lib/invoice-token-error";
 import type { Database, Json } from "#/types/database.types";
+import {
+	captureIssueRate,
+	toCapturedInvoiceRateColumns,
+} from "../exchange-rate";
 import { type InvoiceAuditWriter, recordInvoiceAudit } from "./audit-client";
 import {
 	deliveredAtForInvoice,
@@ -180,6 +191,9 @@ export type Invoice = {
 	logoUrl?: string;
 	customerPoNumber?: string;
 	currency: string;
+	exchangeRate?: number;
+	exchangeRateSource?: string;
+	exchangeRateCapturedAt?: number;
 	type: InvoiceType;
 	invoiceSize: InvoiceSize;
 	dateFormat: DateFormat;
@@ -429,6 +443,7 @@ function normalizeJurisdictionCode(value: unknown) {
 
 function defaultCompliance(args: {
 	customerName: string;
+	currency?: string;
 	lineItems: Array<{ quantity: number; price: number }>;
 }): Record<string, unknown> {
 	const subtotal = args.lineItems.reduce(
@@ -447,6 +462,7 @@ function defaultCompliance(args: {
 			legalName: args.customerName || undefined,
 			countryCode: "NG",
 		},
+		currency: normalizeInvoiceCurrency(args.currency),
 		sellerTaxStatus: "vat_registered",
 		placeOfSupply: "NG",
 		taxRuleSetVersion: NIGERIA_TAX_RULE_SET_VERSION,
@@ -484,6 +500,65 @@ function defaultCompliance(args: {
 			status: "not_configured",
 		},
 	};
+}
+
+/**
+ * M4 — the captured exchange-rate columns for one invoice at issue.
+ * NGN needs no rate (returns all-null). A foreign currency fetches, validates
+ * and captures the live rate; a failure throws `ExchangeRateUnavailableError`
+ * and blocks the issuance.
+ */
+async function captureIssueRateColumns(currency: string): Promise<{
+	exchangeRate: number | null;
+	exchangeRateSource: string | null;
+	exchangeRateCapturedAt: number | null;
+}> {
+	const rate = await captureIssueRate(currency);
+	return toCapturedInvoiceRateColumns(rate);
+}
+
+/** True when a foreign invoice already carries the rate needed to reconcile. */
+function hasCapturedExchangeRate(invoice: {
+	currency?: string;
+	exchangeRate?: number | null;
+}): boolean {
+	if (normalizeInvoiceCurrency(invoice.currency) === "NGN") return true;
+	return (
+		typeof invoice.exchangeRate === "number" &&
+		Number.isFinite(invoice.exchangeRate) &&
+		invoice.exchangeRate > 0
+	);
+}
+
+/**
+ * M4: capture a rate only on a first crossing out of Draft. An invoice that
+ * already left Draft is never re-priced from today's rate, even a legacy one
+ * that carries no captured rate — its NGN lens stays honestly "unavailable".
+ * `deriveInvoiceStatus` treats a finalized (but undelivered) row as already
+ * issued, unlike the narrower C2/C3 `isInvoiceIssued` predicate.
+ */
+function needsIssueRateCapture(invoice: {
+	currency?: string;
+	exchangeRate?: number | null;
+	deliveredAt?: number | null;
+	paidAt?: number | null;
+	paymentReference?: string | null;
+	paymentAmount?: number | null;
+	status?: string | null;
+	canceledAt?: number | null;
+	scheduledAt?: number | null;
+	scheduleVersion?: unknown;
+	dueDate?: string;
+	finalizedAt?: number | null;
+	updatedAt?: number;
+	lifecycle?: Record<string, unknown> | null;
+	compliance?: unknown;
+	lineItems?: Array<{ quantity: number; price: number }>;
+}): boolean {
+	return (
+		getDerivedInvoiceStatus(invoice) === "draft" &&
+		!hasCapturedExchangeRate(invoice)
+	);
 }
 
 function defaultReminder(): Record<string, unknown> {
@@ -684,6 +759,9 @@ type InvoiceRow = {
 	logo_url: string | null;
 	customer_po_number: string | null;
 	currency: string;
+	exchange_rate: number | null;
+	exchange_rate_source: string | null;
+	exchange_rate_captured_at: string | null;
 	invoice_type: string;
 	invoice_size: string;
 	date_format: string;
@@ -751,6 +829,12 @@ export function rowToInvoiceDoc(row: InvoiceRow) {
 		logoUrl: row.logo_url ?? undefined,
 		customerPoNumber: row.customer_po_number ?? undefined,
 		currency: row.currency,
+		exchangeRate:
+			row.exchange_rate === null || row.exchange_rate === undefined
+				? undefined
+				: coerceMoney(row.exchange_rate),
+		exchangeRateSource: row.exchange_rate_source ?? undefined,
+		exchangeRateCapturedAt: epoch(row.exchange_rate_captured_at),
 		type: (row.invoice_type ?? "one-time") as InvoiceType,
 		invoiceSize: (row.invoice_size ?? "A4") as InvoiceSize,
 		dateFormat: (row.date_format ?? "ng") as DateFormat,
@@ -802,6 +886,7 @@ export function mapInvoice(invoice: any): Invoice {
 		invoice.compliance ??
 		defaultCompliance({
 			customerName: invoice.customerName,
+			currency: invoice.currency,
 			lineItems: invoice.lineItems ?? [],
 		});
 	const valued = { ...invoice, compliance };
@@ -841,6 +926,9 @@ export function mapInvoice(invoice: any): Invoice {
 		logoUrl: invoice.logoUrl,
 		customerPoNumber: invoice.customerPoNumber,
 		currency: invoice.currency,
+		exchangeRate: invoice.exchangeRate,
+		exchangeRateSource: invoice.exchangeRateSource,
+		exchangeRateCapturedAt: invoice.exchangeRateCapturedAt,
 		type: invoice.type ?? "one-time",
 		invoiceSize: invoice.invoiceSize ?? "A4",
 		dateFormat: invoice.dateFormat ?? "ng",
@@ -1224,6 +1312,101 @@ export function buildInvoicePaymentScore(rows: any[]) {
 	};
 }
 
+/**
+ * M4 — the NGN reconciliation lens.
+ *
+ * Reports reconcile through NGN using each invoice's captured rate, never a
+ * today's-rate recomputation. NGN invoices carry an implicit rate of 1; a
+ * foreign invoice without a captured rate (a pre-M4 or imported row) is counted
+ * in `missingRateCount` and deliberately left out of the sums — the lens never
+ * invents a rate. Amounts are exact integer NGN minor units (kobo).
+ */
+export type InvoiceNgnLens = {
+	currency: "NGN";
+	totalMinor: number;
+	openMinor: number;
+	overdueMinor: number;
+	paidMinor: number;
+	draftMinor: number;
+	/** Foreign/NGN invoices that contributed at their captured rate. */
+	countedCount: number;
+	/** Foreign invoices excluded because no rate was captured. */
+	missingRateCount: number;
+};
+
+export function buildInvoiceNgnLens(rows: any[]): InvoiceNgnLens {
+	const lens: InvoiceNgnLens = {
+		currency: "NGN",
+		totalMinor: 0,
+		openMinor: 0,
+		overdueMinor: 0,
+		paidMinor: 0,
+		draftMinor: 0,
+		countedCount: 0,
+		missingRateCount: 0,
+	};
+
+	for (const invoice of rows) {
+		if (invoice.status === "canceled") continue;
+		const rateMicro = resolveInvoiceRateMicro(invoice);
+		if (rateMicro === null) {
+			lens.missingRateCount += 1;
+			continue;
+		}
+
+		const isProforma = (invoice.documentType ?? "standard") === "proforma";
+		const isCorrection = isCorrectionDocumentType(
+			invoice.documentType ?? "standard",
+		);
+		const paidAmount = Math.max(0, Number(invoice.paymentAmount ?? 0));
+		const total = Math.max(0, Number(invoice.total ?? 0));
+		const balance = Math.max(0, Number(invoice.balance ?? 0));
+		const receivableTotal = isProforma ? paidAmount : total;
+		const receivableBalance = isProforma ? 0 : balance;
+		const collects = !isCorrection && !isProforma;
+
+		lens.countedCount += 1;
+		lens.totalMinor += ngnMinorFor(receivableTotal, rateMicro);
+
+		if (
+			!isCorrection &&
+			(invoice.status === "paid" || (isProforma && paidAmount > 0))
+		) {
+			lens.paidMinor += ngnMinorFor(receivableTotal, rateMicro);
+		} else if (collects && invoice.status === "overdue") {
+			lens.overdueMinor += ngnMinorFor(receivableBalance, rateMicro);
+		} else if (collects && isCollectibleStatus(invoice.status)) {
+			lens.openMinor += ngnMinorFor(receivableBalance, rateMicro);
+		} else if (collects && invoice.status === "draft") {
+			lens.draftMinor += ngnMinorFor(receivableBalance, rateMicro);
+		}
+	}
+
+	return lens;
+}
+
+/** NGN is 1:1; a foreign row needs its captured rate. Null = no rate captured. */
+function resolveInvoiceRateMicro(invoice: {
+	currency?: string;
+	exchangeRate?: number | null;
+}): number | null {
+	if (normalizeInvoiceCurrency(invoice.currency) === "NGN") {
+		return NGN_RATE_MICRO_SCALE;
+	}
+	const rate = Number(invoice.exchangeRate);
+	if (!Number.isFinite(rate) || rate <= 0) return null;
+	try {
+		return rateToMicro(rate);
+	} catch {
+		return null;
+	}
+}
+
+function ngnMinorFor(amount: number, rateMicro: number): number {
+	if (!Number.isFinite(amount) || amount <= 0) return 0;
+	return deriveNgnMinor(priceToKobo(amount), rateMicro);
+}
+
 export function buildInvoiceListSummary(rows: any[]) {
 	const currencySummaries = new Map<
 		string,
@@ -1322,6 +1505,7 @@ export function buildInvoiceListSummary(rows: any[]) {
 		currencySummaries: summaries,
 		chartDataByCurrency: chartData,
 		paymentScore: buildInvoicePaymentScore(rows),
+		ngnLens: buildInvoiceNgnLens(rows),
 	};
 }
 
@@ -1377,6 +1561,7 @@ export async function listSummary(
 		return {
 			currencySummaries: [],
 			chartDataByCurrency: {},
+			ngnLens: buildInvoiceNgnLens([]),
 		};
 	}
 	const rows = await fetchWorkspaceInvoiceRows(client, workspaceId);
@@ -1396,6 +1581,7 @@ export async function listWithSummary(
 			rows: [],
 			currencySummaries: [],
 			chartDataByCurrency: {},
+			ngnLens: buildInvoiceNgnLens([]),
 		};
 	}
 	const rows = await fetchWorkspaceInvoiceRows(client, workspaceId);
@@ -1720,6 +1906,9 @@ type DraftDoc = {
 	logoUrl?: string;
 	customerPoNumber?: string;
 	currency: string;
+	exchangeRate?: number | null;
+	exchangeRateSource?: string | null;
+	exchangeRateCapturedAt?: number | null;
 	type: InvoiceType;
 	invoiceSize: InvoiceSize;
 	dateFormat: DateFormat;
@@ -1774,6 +1963,9 @@ function docToInvoiceColumns(doc: DraftDoc) {
 		logo_url: doc.logoUrl ?? null,
 		customer_po_number: doc.customerPoNumber ?? null,
 		currency: doc.currency,
+		exchange_rate: doc.exchangeRate ?? null,
+		exchange_rate_source: doc.exchangeRateSource ?? null,
+		exchange_rate_captured_at: iso(doc.exchangeRateCapturedAt),
 		invoice_type: doc.type,
 		invoice_size: doc.invoiceSize,
 		date_format: doc.dateFormat,
@@ -1971,6 +2163,17 @@ export async function createDraft(
 		"draft",
 		status,
 	);
+	// M4: a foreign-currency invoice captures its live NGN rate when it is
+	// committed to leave Draft (including a scheduled send, which the mailer
+	// later issues without recomputation). NGN needs no rate. A provider
+	// failure throws and blocks the issuance — there is no static fallback.
+	if (status !== "draft") {
+		const rateColumns = await captureIssueRateColumns(doc.currency);
+		doc.exchangeRate = rateColumns.exchangeRate ?? undefined;
+		doc.exchangeRateSource = rateColumns.exchangeRateSource ?? undefined;
+		doc.exchangeRateCapturedAt =
+			rateColumns.exchangeRateCapturedAt ?? undefined;
+	}
 	const columns = {
 		workspace_id: workspaceId,
 		user_id: existingDraft ? existingDraft.id : userId,
@@ -2553,6 +2756,11 @@ export async function updateStatus(
 		}
 		const total = invoiceAmount(current);
 		const existingPayment = legacyPaymentAmount(current, total);
+		// M4: recording payment on a not-yet-issued foreign invoice is its first
+		// crossing into issued, so the live rate is captured before the write.
+		const rateColumns = needsIssueRateCapture(current)
+			? await captureIssueRateColumns(current.currency)
+			: null;
 		const { data: paidRows, error } = await client
 			.from("invoices")
 			.update(
@@ -2571,6 +2779,15 @@ export async function updateStatus(
 						...(current.lifecycle ?? {}),
 						paymentReceivedAt: current.lifecycle?.paymentReceivedAt ?? now,
 					}),
+					...(rateColumns
+						? {
+								exchange_rate: rateColumns.exchangeRate,
+								exchange_rate_source: rateColumns.exchangeRateSource,
+								exchange_rate_captured_at: iso(
+									rateColumns.exchangeRateCapturedAt,
+								),
+							}
+						: {}),
 					updated_at: iso(Date.now()),
 				}),
 			)
@@ -2632,6 +2849,12 @@ export async function updateStatus(
 			},
 			updatedAt: Date.now(),
 		});
+		// M4: first crossing out of Draft on a foreign invoice captures the live
+		// rate; an already-issued invoice keeps its stored rate untouched. A
+		// provider failure throws here and blocks the issuance.
+		const rateColumns = needsIssueRateCapture(current)
+			? await captureIssueRateColumns(current.currency)
+			: null;
 		const { error } = await client
 			.from("invoices")
 			.update(
@@ -2639,6 +2862,15 @@ export async function updateStatus(
 					delivered_at: iso(deliveredAt),
 					lifecycle: json(patch.lifecycle),
 					status: patch.status,
+					...(rateColumns
+						? {
+								exchange_rate: rateColumns.exchangeRate,
+								exchange_rate_source: rateColumns.exchangeRateSource,
+								exchange_rate_captured_at: iso(
+									rateColumns.exchangeRateCapturedAt,
+								),
+							}
+						: {}),
 					updated_at: iso(patch.updatedAt as number),
 				}),
 			)
@@ -3671,6 +3903,15 @@ export async function convertQuoteToInvoice(
 		"draft",
 		status,
 	);
+	// M4: an accepted quote becomes an issued invoice on creation, so a
+	// foreign-currency quote captures its live rate now.
+	if (status !== "draft") {
+		const rateColumns = await captureIssueRateColumns(doc.currency);
+		doc.exchangeRate = rateColumns.exchangeRate ?? undefined;
+		doc.exchangeRateSource = rateColumns.exchangeRateSource ?? undefined;
+		doc.exchangeRateCapturedAt =
+			rateColumns.exchangeRateCapturedAt ?? undefined;
+	}
 
 	const { data, error } = await client
 		.from("invoices")
@@ -4439,6 +4680,12 @@ export async function markInvoiceSent(
 		invoice.quoteStatus !== "accepted" &&
 		!invoice.quoteConvertedInvoiceId &&
 		!invoice.convertedToInvoiceId;
+	// M4: sending a not-yet-issued foreign invoice is its first crossing into
+	// issued, so the live rate is captured before the write. A foreign invoice
+	// already issued keeps its stored rate.
+	const rateColumns = needsIssueRateCapture(invoice)
+		? await captureIssueRateColumns(invoice.currency)
+		: null;
 	const patch = patchWithDerivedStatus(invoice, {
 		deliveredAt: invoice.deliveredAt ?? now,
 		lifecycle: {
@@ -4462,6 +4709,15 @@ export async function markInvoiceSent(
 					? {
 							quote_status: "sent",
 							quote_sent_at: iso(now),
+						}
+					: {}),
+				...(rateColumns
+					? {
+							exchange_rate: rateColumns.exchangeRate,
+							exchange_rate_source: rateColumns.exchangeRateSource,
+							exchange_rate_captured_at: iso(
+								rateColumns.exchangeRateCapturedAt,
+							),
 						}
 					: {}),
 				updated_at: iso(patch.updatedAt as number),
@@ -4552,6 +4808,11 @@ export async function recordDeliveryEvent(
 			},
 			updatedAt: now,
 		});
+		// M4: a `sent` event is a first crossing into issued for a foreign
+		// invoice, so the live rate is captured before the write.
+		const rateColumns = needsIssueRateCapture(invoice)
+			? await captureIssueRateColumns(invoice.currency)
+			: null;
 		const { error: updateError } = await client
 			.from("invoices")
 			.update(
@@ -4559,6 +4820,15 @@ export async function recordDeliveryEvent(
 					delivered_at: iso(patch.deliveredAt as number),
 					lifecycle: json(patch.lifecycle),
 					status: patch.status,
+					...(rateColumns
+						? {
+								exchange_rate: rateColumns.exchangeRate,
+								exchange_rate_source: rateColumns.exchangeRateSource,
+								exchange_rate_captured_at: iso(
+									rateColumns.exchangeRateCapturedAt,
+								),
+							}
+						: {}),
 					updated_at: iso(patch.updatedAt as number),
 				}),
 			)

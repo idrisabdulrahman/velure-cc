@@ -94,6 +94,7 @@ import { NotesEditor } from "#/features/invoices/components/editor/notes-editor"
 import { GraceDeleteInvoiceControl } from "#/features/invoices/components/grace-delete-invoice-control";
 import { InvoiceVersionHistory } from "#/features/invoices/components/invoice-version-history";
 import { PaymentClaimsSection } from "#/features/invoices/components/payment-claims-section";
+import { SUPPORTED_INVOICE_CURRENCIES } from "#/features/invoices/currency";
 import { formatInvoiceDate, formatMoney } from "#/features/invoices/format";
 import { toEditorDoc } from "#/features/invoices/invoice-document-adapter";
 import { buildInvoiceShareLinks } from "#/features/invoices/share-links";
@@ -133,27 +134,12 @@ type SubmissionGuidanceResponse = {
 
 const AUTOSAVE_DEBOUNCE_MS = 1600;
 
-const NGN_PER_CURRENCY = {
-	NGN: 1,
-	USD: 1500,
-	GBP: 1900,
-} as const;
-type SupportedCurrency = keyof typeof NGN_PER_CURRENCY;
-
-function isSupportedCurrency(value: string): value is SupportedCurrency {
-	return value === "NGN" || value === "USD" || value === "GBP";
-}
-
-function convertAmount(
-	amount: number,
-	fromCurrency: SupportedCurrency,
-	toCurrency: SupportedCurrency,
-) {
-	if (fromCurrency === toCurrency) return amount;
-	const converted =
-		(amount * NGN_PER_CURRENCY[fromCurrency]) / NGN_PER_CURRENCY[toCurrency];
-	return Math.round(converted * 100) / 100;
-}
+/**
+ * M4: the currency picker reads the one shared currency list. There is no
+ * in-app conversion table any more — switching currency never rewrites a line
+ * price, and the live NGN rate is captured server-side at issue.
+ */
+const CURRENCY_OPTIONS = SUPPORTED_INVOICE_CURRENCIES;
 
 function formatDate(value: string) {
 	return formatInvoiceDate(value, "ng");
@@ -750,16 +736,13 @@ export function InvoiceDetailsSheet({
 	};
 
 	const updateCurrency = (nextCurrency: string) => {
-		const normalized = nextCurrency.toUpperCase();
+		const normalized = nextCurrency.trim().toUpperCase();
 		patchDraft((prev) => {
 			const currentCurrency = prev.currency.trim().toUpperCase();
-			if (
-				!isSupportedCurrency(currentCurrency) ||
-				!isSupportedCurrency(normalized)
-			) {
-				return { ...prev, currency: normalized };
-			}
 			if (currentCurrency === normalized) return prev;
+			// M4: switching currency only relabels the document. Line prices are
+			// never rewritten from a guessed rate; the live NGN rate is captured
+			// server-side when the invoice is issued.
 			return {
 				...prev,
 				currency: normalized,
@@ -767,10 +750,6 @@ export function InvoiceDetailsSheet({
 					normalized !== "NGN" && prev.template === "Default"
 						? "Cross-border"
 						: prev.template,
-				lineItems: prev.lineItems.map((item) => ({
-					...item,
-					price: convertAmount(item.price, currentCurrency, normalized),
-				})),
 			};
 		});
 	};
@@ -1126,21 +1105,43 @@ export function InvoiceDetailsSheet({
 													}
 												/>
 											</Field>
-											<Field label="Currency">
-												<select
-													value={draft.currency}
-													onChange={(event) =>
-														updateCurrency(event.target.value)
-													}
-													className="h-10 w-full rounded-md border border-rule bg-paper px-3 text-sm text-ink outline-none"
-												>
-													{Object.keys(NGN_PER_CURRENCY).map((option) => (
-														<option key={option} value={option}>
-															{option}
-														</option>
-													))}
-												</select>
-											</Field>
+											<div>
+												<Field label="Currency">
+													<select
+														value={draft.currency}
+														onChange={(event) =>
+															updateCurrency(event.target.value)
+														}
+														className="h-10 w-full rounded-md border border-rule bg-paper px-3 text-sm text-ink outline-none"
+													>
+														{CURRENCY_OPTIONS.map((option) => (
+															<option key={option} value={option}>
+																{option}
+															</option>
+														))}
+													</select>
+												</Field>
+												{draft.currency.trim().toUpperCase() !== "NGN" ? (
+													<p className="mt-2 text-xs text-ink-3">
+														{draft.exchangeRate
+															? `NGN rate captured at issue: ${formatMoney(
+																	draft.exchangeRate,
+																	"NGN",
+																)} per 1 ${draft.currency.trim().toUpperCase()}${
+																	draft.exchangeRateSource
+																		? ` · ${draft.exchangeRateSource}`
+																		: ""
+																}${
+																	draft.exchangeRateCapturedAt
+																		? ` · ${new Date(
+																				draft.exchangeRateCapturedAt,
+																			).toLocaleDateString("en-NG")}`
+																		: ""
+																}`
+															: "The live NGN rate is captured when this invoice is issued. NGN figures are for reporting and tax only."}
+													</p>
+												) : null}
+											</div>
 											<Field label="Template">
 												<Input
 													value={draft.template}

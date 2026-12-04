@@ -174,6 +174,13 @@ export type FiscalizationSnapshot = {
 export type InvoiceComplianceSnapshot = {
 	seller: BusinessIdentity;
 	buyer: BusinessIdentity;
+	/**
+	 * M4: the invoice's own currency. The invoice row's `currency` column is the
+	 * money authority; this mirrors it into the snapshot so the document, its
+	 * tax lines and any NGN lens agree on the unit. Optional only so legacy or
+	 * partial snapshots keep parsing; `calculateInvoiceCompliance` always sets it.
+	 */
+	currency?: string;
 	sellerTaxStatus?: SellerTaxStatus;
 	placeOfSupply: JurisdictionCode;
 	taxRuleSetVersion: string;

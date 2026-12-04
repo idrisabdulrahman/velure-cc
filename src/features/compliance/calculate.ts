@@ -408,6 +408,10 @@ export function calculateInvoiceCompliance(
 	};
 	const netPayable = (grandTotalMinor - withholdingTaxMinor) / 100;
 	const normalizedCurrency = input.currency?.trim().toUpperCase();
+	const currency =
+		normalizedCurrency && normalizedCurrency.length > 0
+			? normalizedCurrency
+			: "NGN";
 	const regulatoryNotice =
 		normalizedCurrency && normalizedCurrency !== "NGN" && placeOfSupply === "NG"
 			? NIGERIA_FOREIGN_CURRENCY_WARNING
@@ -451,6 +455,7 @@ export function calculateInvoiceCompliance(
 	return {
 		seller: input.seller ?? {},
 		buyer: input.buyer ?? {},
+		currency,
 		sellerTaxStatus,
 		placeOfSupply,
 		taxRuleSetVersion,

@@ -144,6 +144,13 @@ export type InvoiceRecord = {
 	logoUrl?: string;
 	customerPoNumber?: string;
 	currency: string;
+	/**
+	 * M4: the live NGN-per-unit rate captured at issue for a foreign-currency
+	 * invoice; absent for NGN or a not-yet-issued draft. Never recomputed.
+	 */
+	exchangeRate?: number;
+	exchangeRateSource?: string;
+	exchangeRateCapturedAt?: number;
 	type: InvoiceType;
 	invoiceSize: InvoiceSize;
 	dateFormat: InvoiceDateFormat;
