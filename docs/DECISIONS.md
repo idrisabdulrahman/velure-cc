@@ -1673,3 +1673,33 @@ decisions). The gate is on creating a *new* delivery, never on keeping an issued
 document alive.
 
 **Not changed:** no code; M2's lane is blocked on M1's capability gate.
+
+---
+
+## 2026-12-04 — D6 answered, the testing-branch rule, and lint cleared
+
+**Task IDs:** `strategy-m3-versioned-corrections`, `strategy-m2-delivery-gate`
+
+**D6 answer (author, 2026-12-04).** The live link shows the **latest** version;
+a correction keeps the superseded version retrievable. Buyer notification is not
+automatic. The **version marker** is approved and lands with M3 ("we can add
+version marker after all that"). "We don't need to always use that" is read as:
+latest-at-the-live-link is the default, not a rule that forces every correction
+through one flow; M3 states the exact case in its prompt.
+
+**Branch rule (author, 2026-12-04).** Never push `main` or `V2` directly. This
+work integrates on a **testing branch** — `feat/strategy` serves that role
+locally. Only after all cases and edge cases are tested does it merge to `main`,
+slowly, slice by slice. `V2` stays untouched. A plain `git push` remains banned.
+
+**Free-tier rule (author, 2026-12-04).** "Free tier must not be able to bypass
+anything." M2 must prove that no route, scheduled job or link-bearing email
+bypasses the delivery gate; a UI-only gate is not acceptable.
+
+**Lint cleared.** The 9 pre-existing biome errors (7 files needing formatting,
+2 `organizeImports`) are fixed in `e2123c5`. `pnpm check` now exits 0 with
+**0 errors / 359 warnings**; `pnpm typecheck` is clean; `pnpm test` is 1650
+passed / 97 skipped. No behaviour change; unrelated files only.
+
+**Still open:** D4, D5, D7, D8, D9, annual prices, and the M2-1..M2-3
+confirmation.

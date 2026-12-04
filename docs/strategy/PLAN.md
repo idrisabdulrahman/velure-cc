@@ -7,6 +7,8 @@ is `AGENTS.md` and it wins over this file.
 Status: approved by the author 2026-12-04 (P0–P7; prices set). The branch stays
 local until the whole build is tested.
 Date: 2026-12-04
+Branch rule: never push `main` or `V2`; `feat/strategy` is the local **testing
+branch**; merge to `main` slowly, only after all cases and edge cases pass.
 Branch: `feat/strategy` (local only, unrelated to any worktree)
 
 ## How this plan is used
@@ -200,7 +202,9 @@ Lane rules:
 
 ### M3 - Corrections, versions and grace delete
 
-- Depends on D6 (correction UX).
+- Depends on D6 — **answered 2026-12-04**: the live link shows the latest
+  version, superseded versions stay retrievable, buyer notification is not
+  automatic, and the version marker ships with M3.
 - Let a sent invoice be corrected in place with the superseded version kept; a
   saved buyer copy may differ from the live link, so the version trail must
   reconcile the two. Allow a grace-window delete of a never-delivered issued
@@ -267,7 +271,9 @@ Lane rules:
 ## Open decisions (recorded in docs/DECISIONS.md)
 
 **Answered 2026-12-04, recorded in `docs/DECISIONS.md`:** D1 tier boundaries,
-D2 pricing shape, D3 the second tier, and the prices (second answer, same day).
+D2 pricing shape, D3 the second tier, the prices (second answer, same day), and
+D6 corrections (latest version at the live link, no automatic buyer
+notification, version marker in M3).
 
 | Tier | Monthly | Annual |
 | --- | --- | --- |
@@ -288,8 +294,6 @@ Still open:
   Default: a reliability breach in sign-in or the sweep, or N returning paying
   customers, whichever comes first. N is unset.
 - D5 NRS provider and its production process, and the WHT mapping (Q-H).
-- D6 Versioned-correction UX: does the live link always show the latest version,
-  and are buyers notified of a correction.
 - D7 CRM depth: pipeline only, or pipeline plus contacts plus sequences.
 - D8 Currencies to support, the live-rate source, rounding, and tax treatment.
 - D9 AI provider, data sent, retention, and the opt-in default.
