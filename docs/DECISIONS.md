@@ -1888,3 +1888,42 @@ at `04a2784`. No push, no merge to `main`.
 **Unverified:** no headless-browser run at 320/375/414/768; accessibility and
 responsiveness were covered by jsdom contract tests only. M3 is now reachable
 from the product.
+
+---
+
+## 2026-12-04 — M4 integrated: per-invoice currency and a live rate at issue
+
+**Task ID:** `strategy-m4-multi-currency`
+
+**Rate source (no stop-and-ask needed).** `fawazahmed0/currency-api`, served as
+static JSON from jsDelivr (`…/v1/currencies/usd.json` → `usd.ngn`): free, no API
+key, no rate limits, no billing; dataset under CC0 1.0. A live probe returned
+`usd.ngn ≈ 1358.43` and `gbp.ngn ≈ 1760.92`; tests inject `fetch` and never dial
+it. One extra subrequest per foreign-currency issue; NGN invoices make none.
+
+**What shipped.**
+
+- Migration `20261204000003_invoice_currency_rate.sql` adds
+  `exchange_rate numeric(20,6)` (NGN per major unit), `exchange_rate_source`,
+  `exchange_rate_captured_at` and a `> 0` check — additive and reversible,
+  **not applied**. The columns join the C2/C3 issued-invoice immutable list.
+- The TS authority is the integer `ngnPerUnitMicro`; all derivation is `BigInt`,
+  rounding half away from zero once. The compliance snapshot now carries
+  `currency`.
+- The rate is captured at issue in `createDraft`, `convertQuoteToInvoice`,
+  `updateStatus`, `markInvoiceSent` and `recordDeliveryEvent`; an issued row is
+  **never** re-priced from today's rate. Failure raises
+  `EXCHANGE_RATE_UNAVAILABLE` and blocks issuance.
+- The static `NGN_PER_CURRENCY` table and `convertAmount` are gone from
+  production code; only the guard tests name them.
+- Checks: typecheck clean; **1803 passed / 97 skipped**; `pnpm check` 0 errors /
+  **360 warnings** (one new warning in `src/server/data/invoices.ts` from the new
+  code; no errors).
+
+**Unverified / follow-ups.** The live `begin; … rollback;` probe was not run (no
+local Postgres; the linked project was left untouched). Wiring the NGN lens into
+`revenue-reporting.ts` is a follow-up — the lens ships on the invoice list
+summary. `importCsv` captures no live rate for historical rows (deliberate).
+
+**Wave status:** M1, M2, M3, M3b and M4 are integrated on the testing branch.
+Next per the plan: W4 = M5 (AI drafting, needs D9) + M6 (CRM, needs D7).

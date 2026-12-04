@@ -132,7 +132,7 @@ local integration branch.
 | --- | --- | --- |
 | W1 | M1 + M3 | M1 done 2026-12-04; M3 data layer done 2026-12-04 (M3b UI pending). |
 | W2 | M2 (+ M3b) | M2 done 2026-12-04. Next: M3b (correction UI) + M4 (money). |
-| W3 | M3b + M4 | M3b done 2026-12-04; M4 (money) in flight and owns all money-math files. |
+| W3 | M3b + M4 | Done 2026-12-04. M1–M4 all integrated on the testing branch. |
 | W4 | M5 + M6 | AI drafting and CRM are separate surfaces; M5 needs D9, M6 needs D7. |
 | W5 | M7 + M8 | Provider integration and the runtime trigger are independent; M7 needs D5 + Q-H, M8 needs D4. |
 
@@ -226,9 +226,10 @@ Lane rules:
 
 ### M4 - Multi-currency money authority
 
-- **Prepped 2026-12-04** from the D8 defaults
-  (`prompts/strategy-m4-multi-currency.md`); not started. Needs the rate source
-  confirmed; W3 runs M4 alone.
+- **Done 2026-12-04** (`835beab`, integrated): per-invoice currency, a live
+  rate captured at issue from `fawazahmed0/currency-api` (free, no key, CC0),
+  NGN derived as a lens only, the static table removed. 1803 tests, 0 errors.
+  Rate not applied to historical imports; the NGN report lens is a follow-up.
 - Depends on D8 (currencies, rate source, rounding, tax).
 - Per-invoice currency is the authority; pull a live rate at issue; derive the
   NGN equivalent for reporting and tax only; VAT and WHT computed in the
