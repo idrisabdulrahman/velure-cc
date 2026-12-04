@@ -88,8 +88,11 @@ import {
 } from "#/features/compliance/types";
 import type { MockScenario } from "#/features/einvoicing/provider-adapter";
 import { invoiceTotal } from "#/features/invoices/calculate";
+import { CorrectInvoiceDialog } from "#/features/invoices/components/correct-invoice-dialog";
 import { DeliveryUpgradeNotice } from "#/features/invoices/components/delivery-upgrade-notice";
 import { NotesEditor } from "#/features/invoices/components/editor/notes-editor";
+import { GraceDeleteInvoiceControl } from "#/features/invoices/components/grace-delete-invoice-control";
+import { InvoiceVersionHistory } from "#/features/invoices/components/invoice-version-history";
 import { PaymentClaimsSection } from "#/features/invoices/components/payment-claims-section";
 import { formatInvoiceDate, formatMoney } from "#/features/invoices/format";
 import { toEditorDoc } from "#/features/invoices/invoice-document-adapter";
@@ -100,6 +103,7 @@ import { useUnifiedAuth } from "#/lib/auth-hook";
 import type { EditorDoc } from "#/lib/invoice-document/types";
 import { useSupabaseSession } from "#/lib/supabase-session";
 import { useWorkspaceDeliveryCapability } from "#/lib/use-delivery-capability";
+import { isInvoiceIssued } from "#/server/data/invoice-numbering";
 import { cancelSchedule, reschedule } from "#/server/data/invoices";
 import { getInvoiceWorkspaceSettings } from "#/server/data/workspaces";
 
@@ -794,6 +798,19 @@ export function InvoiceDetailsSheet({
 		setPaymentReference(normalizedInvoice.paymentReference ?? "");
 		lastSavedSnapshotRef.current = serializeInvoiceDraft(normalizedInvoice);
 		setSavePillState("idle");
+	};
+
+	// M3b: the server already stored the correction. Show the corrected document
+	// and mark the snapshot saved so the autosave effect cannot re-write over it.
+	const onCorrected = (corrected: InvoiceRecord) => {
+		setDraft(corrected);
+		lastSavedSnapshotRef.current = serializeInvoiceDraft(corrected);
+	};
+
+	// M3b: a grace delete removed the row; close the sheet on the (now stale) id.
+	const onGraceDeleted = () => {
+		toast({ title: "Invoice deleted", variant: "success" });
+		onOpenChange(false);
 	};
 
 	const onSendEmail = async () => {
@@ -2149,6 +2166,34 @@ export function InvoiceDetailsSheet({
 											)}
 										</Section>
 									</div>
+
+									{isInvoiceIssued(draft) ? (
+										<Section
+											title="Corrections & history"
+											subtitle="Correct this issued invoice in place, or review its stored versions."
+										>
+											<div className="space-y-5">
+												<CorrectInvoiceDialog
+													invoice={draft}
+													client={supabaseClient}
+													userId={userId}
+													onCorrected={onCorrected}
+												/>
+												<InvoiceVersionHistory
+													invoiceId={draft.id}
+													currentVersion={draft.version ?? 1}
+													client={supabaseClient}
+													userId={userId}
+												/>
+												<GraceDeleteInvoiceControl
+													invoice={draft}
+													client={supabaseClient}
+													userId={userId}
+													onDeleted={onGraceDeleted}
+												/>
+											</div>
+										</Section>
+									) : null}
 
 									<Section title="Payment">
 										{!showPayment ? (

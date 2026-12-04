@@ -34,6 +34,11 @@ vi.mock("#/server/data/workspaces", () => ({
 vi.mock("#/server/data/invoices", () => ({
 	cancelSchedule: vi.fn(),
 	reschedule: vi.fn(),
+	// M3b: the correction components import these; the sheet test never renders
+	// them (a draft is not issued), but the module mock must still expose them.
+	correctInvoice: vi.fn(),
+	listInvoiceVersions: vi.fn(),
+	remove: vi.fn(),
 }));
 
 import { InvoiceDetailsSheet } from "./invoice-details-sheet";
