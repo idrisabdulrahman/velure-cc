@@ -1927,3 +1927,25 @@ summary. `importCsv` captures no live rate for historical rows (deliberate).
 
 **Wave status:** M1, M2, M3, M3b and M4 are integrated on the testing branch.
 Next per the plan: W4 = M5 (AI drafting, needs D9) + M6 (CRM, needs D7).
+
+---
+
+## 2026-12-04 — W4 opened: M5 + M6a on the D9/D7 defaults
+
+**Author (2026-12-04):** "go". So the recorded defaults are the operating
+decisions:
+
+- **D9 (AI drafting):** Workers AI, server-side only, smallest suitable model;
+  per-workspace owner opt-in **off by default**; drafts only, never an issued
+  document; every suggestion labelled and individually undoable; rate-limited
+  with graceful degradation. **Stop-and-ask** if Workers AI needs billing or
+  setup, and no billed provider may be added.
+- **D7 (CRM depth):** staged — the first slice is a **lightweight pipeline**
+  (opportunity stages → convert a won opportunity to a proforma/invoice through
+  the existing quote path, reusing `clients`). Contacts/timeline/sequences are
+  later slices.
+
+Both lanes are open in their own worktrees/sessions. Prompt trails:
+`prompts/strategy-m5-ai-drafting.md`, `prompts/strategy-m6a-pipeline.md`.
+
+**Still open:** D4, D5 (+ Q-H), annual prices.
