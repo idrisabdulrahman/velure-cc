@@ -1571,3 +1571,41 @@ register's defaults are therefore the decisions:
 **Still open:** D4–D9 (unchanged), the Starter price, approval of the milestone
 order in `docs/strategy/PLAN.md`, and the baseline metrics. No product code,
 schema, migration, pricing copy or tier change was made by this entry.
+
+---
+
+## 2026-12-04 — Prices set, P0–P7 approved, and the no-merge rule
+
+**Task ID:** `strategy-m1-entitlement-tiers` (M0 close-out)
+
+**Answers (author, 2026-12-04).**
+
+- **Starter: ₦6,000/month.** Gates delivery — the public link, the emailed
+  invoice and the hosted PDF — and nothing else.
+- **Pro: ₦14,000/month.** Gates delivery, wider team roles, and the
+  capabilities D1 reserved (multi-currency, AI drafting, CRM).
+- **Plan:** "yes, let's plan from P0–P7" — the risk-adjusted order in
+  `docs/strategy/PLAN.md` is approved.
+- **Build rule:** the worktree is **never pushed to `main`** until every
+  decision and every milestone (P0–P7) is built and tested. `feat/strategy`
+  stays local; the `github` remote stays exactly `main` + `V2`.
+
+**Consequences.**
+
+- Pro's recorded ₦12,000/month and ₦115,200/year (2026-11-27) are **superseded**
+  by ₦14,000/month. No paying users are known (Q-F), so no price migration is
+  owed; any existing Pro grant keeps its paid period and is not rewritten.
+- **Annual prices are not decided.** Applying the recorded 20% annual discount
+  gives Starter ₦57,600/year and Pro ₦134,400/year; these are recorded as
+  **provisional**, and no annual plan is offered until the author confirms.
+- Pricing copy, the plan panel and the Bachs plan config must match the
+  enforced tiers before any of these prices is shown (vision honesty).
+- The session protocol's "merge each slice to `main` when green" (PLAN.md,
+  written 2026-12-04) is **superseded for this build**: verify locally, merge
+  once at the end, after the full P0–P7 run.
+- `PLAN.md` now carries the P0–P7 execution plan, the entry gates and the
+  no-merge rule.
+
+**Still open:** D4–D9, annual pricing confirmation, and the M0 baseline metrics
+(current test count, sign-in CPU, sweep cost per tick). No product code, schema
+or migration was made by this entry.

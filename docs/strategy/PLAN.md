@@ -4,7 +4,8 @@ How to carry the approved vision in `STRATEGY.md` from a document to shipped
 work. The vision is the acceptance policy; this plan is the sequence. Governance
 is `AGENTS.md` and it wins over this file.
 
-Status: draft for the author to approve (D1–D3 answered 2026-12-04)
+Status: approved by the author 2026-12-04 (P0–P7; prices set). The branch stays
+local until the whole build is tested.
 Date: 2026-12-04
 Branch: `feat/strategy` (local only, unrelated to any worktree)
 
@@ -27,15 +28,16 @@ code). This keeps each session small and avoids cluttering the one before it.
 
 A milestone session starts by reading, in order: `docs/strategy/PLAN.md` (its own
 milestone section), `STRATEGY.md`, `AGENTS.md`, `docs/DECISIONS.md`. It ends by
-merging its slice to `main` when green and reporting its stopping point.
+reporting its stopping point. **Do not merge to `main` while the strategy build
+is in progress** (author, 2026-12-04): the whole P0–P7 build is tested first.
 
 Entry conditions - do not start a milestone until these are met:
 
 | Milestone | Entry condition |
 | --- | --- |
 | M0 | none |
-| M1 | D1, D2, D3 answered in `docs/DECISIONS.md` |
-| M2 | M1 merged |
+| M1 | D1, D2, D3 answered in `docs/DECISIONS.md` (met 2026-12-04) |
+| M2 | M1 complete and locally verified |
 | M3 | D6 answered |
 | M4 | D8 answered |
 | M5 | D9 answered |
@@ -89,6 +91,33 @@ exactly why it is not bundled. The existing single authority stays untouched
 until the tier gate (P1) and the versioned trail (P2) are in place; then the
 currency change lands alone, behind its own tests.
 
+## Execution plan P0–P7
+
+Every phase is one or two work packages, each with its own prompt. A phase
+starts only when its decision gate is answered and ends when its exit test is
+green. **No phase merges to `main`**: the branch stays local until P0–P7 are all
+built and tested (author, 2026-12-04).
+
+| Phase | Milestones | Deliverable | Decision gate | Exit test |
+| --- | --- | --- | --- | --- |
+| P0 | M0 | Decisions recorded, prices set, baseline captured, order approved | — | Ledger, plan and prices agree; baseline numbers written down. |
+| P1 | M1, M2 | Free/Starter/Pro capability model; delivery and team-role gates | D1–D3 (done) | Capability matrix test; every delivery route denies Free/Starter and allows Pro; no bypass. |
+| P2 | M3 | Versioned in-place correction; grace delete; superseded versions kept | D6 | Every version retrievable; the live link shows the current version and its marker; numbering unique; no silent loss. |
+| P3 | M4 | Per-invoice currency; live rate at issue; NGN reporting only | D8 | One authority per invoice; no float; tax in the invoice's currency; NGN reports reconcile. |
+| P4 | M5 | Labelled AI drafting; owner opt-in; reversible | D9 | Issued figures, numbering and compliance unreachable by AI; opt-in off by default; every change undoable. |
+| P5 | M6 | Pipeline → contacts/timeline → sequences | D7 | The pipeline reaches an invoice without a duplicate customer; tenancy unchanged; send caps respected. |
+| P6 | M7 | Real NRS provider behind a server-controlled experimental flag | D5 + Q-H | No surface can render experimental as clearance; an outage degrades to the labelled mock. |
+| P7 | M8 | Measurable paid-runtime trigger; one hard automation ceiling | D4 | Trigger measurable; ceiling enforced in one place; decision recorded before any plan change. |
+
+Cross-phase rules:
+
+- One work package = one prompt. A phase may hold several prompts, but each
+  prompt is a single slice with its own checks.
+- Every phase re-runs the full suite at its end; the final P7 run is the merge
+  gate.
+- A phase that fails its exit test does not proceed; it is fixed or refuted in
+  writing (vision, *Evidence*).
+
 ## Sequencing principles
 
 1. Decision before code. A milestone starts only when its decisions are recorded.
@@ -97,24 +126,28 @@ currency change lands alone, behind its own tests.
    ship a feature.
 4. Each milestone ends with a runnable check and a prompt trail.
 5. Free tier first; a billed dependency or a paid runtime is a stop-and-ask step.
-6. Work stays on `feat/strategy` and merges into `main` in slices; the `github`
-   remote stays exactly `main` and `V2`.
+6. Work stays on `feat/strategy`; nothing merges to `main` until the whole
+   P0–P7 build is tested (author, 2026-12-04). The `github` remote stays exactly
+   `main` and `V2`, and `feat/strategy` is never pushed.
 
 ## Milestones
 
 ### M0 - Decisions and baseline (no product code)
 
 - Record the open decisions below in `docs/DECISIONS.md` as questions with
-  defaults; get author answers for D1, D2, D3 first.
-- Agree the milestone order and the merge cadence for `feat/strategy`.
-- Acceptance: decisions recorded; this plan approved; baseline metrics captured
-  (current test count, sign-in CPU, sweep cost per tick).
+  defaults; get author answers for D1, D2, D3 first. **Done 2026-12-04**, with
+  prices: Starter ₦6,000/month, Pro ₦14,000/month.
+- Order and merge rule agreed 2026-12-04: build P0–P7; **no merge to `main`**
+  until every decision and milestone is built and tested.
+- Acceptance: decisions recorded and plan approved (2026-12-04); baseline
+  metrics still to capture (current test count, sign-in CPU, sweep cost per
+  tick).
 - Cost: none.
 
 ### M1 - Multi-tier entitlement and gated capability
 
-- Depends on D1 (tier boundaries) and D2 (pricing) — **answered 2026-12-04**.
-  The Starter price is still open, so Starter is modelled but not offered.
+- Depends on D1 (tier boundaries) and D2 (pricing) — **answered 2026-12-04**:
+  Starter ₦6,000/month, Pro ₦14,000/month (annual provisional, see below).
 - Extend the existing `account_entitlements` model from one plan to tiers; keep
   the read-only expiry behaviour and the trial cap.
 - Gate the two premium capabilities the vision names: delivery and wider team
@@ -127,11 +160,12 @@ currency change lands alone, behind its own tests.
 
 - Depends on M1.
 - The free tier creates, previews and issues a document but cannot deliver: the
-  public link, the emailed invoice and the hosted PDF are premium.
-- Care: do not strand in-trial users mid-flow; define grandfathering and the
-  upgrade path in the decision record.
-- Acceptance: a free account cannot reach a delivery surface; a Pro account can;
-  no route bypasses the gate.
+  public link, the emailed invoice and the hosted PDF belong to Starter
+  (₦6,000) and Pro (₦14,000).
+- Care: do not strand in-trial users mid-flow; define grandfathering, the
+  trial's access to delivery and the upgrade path in the decision record.
+- Acceptance: a Free account cannot reach a delivery surface; Starter and Pro
+  can; no route bypasses the gate.
 - Cost: neutral (delivery already exists; only the gate is added).
 
 ### M3 - Corrections, versions and grace delete
@@ -202,14 +236,21 @@ currency change lands alone, behind its own tests.
 
 ## Open decisions (recorded in docs/DECISIONS.md)
 
-**Answered 2026-12-04 ("go with your defaults"), recorded in
-`docs/DECISIONS.md`:** D1 tier boundaries, D2 pricing shape, D3 the second
-tier. The result is **Free / Starter / Pro**: Free keeps create/preview/issue
-under the trial cap, Starter adds delivery, Pro adds delivery, wider team roles
-and the capabilities reserved by D1. The **Starter price is still open** —
-Starter is modelled but not offered or priced until the author sets it, and
-unbuilt Pro capabilities are reserved rather than advertised (vision honesty;
-2026-10-29 T5 precedent).
+**Answered 2026-12-04, recorded in `docs/DECISIONS.md`:** D1 tier boundaries,
+D2 pricing shape, D3 the second tier, and the prices (second answer, same day).
+
+| Tier | Monthly | Annual |
+| --- | --- | --- |
+| Free | ₦0 (14-day / 10-invoice trial) | — |
+| Starter | ₦6,000 | ₦57,600 (provisional) |
+| Pro | ₦14,000 | ₦134,400 (provisional) |
+
+Starter gates delivery only; Pro adds wider team roles and the capabilities D1
+reserved. Pro's earlier ₦12,000/month and ₦115,200/year (2026-11-27) are
+superseded. Annual figures apply the recorded 20% annual discount and stay
+**provisional until confirmed**; only monthly is decided. Unbuilt Pro
+capabilities are reserved, never advertised (vision honesty; 2026-10-29 T5
+precedent).
 
 Still open:
 
@@ -222,8 +263,7 @@ Still open:
 - D7 CRM depth: pipeline only, or pipeline plus contacts plus sequences.
 - D8 Currencies to support, the live-rate source, rounding, and tax treatment.
 - D9 AI provider, data sent, retention, and the opt-in default.
-- Starter price: the author's number, required before Starter is sold or
-  named with a price.
+- Annual prices for Starter and Pro (provisional figures above).
 
 ## Risks
 
@@ -235,7 +275,8 @@ Still open:
   effort from the invoice trail, the vision's own resist test fires.
 - Margins of compliance: M7 must never present an experimental result as clear.
 - Shared checkout: other workstreams run in this repo; keep this work on
-  `feat/strategy` and merge in small, verified slices.
+  `feat/strategy`. Every slice is verified locally, but nothing merges to
+  `main` until P0–P7 pass (author, 2026-12-04).
 
 ## Execution protocol (per work package)
 
@@ -244,7 +285,9 @@ Still open:
 3. Verify: `pnpm typecheck`, `pnpm test` (focused then full), `biome check`,
    schema and RLS checks for Supabase work, and the Cloudflare acceptance
    checklist for hosting work.
-4. Merge the slice into `main` when green; the remote stays `main` and `V2`.
+4. Keep the slice on `feat/strategy`. Do not merge to `main` until P0–P7 are all
+   built and tested; then merge once, verified. The remote stays `main` and
+   `V2`, and `feat/strategy` is never pushed.
 5. Docs-only commits use `--no-verify` (biome rejects `.md`; known hook defect).
 
 ## Definition of done
@@ -252,4 +295,6 @@ Still open:
 - The plan's milestones are approved and the open decisions are answered.
 - Each milestone ships with its prompt trail, passing checks, and a recorded
   decision for anything the vision left to judgment.
+- The full P0–P7 build passes its checks before the first merge to `main`, and
+  `feat/strategy` was never pushed.
 - The `github` remote still holds exactly `main` and `V2`.
