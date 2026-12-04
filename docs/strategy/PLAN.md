@@ -130,8 +130,8 @@ local integration branch.
 
 | Wave | Lanes | Why this pairing |
 | --- | --- | --- |
-| W1 | M1 + M3 | M3 needs only D6 and touches different surfaces; M1 is the gate root M2 waits on. Started 2026-12-04. |
-| W2 | M2 | Waits for M1's gate; integrates after M1, before the money path. |
+| W1 | M1 + M3 | M3 needs only D6 and touches different surfaces; M1 is the gate root M2 waits on. M1 done 2026-12-04; M3 in flight. |
+| W2 | M2 | Started 2026-12-04 now that M1's gate is on the testing branch; runs alongside M3. |
 | W3 | M4 | The money path lands alone (sequencing principle 3). |
 | W4 | M5 + M6 | AI drafting and CRM are separate surfaces; M5 needs D9, M6 needs D7. |
 | W5 | M7 + M8 | Provider integration and the runtime trigger are independent; M7 needs D5 + Q-H, M8 needs D4. |
@@ -178,6 +178,8 @@ Lane rules:
 
 ### M1 - Multi-tier entitlement and gated capability
 
+- **Done 2026-12-04** (`828b8ea`), integrated on the testing branch. 1679 tests
+  passed, 0 lint errors.
 - Depends on D1 (tier boundaries) and D2 (pricing) — **answered 2026-12-04**:
   Starter ₦6,000/month, Pro ₦14,000/month (annual provisional, see below).
 - Extend the existing `account_entitlements` model from one plan to tiers; keep

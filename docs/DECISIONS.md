@@ -1703,3 +1703,47 @@ passed / 97 skipped. No behaviour change; unrelated files only.
 
 **Still open:** D4, D5, D7, D8, D9, annual prices, and the M2-1..M2-3
 confirmation.
+
+---
+
+## 2026-12-04 — M1 integrated: the Free/Starter/Pro capability gate
+
+**Task ID:** `strategy-m1-entitlement-tiers`
+
+**Result.** M1 was implemented in its own worktree/session, rebased onto the
+testing branch and fast-forwarded at `828b8ea`. No push, no merge to `main`.
+
+- One capability source: `PlanId`, `Capability`, `PLAN_PRICES_NGN`,
+  `resolvePlanId`, `capabilitiesFor`, `hasCapability` in
+  `src/lib/entitlement.ts`. Free/unknown fails closed; trial and lapsed resolve
+  to Free; `internal` keeps everything.
+- One server gate: `requireCapability` in `src/server/entitlement-gate.ts`, with
+  a typed `CAPABILITY_REQUIRED` error and audit logging.
+- Team roles gated on `POST /api/workspace/members` only; `GET` stays open; the
+  owner check stays first; existing memberships are untouched.
+- Plan panel and pricing show one monthly Pro at ₦14,000; no annual toggle, no
+  Starter/Growth claim, no unbuilt multi-currency/AI/CRM claim.
+- Migration `20261204000000_account_entitlement_tiers.sql` constrains `plan` to
+  `null | free | starter | pro` behind an inspect-first guard. **Not applied**;
+  applying it remains an operator step. A `begin; … rollback;` probe confirmed
+  the accept/reject behaviour with no row changes (119 rows unchanged).
+- Checks: typecheck clean; **1679 passed / 97 skipped**; `pnpm check` exits 0
+  with **0 errors / 359 warnings**.
+
+**Deviations accepted.**
+
+- `bachs-plans.ts`, the checkout route and the pricing component changed so the
+  decided ₦14,000 monthly price and "no annual offer" are true. Annual checkout
+  now returns 400 instead of selling the provisional ₦134,400. `PRO_PLAN.annual`
+  is updated to the provisional figure for legacy parsing only.
+- **Starter is modelled and priced (₦6,000) but not sold.** Its only difference
+  is delivery, which M2 has not enforced yet; selling it earlier would state a
+  capability before it is enforced (vision honesty). It goes on sale when M2's
+  gate is green.
+- No delivery surface was touched.
+
+**M2 caveat (must be solved).** `getMyEntitlement` reads through the RLS client,
+which exposes only the caller's own row. A member sending an invoice on a Pro
+workspace will fail closed unless M2 reads the **workspace owner's** entitlement
+through a server-scoped path (never the request body). M2 must test a member of
+a Pro workspace (allowed) and a member of a Free workspace (denied).
