@@ -2173,3 +2173,90 @@ need headroom.
 
 **Next on the goal:** G1 (model gaps) + G2 (pipeline Pro gate), then M8, then M7
 when NRS credentials arrive.
+
+---
+
+## 2026-12-06 — G2 integrated: the pipeline is Pro again (H1 `crm` follow-up closed)
+
+**Task ID:** `strategy-g2-pipeline-gate`
+
+**Result.** Integrated at `af32a3e`. `crm` is a Pro capability again and is
+enforced **server-side** by the new `requireWorkspaceCapability`
+(`src/server/capability-gate.ts`), which resolves the **workspace owner** and
+reads that owner's entitlement through the server-scoped client — exactly the
+delivery/AI gate pattern. New server routes `/api/pipeline/board` and
+`/api/pipeline/opportunities` gate before touching the data layer; the UI reads
+the decision from `/api/entitlement/capabilities` and shows an honest upgrade
+state. **A member of a Pro workspace is allowed** (the case H1 could not serve),
+Free/Starter is refused. The browser-boundary and tenant-isolation coverage
+guards stay green.
+
+Checks: typecheck clean; **1913 passed / 97 skipped**; `pnpm check` 0 errors.
+No migration, no money change.
+
+**Note.** One intermediate run showed 2 CPU-timeout flakes in
+`email-verification.test.ts`; it passes in isolation and on re-run (environmental,
+not this change).
+
+**Audit wave 1 (2026-12-06).** Read-only reviewers are running. The code review
+found no critical; HIGH: the M4 rate is not captured on the scheduled-dispatch
+and deposit-proforma issue paths (`invoice-mailer.ts`, `invoices.ts`), plus
+medium idempotency/starvation/N+1/unbounded-board items. The accessibility
+review found no critical; HIGH: focus-outline and primary-button/status/link
+contrast, unlabelled pipeline fields, a delivery-capability error rendered as an
+upgrade prompt, and an off-canvas sidebar still in the tab order. Fixes will
+land in a review-fix slice after the security and database reviewers report.
+
+---
+
+## 2026-12-06 — Full-app audit (4 reviewers): findings and the fix wave
+
+**Task ID:** audit wave 1 / W7.
+
+Four independent read-only reviewers ran on `main...feat/strategy` — code,
+security/tenancy, database/RLS, accessibility. **No critical** in any; the branch
+is green (typecheck, ~1934 tests, 0 lint errors). Findings, fixed in W7:
+
+**High**
+
+- **H-1 (code):** the M4 rate is not captured on the **scheduled-dispatch**
+  (`invoice-mailer.ts`) and **deposit-proforma** (`invoices.ts`) issue paths → an
+  issued invoice with `exchange_rate = NULL` (amounts correct; reporting broken).
+- **H-2 (db):** the trial/read-only write guard is **not attached** to
+  `pipeline_stages`/`opportunities`; a lapsed or over-ceiling owner can still
+  write the board via PostgREST (the UI gate is not enforcement).
+- **H-3 (security):** `workspaces_update` RLS admits `member`, so a member can
+  `PATCH owner_id` to themselves and write owner-only columns (incl.
+  `ai_drafting_opt_in`). Latent until a `member` row exists, but the schema
+  supports it.
+- **H-4 (a11y):** focus outline ~1.7:1 and primary-button label ~3.86:1; status
+  pills and brand links below 4.5:1; pipeline opportunity fields unlabelled; a
+  failed delivery-capability read shows an upgrade prompt; the off-canvas
+  sidebar stays in the tab order.
+
+**Medium**
+
+- Code M-1: send idempotency key uses a mutated `updated_at` → retry can
+  double-email. M-2: scheduled dispatch has no ordering and skips
+  non-delivering owners → starvation. M-3: bulk cleanup N+1. M-4: pipeline
+  board unbounded.
+- Security M-1: no rate limit on invoice send or the public page/download.
+- Security/db M-2: the pipeline service-role tenancy claim is false;
+  `owner_id`/`converted_invoice_id` are not pinned in `WITH CHECK`.
+- DB M-1: `invoice_versions` is not TRUNCATE-protected while `service_role`
+  holds TRUNCATE.
+- A11y M: `--hm-ink-3` 4.47:1; `text-warn` 3.52:1; disabled controls
+  unexplained; truncation without recovery; missing `h2` on `/pricing`;
+  `/pipeline` absent from the e2e route sweep.
+
+**Low (backlog):** unused exchange-rate cache; duplicated owner-resolution;
+generic capability copy; AI rate-limit header/window; correction can't blank a
+name; stale comments; the admin Supabase client is a module singleton
+(AGENTS §10); public quote-accept token shape; issued PDF regenerated per
+request rather than stored (AGENTS §9 deviation); AI sends the buyer name;
+`workers_dev: true`; missing FK index; redundant index; seed trigger not
+revoked; `mint_invoice_token` can return a revoked token.
+
+**Action:** W7 fixes all High + Medium in three lanes (db/security, app
+correctness + rate limits, accessibility/UI), then a re-audit. Low items are
+backlogged, not silently dropped.
