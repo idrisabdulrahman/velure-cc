@@ -604,6 +604,15 @@ const ROUTE_CLASSIFICATIONS: Record<string, Classification> = {
 	// M2: read-only workspace delivery capability for the UI; identity + active
 	// workspace from the verified session, owner entitlement read server-side.
 	"entitlement/delivery.ts": "session",
+	// G2: read-only workspace capabilities for the UI (owner-resolved); identity
+	// + active workspace from the verified session, nothing from the body.
+	"entitlement/capabilities.ts": "session",
+	// G2: the CRM pipeline is Pro. Identity + active workspace from the verified
+	// session; the workspace owner's `crm` entitlement is checked server-side
+	// (never the body) before the data layer runs. The data layer re-scopes by
+	// the resolved workspace and re-checks the owner|member write role.
+	"pipeline/board.ts": "session",
+	"pipeline/opportunities.ts": "session",
 	"integrations/quickbooks/callback.ts": "session",
 	"integrations/quickbooks/connect.ts": "session",
 	"integrations/xero/callback.ts": "session",

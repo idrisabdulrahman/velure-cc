@@ -210,6 +210,7 @@ describe("requireCapability", () => {
 			"team_roles",
 			"multi_currency",
 			"ai_drafting",
+			"crm",
 		] as const) {
 			const decision = await requireCapability(CONTEXT, capability, NOW);
 			expect(decision.planId).toBe("internal");

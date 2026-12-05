@@ -49,9 +49,12 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiAuthSupabaseSessionRouteImport } from './routes/api/auth/supabase-session'
 import { Route as ApiBillingCheckoutRouteImport } from './routes/api/billing/checkout'
 import { Route as ApiCronTickRouteImport } from './routes/api/cron/tick'
+import { Route as ApiEntitlementCapabilitiesRouteImport } from './routes/api/entitlement/capabilities'
 import { Route as ApiEntitlementDeliveryRouteImport } from './routes/api/entitlement/delivery'
 import { Route as ApiInvoiceAuditRouteImport } from './routes/api/invoice/audit'
 import { Route as ApiInvoiceScheduledRouteImport } from './routes/api/invoice/scheduled'
+import { Route as ApiPipelineBoardRouteImport } from './routes/api/pipeline/board'
+import { Route as ApiPipelineOpportunitiesRouteImport } from './routes/api/pipeline/opportunities'
 import { Route as ApiRemindersSendQueueRouteImport } from './routes/api/reminders/send-queue'
 import { Route as ApiTestFixturesRouteImport } from './routes/api/test/fixtures'
 import { Route as ApiWorkspaceMembersRouteImport } from './routes/api/workspace/members'
@@ -286,6 +289,12 @@ const ApiCronTickRoute = ApiCronTickRouteImport.update({
   path: '/api/cron/tick',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiEntitlementCapabilitiesRoute =
+  ApiEntitlementCapabilitiesRouteImport.update({
+    id: '/api/entitlement/capabilities',
+    path: '/api/entitlement/capabilities',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiEntitlementDeliveryRoute = ApiEntitlementDeliveryRouteImport.update({
   id: '/api/entitlement/delivery',
   path: '/api/entitlement/delivery',
@@ -301,6 +310,17 @@ const ApiInvoiceScheduledRoute = ApiInvoiceScheduledRouteImport.update({
   path: '/api/invoice/scheduled',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPipelineBoardRoute = ApiPipelineBoardRouteImport.update({
+  id: '/api/pipeline/board',
+  path: '/api/pipeline/board',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPipelineOpportunitiesRoute =
+  ApiPipelineOpportunitiesRouteImport.update({
+    id: '/api/pipeline/opportunities',
+    path: '/api/pipeline/opportunities',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiRemindersSendQueueRoute = ApiRemindersSendQueueRouteImport.update({
   id: '/api/reminders/send-queue',
   path: '/api/reminders/send-queue',
@@ -478,9 +498,12 @@ export interface FileRoutesByFullPath {
   '/api/auth/supabase-session': typeof ApiAuthSupabaseSessionRoute
   '/api/billing/checkout': typeof ApiBillingCheckoutRoute
   '/api/cron/tick': typeof ApiCronTickRoute
+  '/api/entitlement/capabilities': typeof ApiEntitlementCapabilitiesRoute
   '/api/entitlement/delivery': typeof ApiEntitlementDeliveryRoute
   '/api/invoice/audit': typeof ApiInvoiceAuditRoute
   '/api/invoice/scheduled': typeof ApiInvoiceScheduledRoute
+  '/api/pipeline/board': typeof ApiPipelineBoardRoute
+  '/api/pipeline/opportunities': typeof ApiPipelineOpportunitiesRoute
   '/api/reminders/send-queue': typeof ApiRemindersSendQueueRoute
   '/api/test/fixtures': typeof ApiTestFixturesRoute
   '/api/workspace/members': typeof ApiWorkspaceMembersRoute
@@ -542,9 +565,12 @@ export interface FileRoutesByTo {
   '/api/auth/supabase-session': typeof ApiAuthSupabaseSessionRoute
   '/api/billing/checkout': typeof ApiBillingCheckoutRoute
   '/api/cron/tick': typeof ApiCronTickRoute
+  '/api/entitlement/capabilities': typeof ApiEntitlementCapabilitiesRoute
   '/api/entitlement/delivery': typeof ApiEntitlementDeliveryRoute
   '/api/invoice/audit': typeof ApiInvoiceAuditRoute
   '/api/invoice/scheduled': typeof ApiInvoiceScheduledRoute
+  '/api/pipeline/board': typeof ApiPipelineBoardRoute
+  '/api/pipeline/opportunities': typeof ApiPipelineOpportunitiesRoute
   '/api/reminders/send-queue': typeof ApiRemindersSendQueueRoute
   '/api/test/fixtures': typeof ApiTestFixturesRoute
   '/api/workspace/members': typeof ApiWorkspaceMembersRoute
@@ -613,9 +639,12 @@ export interface FileRoutesById {
   '/api/auth/supabase-session': typeof ApiAuthSupabaseSessionRoute
   '/api/billing/checkout': typeof ApiBillingCheckoutRoute
   '/api/cron/tick': typeof ApiCronTickRoute
+  '/api/entitlement/capabilities': typeof ApiEntitlementCapabilitiesRoute
   '/api/entitlement/delivery': typeof ApiEntitlementDeliveryRoute
   '/api/invoice/audit': typeof ApiInvoiceAuditRoute
   '/api/invoice/scheduled': typeof ApiInvoiceScheduledRoute
+  '/api/pipeline/board': typeof ApiPipelineBoardRoute
+  '/api/pipeline/opportunities': typeof ApiPipelineOpportunitiesRoute
   '/api/reminders/send-queue': typeof ApiRemindersSendQueueRoute
   '/api/test/fixtures': typeof ApiTestFixturesRoute
   '/api/workspace/members': typeof ApiWorkspaceMembersRoute
@@ -685,9 +714,12 @@ export interface FileRouteTypes {
     | '/api/auth/supabase-session'
     | '/api/billing/checkout'
     | '/api/cron/tick'
+    | '/api/entitlement/capabilities'
     | '/api/entitlement/delivery'
     | '/api/invoice/audit'
     | '/api/invoice/scheduled'
+    | '/api/pipeline/board'
+    | '/api/pipeline/opportunities'
     | '/api/reminders/send-queue'
     | '/api/test/fixtures'
     | '/api/workspace/members'
@@ -749,9 +781,12 @@ export interface FileRouteTypes {
     | '/api/auth/supabase-session'
     | '/api/billing/checkout'
     | '/api/cron/tick'
+    | '/api/entitlement/capabilities'
     | '/api/entitlement/delivery'
     | '/api/invoice/audit'
     | '/api/invoice/scheduled'
+    | '/api/pipeline/board'
+    | '/api/pipeline/opportunities'
     | '/api/reminders/send-queue'
     | '/api/test/fixtures'
     | '/api/workspace/members'
@@ -819,9 +854,12 @@ export interface FileRouteTypes {
     | '/api/auth/supabase-session'
     | '/api/billing/checkout'
     | '/api/cron/tick'
+    | '/api/entitlement/capabilities'
     | '/api/entitlement/delivery'
     | '/api/invoice/audit'
     | '/api/invoice/scheduled'
+    | '/api/pipeline/board'
+    | '/api/pipeline/opportunities'
     | '/api/reminders/send-queue'
     | '/api/test/fixtures'
     | '/api/workspace/members'
@@ -876,9 +914,12 @@ export interface RootRouteChildren {
   ApiAuthSupabaseSessionRoute: typeof ApiAuthSupabaseSessionRoute
   ApiBillingCheckoutRoute: typeof ApiBillingCheckoutRoute
   ApiCronTickRoute: typeof ApiCronTickRoute
+  ApiEntitlementCapabilitiesRoute: typeof ApiEntitlementCapabilitiesRoute
   ApiEntitlementDeliveryRoute: typeof ApiEntitlementDeliveryRoute
   ApiInvoiceAuditRoute: typeof ApiInvoiceAuditRoute
   ApiInvoiceScheduledRoute: typeof ApiInvoiceScheduledRoute
+  ApiPipelineBoardRoute: typeof ApiPipelineBoardRoute
+  ApiPipelineOpportunitiesRoute: typeof ApiPipelineOpportunitiesRoute
   ApiRemindersSendQueueRoute: typeof ApiRemindersSendQueueRoute
   ApiTestFixturesRoute: typeof ApiTestFixturesRoute
   ApiWorkspaceMembersRoute: typeof ApiWorkspaceMembersRoute
@@ -1186,6 +1227,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCronTickRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/entitlement/capabilities': {
+      id: '/api/entitlement/capabilities'
+      path: '/api/entitlement/capabilities'
+      fullPath: '/api/entitlement/capabilities'
+      preLoaderRoute: typeof ApiEntitlementCapabilitiesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/entitlement/delivery': {
       id: '/api/entitlement/delivery'
       path: '/api/entitlement/delivery'
@@ -1205,6 +1253,20 @@ declare module '@tanstack/react-router' {
       path: '/api/invoice/scheduled'
       fullPath: '/api/invoice/scheduled'
       preLoaderRoute: typeof ApiInvoiceScheduledRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/pipeline/board': {
+      id: '/api/pipeline/board'
+      path: '/api/pipeline/board'
+      fullPath: '/api/pipeline/board'
+      preLoaderRoute: typeof ApiPipelineBoardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/pipeline/opportunities': {
+      id: '/api/pipeline/opportunities'
+      path: '/api/pipeline/opportunities'
+      fullPath: '/api/pipeline/opportunities'
+      preLoaderRoute: typeof ApiPipelineOpportunitiesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/reminders/send-queue': {
@@ -1511,9 +1573,12 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthSupabaseSessionRoute: ApiAuthSupabaseSessionRoute,
   ApiBillingCheckoutRoute: ApiBillingCheckoutRoute,
   ApiCronTickRoute: ApiCronTickRoute,
+  ApiEntitlementCapabilitiesRoute: ApiEntitlementCapabilitiesRoute,
   ApiEntitlementDeliveryRoute: ApiEntitlementDeliveryRoute,
   ApiInvoiceAuditRoute: ApiInvoiceAuditRoute,
   ApiInvoiceScheduledRoute: ApiInvoiceScheduledRoute,
+  ApiPipelineBoardRoute: ApiPipelineBoardRoute,
+  ApiPipelineOpportunitiesRoute: ApiPipelineOpportunitiesRoute,
   ApiRemindersSendQueueRoute: ApiRemindersSendQueueRoute,
   ApiTestFixturesRoute: ApiTestFixturesRoute,
   ApiWorkspaceMembersRoute: ApiWorkspaceMembersRoute,

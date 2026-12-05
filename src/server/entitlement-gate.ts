@@ -61,6 +61,7 @@ const CAPABILITY_REASON: Record<Capability, string> = {
 	team_roles: "Your current plan does not include member invitations.",
 	multi_currency: "Your current plan does not include this capability.",
 	ai_drafting: "Your current plan does not include this capability.",
+	crm: "Your current plan does not include the pipeline.",
 };
 
 /** Thrown when the account's effective plan lacks the requested capability. */

@@ -312,6 +312,7 @@ describe("capability matrix", () => {
 		"team_roles",
 		"multi_currency",
 		"ai_drafting",
+		"crm",
 	];
 	const FREE: Capability[] = [];
 	const STARTER: Capability[] = ["delivery"];
@@ -374,12 +375,13 @@ describe("capability matrix", () => {
 		},
 	};
 
-	it("declares the four capabilities in a stable order", () => {
+	it("declares the five capabilities in a stable order", () => {
 		expect(CAPABILITIES).toEqual([
 			"delivery",
 			"team_roles",
 			"multi_currency",
 			"ai_drafting",
+			"crm",
 		]);
 	});
 
@@ -446,6 +448,17 @@ describe("capability matrix", () => {
 				true,
 			);
 		}
+	});
+
+	it("reserves the CRM pipeline (`crm`) to Pro", () => {
+		expect(hasCapability({ status: "active", plan: "pro" }, "crm")).toBe(true);
+		expect(hasCapability({ status: "active", plan: "starter" }, "crm")).toBe(
+			false,
+		);
+		expect(hasCapability({ status: "active", plan: "free" }, "crm")).toBe(
+			false,
+		);
+		expect(hasCapability({ status: "trial", plan: null }, "crm")).toBe(false);
 	});
 
 	it("exposes exactly the modelled plan ids", () => {

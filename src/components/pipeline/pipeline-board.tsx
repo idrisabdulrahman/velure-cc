@@ -33,18 +33,20 @@ import { Textarea } from "#/components/ui/textarea";
 import { toast } from "#/components/ui/use-toast";
 import { formatMoney } from "#/features/invoices/format";
 import { useUnifiedAuth } from "#/lib/auth-hook";
-import { useSupabaseSession } from "#/lib/supabase-session";
-import { useCanWrite } from "#/lib/use-entitlement";
-import { listClients } from "#/server/data/clients";
 import {
 	archiveOpportunity,
 	convertOpportunityToProforma,
 	createOpportunity,
-	getPipelineBoard,
+	fetchPipelineBoard,
 	moveOpportunityStage,
-	type OpportunityRecord,
 	updateOpportunity,
-} from "#/server/data/pipeline";
+} from "#/lib/pipeline-api";
+import { useSupabaseSession } from "#/lib/supabase-session";
+import { useCanWrite } from "#/lib/use-entitlement";
+import { useWorkspaceCapabilities } from "#/lib/use-workspace-capabilities";
+import { listClients } from "#/server/data/clients";
+import type { OpportunityRecord } from "#/server/data/pipeline";
+import { PipelineUpgradeNotice } from "./pipeline-upgrade-notice";
 
 /**
  * M6a — the pipeline board.
@@ -85,6 +87,12 @@ export function PipelineBoard() {
 	const queryClient = useQueryClient();
 	const canRead = Boolean(supabaseClient && userId);
 	const canWrite = useCanWrite();
+	// G2: the pipeline is Pro. The server refuses a Free/Starter workspace; this
+	// owner-resolved read only chooses between the board and an honest upgrade
+	// state (a member of a Pro workspace is allowed too).
+	const { hasCapability, isPending: capabilitiesPending } =
+		useWorkspaceCapabilities();
+	const canUsePipeline = hasCapability("crm");
 
 	const [sheetOpen, setSheetOpen] = useState(false);
 	const [editing, setEditing] = useState<OpportunityRecord | null>(null);
@@ -93,12 +101,8 @@ export function PipelineBoard() {
 
 	const boardQuery = useQuery({
 		queryKey: ["pipeline-board", userId ?? "none"],
-		queryFn: () => {
-			if (!supabaseClient || !userId)
-				throw new Error("Supabase session unavailable.");
-			return getPipelineBoard(supabaseClient, userId);
-		},
-		enabled: canRead,
+		queryFn: () => fetchPipelineBoard(),
+		enabled: canRead && canUsePipeline,
 	});
 
 	// Same cache key the dashboard layout uses for its client count, so the
@@ -110,7 +114,7 @@ export function PipelineBoard() {
 				throw new Error("Supabase session unavailable.");
 			return listClients(supabaseClient, userId, { q: "", status: "all" });
 		},
-		enabled: canRead,
+		enabled: canRead && canUsePipeline,
 		staleTime: 60_000,
 	});
 
@@ -158,14 +162,9 @@ export function PipelineBoard() {
 	};
 
 	const onMove = async (opportunity: OpportunityRecord, stageId: string) => {
-		if (!supabaseClient || !userId || stageId === opportunity.stageId) return;
+		if (stageId === opportunity.stageId) return;
 		try {
-			await moveOpportunityStage(
-				supabaseClient,
-				userId,
-				opportunity.id,
-				stageId,
-			);
+			await moveOpportunityStage(opportunity.id, stageId);
 			await refresh();
 		} catch (error) {
 			toast({
@@ -177,14 +176,9 @@ export function PipelineBoard() {
 	};
 
 	const onConvert = async (opportunity: OpportunityRecord) => {
-		if (!supabaseClient || !userId) return;
 		setBusy(true);
 		try {
-			const result = await convertOpportunityToProforma(
-				supabaseClient,
-				userId,
-				opportunity.id,
-			);
+			const result = await convertOpportunityToProforma(opportunity.id);
 			toast({
 				title: result.created ? "Pro-forma created" : "Already converted",
 				description:
@@ -204,18 +198,18 @@ export function PipelineBoard() {
 	};
 
 	const onSubmit = async () => {
-		if (!supabaseClient || !userId || !canWrite) return;
+		if (!canWrite) return;
 		setBusy(true);
 		try {
 			if (editing) {
-				await updateOpportunity(supabaseClient, userId, editing.id, {
+				await updateOpportunity(editing.id, {
 					title: form.title,
 					value: form.value.trim() ? (parseValue(form.value) ?? 0) : null,
 					notes: form.notes,
 				});
 				toast({ title: "Opportunity updated", variant: "success" });
 			} else {
-				await createOpportunity(supabaseClient, userId, {
+				await createOpportunity({
 					clientId: form.clientId,
 					stageId: form.stageId || undefined,
 					title: form.title,
@@ -240,10 +234,10 @@ export function PipelineBoard() {
 	};
 
 	const onArchive = async () => {
-		if (!editing || !supabaseClient || !userId) return;
+		if (!editing) return;
 		setBusy(true);
 		try {
-			await archiveOpportunity(supabaseClient, userId, editing.id);
+			await archiveOpportunity(editing.id);
 			toast({ title: "Opportunity archived", variant: "success" });
 			setSheetOpen(false);
 			await refresh();
@@ -257,6 +251,26 @@ export function PipelineBoard() {
 			setBusy(false);
 		}
 	};
+
+	if (capabilitiesPending) {
+		return <PanelLoader label="Loading pipeline" />;
+	}
+
+	if (!canUsePipeline) {
+		return (
+			<div className="space-y-5">
+				<header className="min-w-0">
+					<h1 className="text-2xl font-extrabold tracking-[-0.02em] text-ink">
+						Pipeline
+					</h1>
+					<p className="mt-1 text-sm text-ink-3">
+						Follow a customer from first contact to a quote, then an invoice.
+					</p>
+				</header>
+				<PipelineUpgradeNotice />
+			</div>
+		);
+	}
 
 	if (!canRead || boardQuery.isLoading) {
 		return <PanelLoader label="Loading pipeline" />;

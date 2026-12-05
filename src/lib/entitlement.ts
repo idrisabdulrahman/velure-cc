@@ -32,22 +32,24 @@ export const PLAN_IDS = ["free", "starter", "pro", "internal"] as const;
 export type PlanId = (typeof PLAN_IDS)[number];
 
 /**
- * Premium capabilities. Delivery and wider team roles are enforced today;
- * the rest are **reserved** to Pro in the model but are not advertised until
- * they ship (`docs/DECISIONS.md`, 2026-12-04 honesty note).
+ * Premium capabilities. Delivery, wider team roles and the CRM pipeline are
+ * enforced today; `multi_currency` and `ai_drafting` are modelled but not
+ * advertised as a tier difference until each surface ships (`docs/DECISIONS.md`
+ * honesty note).
  *
- * `crm` was reserved to Pro but the M6a pipeline is deliberately ungated: its
- * data layer is browser-bundled (the service-role client cannot reach it) and
- * a member cannot read the workspace owner's entitlement under RLS, so a
- * capability gate would either break the browser boundary or deny members the
- * M6a RLS admits. The capability is removed here so the model and the shipped
- * enforcement agree (H1, 2026-12-05).
+ * `crm` is Pro-only (D1). H1 removed it because a data-layer gate would break
+ * the browser boundary: the M6a pipeline's reads/writes ran in the browser and
+ * a member cannot read the workspace owner's entitlement under RLS. G2 restores
+ * it honestly — the pipeline now reaches its data through server routes that
+ * resolve the **owner** and check `crm` with the same owner-capability read the
+ * delivery gate uses, so a member of a Pro workspace stays allowed.
  */
 export const CAPABILITIES = [
 	"delivery",
 	"team_roles",
 	"multi_currency",
 	"ai_drafting",
+	"crm",
 ] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 
@@ -143,8 +145,8 @@ export function planAmount(
 const CAPABILITIES_BY_PLAN: Record<PlanId, readonly Capability[]> = {
 	free: [],
 	starter: ["delivery"],
-	pro: ["delivery", "team_roles", "multi_currency", "ai_drafting"],
-	internal: ["delivery", "team_roles", "multi_currency", "ai_drafting"],
+	pro: ["delivery", "team_roles", "multi_currency", "ai_drafting", "crm"],
+	internal: ["delivery", "team_roles", "multi_currency", "ai_drafting", "crm"],
 };
 
 export type CapabilityInput = {
