@@ -134,7 +134,8 @@ local integration branch.
 | W2 | M2 (+ M3b) | M2 done 2026-12-04. Next: M3b (correction UI) + M4 (money). |
 | W3 | M3b + M4 | Done 2026-12-04. M1–M4 all integrated on the testing branch. |
 | W4 | M5 + M6a | Done 2026-12-05. M1–M6a all integrated on the testing branch. |
-| V | H1 + P1 | Done 2026-12-05: audit holes closed (`5b93c4c`), Starter + annual on sale (`db5a40c`). Then live verification, model gaps and the real NRS adapter. |
+| V | H1 + P1 | Done 2026-12-05: audit holes closed (`5b93c4c`), Starter + annual on sale (`db5a40c`). Local migration verification passed (2026-12-06). |
+| W6 | G1 + G2 | Started 2026-12-06: model gaps (UBL address + product codes) and the pipeline Pro (`crm`) gate. Then M8, then M7 on credentials. |
 | W5 | M7 + M8 | Provider integration and the runtime trigger are independent; M7 needs D5 + Q-H, M8 needs D4. |
 
 Lane rules:
