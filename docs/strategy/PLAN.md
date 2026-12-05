@@ -275,6 +275,9 @@ Lane rules:
 
 ### M7 - Real NRS integration
 
+- **Sidelined 2026-12-06 (author).** No further NRS work for now; the enquiry to
+  `support@mbs.gov.ng` stands and any reply can restart this later. Focus moves
+  to a full test/audit of the app.
 - **D5 answered 2026-12-05:** the real integration is the destination and a mock
   is no longer acceptable as a stand-in. Real path recorded in
   `docs/e-invoicing/NRS-INTEGRATION-PATH.md`; the route (SI + licensed APP
