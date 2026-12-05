@@ -30,6 +30,10 @@ export type ProductRecord = {
 	name: string;
 	description: string | null;
 	sku: string | null;
+	/** G1 product identification (all optional, jurisdiction-neutral). */
+	code: string | null;
+	hsnCode: string | null;
+	category: string | null;
 	unitName: string | null;
 	defaultUnitPrice: number;
 	defaultTaxId: string | null;
@@ -45,6 +49,13 @@ export type ProductInput = {
 	name: string;
 	description?: string;
 	sku?: string;
+	/**
+	 * G1 product identification. All optional and never required to save a
+	 * product; omitted fields are stored NULL.
+	 */
+	code?: string;
+	hsnCode?: string;
+	category?: string;
 	unitName?: string;
 	defaultUnitPrice: number;
 	defaultTaxId?: string;
@@ -93,7 +104,7 @@ export async function listProducts(
 	const { data, error } = await client
 		.from("products")
 		.select(
-			"id, workspace_id, type, name, description, sku, unit_name, default_unit_price, default_tax_id, default_vat_category, default_classification_code, is_active, created_at, updated_at, deleted_at",
+			"id, workspace_id, type, name, description, sku, code, hsn_code, category, unit_name, default_unit_price, default_tax_id, default_vat_category, default_classification_code, is_active, created_at, updated_at, deleted_at",
 		)
 		.eq("workspace_id", workspaceId)
 		.order("created_at", { ascending: false });
@@ -121,6 +132,9 @@ export async function listProducts(
 		name: p.name,
 		description: p.description,
 		sku: p.sku,
+		code: p.code,
+		hsnCode: p.hsn_code,
+		category: p.category,
 		unitName: p.unit_name,
 		defaultUnitPrice: Number(p.default_unit_price),
 		defaultTaxId: p.default_tax_id,
@@ -144,7 +158,7 @@ export async function getProductById(
 	const { data, error } = await client
 		.from("products")
 		.select(
-			"id, workspace_id, type, name, description, sku, unit_name, default_unit_price, default_tax_id, default_vat_category, default_classification_code, is_active, created_at, updated_at, deleted_at",
+			"id, workspace_id, type, name, description, sku, code, hsn_code, category, unit_name, default_unit_price, default_tax_id, default_vat_category, default_classification_code, is_active, created_at, updated_at, deleted_at",
 		)
 		.eq("id", id)
 		.eq("workspace_id", workspaceId)
@@ -159,6 +173,9 @@ export async function getProductById(
 		name: data.name,
 		description: data.description,
 		sku: data.sku,
+		code: data.code,
+		hsnCode: data.hsn_code,
+		category: data.category,
 		unitName: data.unit_name,
 		defaultUnitPrice: Number(data.default_unit_price),
 		defaultTaxId: data.default_tax_id,
@@ -293,6 +310,9 @@ export async function createProduct(
 			name: args.name.trim(),
 			description: normalize(args.description),
 			sku: normalize(args.sku),
+			code: normalize(args.code) ?? null,
+			hsn_code: normalize(args.hsnCode) ?? null,
+			category: normalize(args.category) ?? null,
 			unit_name: normalize(args.unitName),
 			default_unit_price: args.defaultUnitPrice,
 			default_tax_id: normalize(args.defaultTaxId),
@@ -325,6 +345,9 @@ export async function updateProduct(
 			name: args.name.trim(),
 			description: normalize(args.description),
 			sku: normalize(args.sku),
+			code: normalize(args.code) ?? null,
+			hsn_code: normalize(args.hsnCode) ?? null,
+			category: normalize(args.category) ?? null,
 			unit_name: normalize(args.unitName),
 			default_unit_price: args.defaultUnitPrice,
 			default_tax_id: normalize(args.defaultTaxId),
@@ -375,7 +398,7 @@ export async function duplicateProduct(
 	const { data: source, error: readError } = await client
 		.from("products")
 		.select(
-			"type, name, description, sku, unit_name, default_unit_price, default_tax_id, default_vat_category, default_classification_code, is_active",
+			"type, name, description, sku, code, hsn_code, category, unit_name, default_unit_price, default_tax_id, default_vat_category, default_classification_code, is_active",
 		)
 		.eq("id", id)
 		.eq("workspace_id", workspaceId)
@@ -392,6 +415,9 @@ export async function duplicateProduct(
 			name: `${source.name} (Copy)`,
 			description: source.description,
 			sku: source.sku,
+			code: source.code,
+			hsn_code: source.hsn_code,
+			category: source.category,
 			unit_name: source.unit_name,
 			default_unit_price: Number(source.default_unit_price),
 			default_tax_id: source.default_tax_id,

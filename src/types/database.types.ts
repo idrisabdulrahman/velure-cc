@@ -144,8 +144,10 @@ export type Database = {
           buyer_profile_issues: Json
           buyer_profile_status: string
           buyer_type: string
+          city_name: string | null
           company: string | null
           contact: Json
+          country_code: string | null
           created_at: string | null
           currency: string
           email: string | null
@@ -156,7 +158,11 @@ export type Database = {
           owner_id: string | null
           payment_terms: string
           phone: string | null
+          postal_zone: string | null
+          region: string | null
           status: string
+          street_name: string | null
+          sub_region: string | null
           tax_id: string | null
           updated_at: string | null
           website: string | null
@@ -167,8 +173,10 @@ export type Database = {
           buyer_profile_issues?: Json
           buyer_profile_status?: string
           buyer_type?: string
+          city_name?: string | null
           company?: string | null
           contact: Json
+          country_code?: string | null
           created_at?: string | null
           currency: string
           email?: string | null
@@ -179,7 +187,11 @@ export type Database = {
           owner_id?: string | null
           payment_terms: string
           phone?: string | null
+          postal_zone?: string | null
+          region?: string | null
           status: string
+          street_name?: string | null
+          sub_region?: string | null
           tax_id?: string | null
           updated_at?: string | null
           website?: string | null
@@ -190,8 +202,10 @@ export type Database = {
           buyer_profile_issues?: Json
           buyer_profile_status?: string
           buyer_type?: string
+          city_name?: string | null
           company?: string | null
           contact?: Json
+          country_code?: string | null
           created_at?: string | null
           currency?: string
           email?: string | null
@@ -202,7 +216,11 @@ export type Database = {
           owner_id?: string | null
           payment_terms?: string
           phone?: string | null
+          postal_zone?: string | null
+          region?: string | null
           status?: string
+          street_name?: string | null
+          sub_region?: string | null
           tax_id?: string | null
           updated_at?: string | null
           website?: string | null
@@ -1639,6 +1657,8 @@ export type Database = {
       }
       products: {
         Row: {
+          category: string | null
+          code: string | null
           created_at: string
           default_classification_code: string | null
           default_tax_id: string | null
@@ -1646,6 +1666,7 @@ export type Database = {
           default_vat_category: string | null
           deleted_at: string | null
           description: string | null
+          hsn_code: string | null
           id: string
           is_active: boolean
           name: string
@@ -1656,6 +1677,8 @@ export type Database = {
           workspace_id: string
         }
         Insert: {
+          category?: string | null
+          code?: string | null
           created_at?: string
           default_classification_code?: string | null
           default_tax_id?: string | null
@@ -1663,6 +1686,7 @@ export type Database = {
           default_vat_category?: string | null
           deleted_at?: string | null
           description?: string | null
+          hsn_code?: string | null
           id?: string
           is_active: boolean
           name: string
@@ -1673,6 +1697,8 @@ export type Database = {
           workspace_id: string
         }
         Update: {
+          category?: string | null
+          code?: string | null
           created_at?: string
           default_classification_code?: string | null
           default_tax_id?: string | null
@@ -1680,6 +1706,7 @@ export type Database = {
           default_vat_category?: string | null
           deleted_at?: string | null
           description?: string | null
+          hsn_code?: string | null
           id?: string
           is_active?: boolean
           name?: string
@@ -2201,6 +2228,7 @@ export type Database = {
           ai_drafting_opt_in: boolean
           atrs: Json | null
           base_currency: string
+          city_name: string | null
           country_code: string
           created_at: string
           default_payment_link: string | null
@@ -2220,12 +2248,16 @@ export type Database = {
           owner_id: string
           payment_details: string | null
           phone: string | null
+          postal_zone: string | null
           rc_number: string | null
+          region: string | null
           reminder_signature: string | null
           reminders_enabled: boolean
           seller_tax_status:
             | Database["public"]["Enums"]["seller_tax_status"]
             | null
+          street_name: string | null
+          sub_region: string | null
           supplier_profile_issues: Json
           supplier_profile_status: string
           tax_id: string | null
@@ -2241,6 +2273,7 @@ export type Database = {
           ai_drafting_opt_in?: boolean
           atrs?: Json | null
           base_currency: string
+          city_name?: string | null
           country_code: string
           created_at?: string
           default_payment_link?: string | null
@@ -2260,12 +2293,16 @@ export type Database = {
           owner_id: string
           payment_details?: string | null
           phone?: string | null
+          postal_zone?: string | null
           rc_number?: string | null
+          region?: string | null
           reminder_signature?: string | null
           reminders_enabled: boolean
           seller_tax_status?:
             | Database["public"]["Enums"]["seller_tax_status"]
             | null
+          street_name?: string | null
+          sub_region?: string | null
           supplier_profile_issues?: Json
           supplier_profile_status?: string
           tax_id?: string | null
@@ -2281,6 +2318,7 @@ export type Database = {
           ai_drafting_opt_in?: boolean
           atrs?: Json | null
           base_currency?: string
+          city_name?: string | null
           country_code?: string
           created_at?: string
           default_payment_link?: string | null
@@ -2300,12 +2338,16 @@ export type Database = {
           owner_id?: string
           payment_details?: string | null
           phone?: string | null
+          postal_zone?: string | null
           rc_number?: string | null
+          region?: string | null
           reminder_signature?: string | null
           reminders_enabled?: boolean
           seller_tax_status?:
             | Database["public"]["Enums"]["seller_tax_status"]
             | null
+          street_name?: string | null
+          sub_region?: string | null
           supplier_profile_issues?: Json
           supplier_profile_status?: string
           tax_id?: string | null
