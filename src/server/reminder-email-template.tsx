@@ -79,7 +79,16 @@ export type ReminderEmailInput = {
 	dateFormat: "iso" | "us" | "ng";
 	/** Customer-facing status copy, already resolved. */
 	statusLabel: string;
+	/**
+	 * The public invoice link, or an empty string when the invoice has no token
+	 * (M2-2 mints the token at first delivery). An empty value omits the link
+	 * and falls back to the payment instructions instead of rendering `/i/`.
+	 */
 	publicUrl: string;
+	/** The seller's payment instructions, shown when there is no public link. */
+	paymentDetails?: string;
+	/** An optional direct payment URL, shown with the instructions. */
+	paymentLink?: string;
 	contact: ReminderEmailContact;
 	signature?: string;
 };
@@ -203,7 +212,7 @@ export function buildReminderEmailInput(
 	const amountPaid = Math.max(0, invoice.paymentAmount);
 	const balance = collectibleBalance(balanceInput);
 	const siteUrl = (options.siteUrl ?? "").replace(/\/+$/, "");
-	const token = invoice.token ?? "";
+	const token = invoice.token?.trim() ?? "";
 	return {
 		variant: selectReminderVariant({ stage, amountPaid, balance }),
 		invoiceNumber: invoice.invoiceNumber,
@@ -216,7 +225,12 @@ export function buildReminderEmailInput(
 		dueDate: invoice.dueDate ?? "",
 		dateFormat: invoice.dateFormat,
 		statusLabel: reminderStatusLabel(invoice.status),
-		publicUrl: `${siteUrl}/i/${token}`,
+		// M2-2/H1: a token-less issued invoice has no live link. Never build
+		// `/i/` from an empty token — omit the link and rely on the payment
+		// instructions instead.
+		publicUrl: token ? `${siteUrl}/i/${token}` : "",
+		paymentDetails: invoice.paymentDetails?.trim() || undefined,
+		paymentLink: invoice.paymentLink?.trim() || undefined,
 		contact: {
 			email: seller.email,
 			phone: seller.phone,
@@ -454,6 +468,14 @@ const valueEmphasisCellStyle = {
 
 const ctaWrapStyle = { margin: "26px 0 0" };
 
+const paymentHeadingStyle = {
+	margin: "0",
+	fontSize: "14px",
+	lineHeight: "1.5",
+	fontWeight: "600",
+	color: T.ink,
+};
+
 const buttonStyle = {
 	display: "inline-block",
 	backgroundColor: T.accent,
@@ -590,19 +612,38 @@ function ReminderEmail({ input }: { input: ReminderEmailInput }) {
 							</table>
 						</Section>
 
-						<Section style={ctaWrapStyle}>
-							<Button href={input.publicUrl} style={buttonStyle}>
-								View invoice
-							</Button>
-						</Section>
+						{input.publicUrl ? (
+							<>
+								<Section style={ctaWrapStyle}>
+									<Button href={input.publicUrl} style={buttonStyle}>
+										View invoice
+									</Button>
+								</Section>
 
-						<Text style={fallbackStyle}>
-							If the button does not work, copy this link into your browser:
-							<br />
-							<Link href={input.publicUrl} style={linkStyle}>
-								{input.publicUrl}
-							</Link>
-						</Text>
+								<Text style={fallbackStyle}>
+									If the button does not work, copy this link into your browser:
+									<br />
+									<Link href={input.publicUrl} style={linkStyle}>
+										{input.publicUrl}
+									</Link>
+								</Text>
+							</>
+						) : input.paymentDetails || input.paymentLink ? (
+							<Section style={ctaWrapStyle}>
+								<Text style={paymentHeadingStyle}>How to pay</Text>
+								{input.paymentDetails ? (
+									<Text style={paragraphStyle}>{input.paymentDetails}</Text>
+								) : null}
+								{input.paymentLink ? (
+									<Text style={paragraphStyle}>
+										Pay online:{" "}
+										<Link href={input.paymentLink} style={linkStyle}>
+											{input.paymentLink}
+										</Link>
+									</Text>
+								) : null}
+							</Section>
+						) : null}
 					</Section>
 
 					<Section style={footerStyle}>
@@ -641,7 +682,16 @@ function textBody(input: ReminderEmailInput): string {
 		lines.push(`${row.label}: ${row.value}`);
 	}
 	lines.push("");
-	lines.push(`View invoice: ${input.publicUrl}`);
+	if (input.publicUrl) {
+		lines.push(`View invoice: ${input.publicUrl}`);
+	} else {
+		if (input.paymentDetails) {
+			lines.push(`Payment details: ${input.paymentDetails}`);
+		}
+		if (input.paymentLink) {
+			lines.push(`Pay online: ${input.paymentLink}`);
+		}
+	}
 	lines.push("");
 	lines.push(input.businessName);
 	for (const line of contactLines(input.contact)) lines.push(line);

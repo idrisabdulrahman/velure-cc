@@ -10,12 +10,14 @@
 --   * public.correct_invoice(...)     — lock row, snapshot old version, apply
 --                                        the edit, snapshot the new version,
 --                                        bump current_version. SECURITY DEFINER
---                                        and membership-checked.
+--                                        and role-checked (owner|member; a
+--                                        read-only viewer is refused).
 --   * public.grace_delete_invoice(...) — hard delete ONLY an issued invoice
 --                                        with no delivery event inside the grace
 --                                        window. SECURITY DEFINER and
---                                        membership-checked. Drafts/canceled
---                                        invoices keep their existing delete.
+--                                        role-checked (owner|member). Drafts/
+--                                        canceled invoices keep their existing
+--                                        delete.
 --
 -- The C2/C3 guards (20261020000001) are recreated here with two
 -- transaction-local flags the RPCs set:
@@ -281,6 +283,33 @@ $$;
 revoke all on function app.invoice_grace_delete_window() from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
+-- 5b. The shared role gate for the three definer write RPCs (this file's
+-- correct/grace-delete and `public.mint_invoice_token` in
+-- 20261204000002). `app.is_workspace_member` admits a read-only `viewer`, so
+-- membership alone is not enough to rewrite an issued invoice or mint its
+-- public link. One helper keeps the owner|member rule identical everywhere,
+-- mirroring the RLS WITH CHECK used by the pipeline tables. SECURITY DEFINER
+-- (like `is_workspace_member`) and revoked from every end-user role: only the
+-- definer functions reach it, so a browser cannot call it directly.
+create or replace function app.can_write_workspace(ws uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = pg_catalog, public, app
+as $$
+  select exists (
+    select 1
+    from public.workspace_members as membership
+    where membership.workspace_id = ws
+      and membership.user_id = app.current_user_id()
+      and membership.role in ('owner', 'member')
+  );
+$$;
+
+revoke all on function app.can_write_workspace(uuid) from public, anon, authenticated;
+
+-- ---------------------------------------------------------------------------
 -- 6. The correction transaction. One SECURITY DEFINER call so a partial write
 -- is impossible: materialise the locked current row as its version, apply the
 -- supplied new state, append the new version, bump the marker.
@@ -331,6 +360,13 @@ begin
     or not app.is_workspace_member(v_invoice.workspace_id)
   then
     raise exception 'Invoice not found' using errcode = 'P0002';
+  end if;
+
+  -- A read-only `viewer` is a member, so membership alone is not enough:
+  -- rewriting an issued invoice needs a role that may change the workspace.
+  if not app.can_write_workspace(v_invoice.workspace_id) then
+    raise exception 'ROLE_FORBIDDEN: your role in this workspace cannot correct an issued invoice'
+      using errcode = '42501';
   end if;
 
   if not public.invoice_is_issued(v_invoice) then
@@ -437,6 +473,13 @@ begin
     or not app.is_workspace_member(v_invoice.workspace_id)
   then
     raise exception 'Invoice not found' using errcode = 'P0002';
+  end if;
+
+  -- A read-only `viewer` is a member, so membership alone is not enough:
+  -- grace-deleting an issued invoice needs a role that may change it.
+  if not app.can_write_workspace(v_invoice.workspace_id) then
+    raise exception 'ROLE_FORBIDDEN: your role in this workspace cannot delete an issued invoice'
+      using errcode = '42501';
   end if;
 
   if not public.invoice_is_issued(v_invoice) then
@@ -589,6 +632,7 @@ alter table public.invoice_audit_log
 --   -- supabase/migrations/20261108000010_quote_lifecycle.sql (no version fields).
 --   drop function if exists public.grace_delete_invoice(uuid);
 --   drop function if exists public.correct_invoice(uuid, text, jsonb);
+--   drop function if exists app.can_write_workspace(uuid);
 --   drop function if exists app.invoice_grace_delete_window();
 --   drop trigger if exists invoice_versions_immutable on public.invoice_versions;
 --   drop function if exists public.invoice_versions_immutable();

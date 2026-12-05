@@ -490,6 +490,8 @@ describe("invoice lifecycle wiring", () => {
 	it("markInvoiceSent records invoice.send", async () => {
 		const { client } = createFakeUserClient({
 			active_workspaces: workspaceResolutions(3),
+			// H1: markInvoiceSent now mirrors the definer RPCs' owner|member gate.
+			workspace_members: [{ data: { role: "owner" } }],
 			invoices: [{ data: invoiceRow }, { data: null, error: null }],
 		});
 		const admin = installAuditEndpoint(client);

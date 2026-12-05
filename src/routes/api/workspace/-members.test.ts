@@ -62,7 +62,6 @@ const TEAM_ROLES_DECISION = {
 		"team_roles",
 		"multi_currency",
 		"ai_drafting",
-		"crm",
 	] as const,
 };
 

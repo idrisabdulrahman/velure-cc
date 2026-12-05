@@ -369,6 +369,10 @@ const CLASSIFICATIONS: Record<string, Classification> = {
 	// (`owner_id = app.current_user_id()`); the `.eq` only narrows the query.
 	rowToEntitlement: "pure",
 	getMyEntitlement: "rls-only",
+	// H1: reads the `owner_id` entitlement row by id. Under RLS a member cannot
+	// read the workspace owner's row (fails closed); the server-only conversion
+	// path passes the service-role client it already holds.
+	ownerHasCapability: "rls-only",
 	// entitlement-grants.ts — service-role RPC called only by the Bachs webhook.
 	grantPaidEntitlement: "server-admin",
 	getInvoiceWorkspaceSettings: "app-scoped",

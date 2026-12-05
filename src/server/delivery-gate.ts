@@ -1,5 +1,5 @@
 import { effectiveStatus, hasCapability } from "#/lib/entitlement";
-import { getMyEntitlement, rowToEntitlement } from "./data/entitlements";
+import { ownerHasCapability, rowToEntitlement } from "./data/entitlements";
 import type { Supabase } from "./data/workspaces";
 import {
 	type CapabilityDecision,
@@ -58,22 +58,12 @@ export async function resolveWorkspaceOwnerId(
 }
 
 /** Resolve an owner id to the delivery decision — `false` on any read error. */
-export async function ownerHasDeliveryCapability(
+export function ownerHasDeliveryCapability(
 	client: Supabase,
 	ownerId: string,
 	now: number = Date.now(),
 ): Promise<boolean> {
-	try {
-		const entitlement = await getMyEntitlement(client, ownerId);
-		if (!entitlement) return false;
-		return hasCapability(
-			{ status: effectiveStatus(entitlement, now), plan: entitlement.plan },
-			"delivery",
-		);
-	} catch {
-		// Fail closed: an unreadable entitlement never becomes a grant.
-		return false;
-	}
+	return ownerHasCapability(client, ownerId, "delivery", now);
 }
 
 /**

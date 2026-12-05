@@ -312,7 +312,6 @@ describe("capability matrix", () => {
 		"team_roles",
 		"multi_currency",
 		"ai_drafting",
-		"crm",
 	];
 	const FREE: Capability[] = [];
 	const STARTER: Capability[] = ["delivery"];
@@ -375,13 +374,12 @@ describe("capability matrix", () => {
 		},
 	};
 
-	it("declares the five capabilities in a stable order", () => {
+	it("declares the four capabilities in a stable order", () => {
 		expect(CAPABILITIES).toEqual([
 			"delivery",
 			"team_roles",
 			"multi_currency",
 			"ai_drafting",
-			"crm",
 		]);
 	});
 

@@ -13,8 +13,9 @@
 -- recorded an off-app delivery while the account was Free, then the account
 -- upgraded). `token` is a C2 immutable column once `invoice_is_issued` is true,
 -- so a direct UPDATE is forbidden. `public.mint_invoice_token` below is the
--- sanctioned write path: SECURITY DEFINER, membership-checked, delivery-checked
--- in SQL, and it reuses M3's documented transaction-local correction passthrough
+-- sanctioned write path: SECURITY DEFINER, role-checked (owner|member; a
+-- read-only viewer is refused), delivery-checked in SQL, and it reuses M3's
+-- documented transaction-local correction passthrough
 -- (`invoicly.invoice_correction`) that the C2 trigger already recognises.
 --
 -- Reversible: the down section backfills a token for every token-less row
@@ -102,6 +103,14 @@ begin
     or not app.is_workspace_member(v_invoice.workspace_id)
   then
     raise exception 'Invoice not found' using errcode = 'P0002';
+  end if;
+
+  -- A read-only `viewer` is a member, so membership alone is not enough:
+  -- minting a public link needs a role that may change the workspace. The
+  -- helper is defined in 20261204000001 (the correction/grace-delete slice).
+  if not app.can_write_workspace(v_invoice.workspace_id) then
+    raise exception 'ROLE_FORBIDDEN: your role in this workspace cannot create a public link'
+      using errcode = '42501';
   end if;
 
   if v_invoice.token is not null and btrim(v_invoice.token) <> '' then

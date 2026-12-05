@@ -105,9 +105,11 @@ function quoteRow(overrides: Record<string, unknown> = {}) {
 
 function seed(): FakeTables {
 	return {
+		account_entitlements: [],
 		workspaces: [
 			{
 				id: WS_A,
+				owner_id: USER_A,
 				name: "Alpha",
 				invoice_number_prefix: "INV",
 				invoice_number_mode: "prefix",
@@ -376,5 +378,43 @@ describe("convertQuoteToInvoice", () => {
 		expect(result).toEqual({ id: WINNER_ID, created: false });
 		// No deposit points at the canceled orphan.
 		expect(tables.payment_transactions ?? []).toHaveLength(0);
+	});
+});
+
+describe("convertQuoteToInvoice — delivery gate (H1)", () => {
+	function standardRow(id: string) {
+		return tables.invoices?.find((row) => row.id === id);
+	}
+
+	it("mints a fresh link when the workspace owner can deliver", async () => {
+		tables.account_entitlements = [
+			{
+				owner_id: USER_A,
+				status: "active",
+				plan: "pro",
+				paid_until: "2099-01-01T00:00:00.000Z",
+				trial_ends_at: null,
+			},
+		];
+		const result = await convertQuoteToInvoice(client, WS_A, loadQuote(), {
+			writer: vi.fn(async () => {}),
+			ownerUserId: USER_A,
+		});
+		const created = standardRow(result.id);
+		expect(created?.token).toMatch(/^pub-[0-9a-f-]{36}$/);
+	});
+
+	it("leaves a non-delivering owner's accepted quote with NO live link", async () => {
+		// No entitlement row: the owner is Free, so no public link is minted
+		// even though the source quote carried one.
+		const result = await convertQuoteToInvoice(client, WS_A, loadQuote(), {
+			writer: vi.fn(async () => {}),
+			ownerUserId: USER_A,
+		});
+		const created = standardRow(result.id);
+		expect(created).toBeDefined();
+		expect(created?.token).toBeNull();
+		// It is still an issued continuation.
+		expect(created?.delivered_at).toEqual(expect.any(String));
 	});
 });

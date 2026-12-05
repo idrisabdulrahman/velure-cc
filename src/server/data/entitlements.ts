@@ -1,5 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { AccountEntitlement } from "#/lib/entitlement";
+import {
+	type AccountEntitlement,
+	type Capability,
+	effectiveStatus,
+	hasCapability,
+} from "#/lib/entitlement";
 import type { Database } from "#/types/database.types";
 
 /**
@@ -42,4 +47,29 @@ export async function getMyEntitlement(
 		.maybeSingle();
 	if (error) throw error;
 	return data ? rowToEntitlement(data) : null;
+}
+
+/**
+ * Whether `ownerId`'s effective entitlement grants `capability`. Fails closed:
+ * a missing row, a read error or a lapsed period is never a grant. The read is
+ * by `owner_id`, so a member's RLS-scoped client cannot read the workspace
+ * owner's row and resolves to `false`; server paths pass the service-role
+ * client instead. The capability model itself stays in `#/lib/entitlement`.
+ */
+export async function ownerHasCapability(
+	client: Supabase,
+	ownerId: string,
+	capability: Capability,
+	now: number = Date.now(),
+): Promise<boolean> {
+	try {
+		const entitlement = await getMyEntitlement(client, ownerId);
+		if (!entitlement) return false;
+		return hasCapability(
+			{ status: effectiveStatus(entitlement, now), plan: entitlement.plan },
+			capability,
+		);
+	} catch {
+		return false;
+	}
 }

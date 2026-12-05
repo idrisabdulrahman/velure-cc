@@ -143,6 +143,10 @@ function seedTables(): FakeTables {
 			{ workspace_id: WS_A, user_id: USER_A, role: "owner" },
 			{ workspace_id: WS_B, user_id: USER_B, role: "owner" },
 		],
+		// H1: the pro-forma conversion mints through `mint_invoice_token`, which
+		// reads the workspace owner's delivery capability. Empty by default
+		// (non-delivering); individual tests grant a Pro row.
+		account_entitlements: [],
 		clients: [
 			{
 				id: CLIENT_A,
@@ -674,6 +678,40 @@ describe("convertProformaToInvoice draft gate", () => {
 				.map((entry) => entry.id)
 				.sort(),
 		).toEqual(invoiceIdsBefore);
+	});
+
+	it("mints a link for a delivering owner and omits it for a non-delivering one (H1)", async () => {
+		tables.invoices = [
+			...(tables.invoices as Array<Record<string, unknown>>),
+			invoiceRow("inv-a-proforma", WS_A, { document_type: "proforma" }),
+			invoiceRow("inv-a-proforma-2", WS_A, { document_type: "proforma" }),
+		];
+
+		// Non-delivering owner: the source carried a token, but the converted
+		// invoice gets none.
+		const free = await convertProformaToInvoice(
+			client,
+			USER_A,
+			"inv-a-proforma",
+		);
+		expect(row(free.id)?.token).toBeNull();
+
+		// Delivering owner: the sanctioned mint produces a public link.
+		tables.account_entitlements = [
+			{
+				owner_id: USER_A,
+				status: "active",
+				plan: "pro",
+				paid_until: "2099-01-01T00:00:00.000Z",
+				trial_ends_at: null,
+			},
+		];
+		const pro = await convertProformaToInvoice(
+			client,
+			USER_A,
+			"inv-a-proforma-2",
+		);
+		expect(row(pro.id)?.token).toMatch(/^pub-[0-9a-f-]{36}$/);
 	});
 });
 

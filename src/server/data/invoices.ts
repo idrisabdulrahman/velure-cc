@@ -37,6 +37,7 @@ import {
 	toCapturedInvoiceRateColumns,
 } from "../exchange-rate";
 import { type InvoiceAuditWriter, recordInvoiceAudit } from "./audit-client";
+import { ownerHasCapability } from "./entitlements";
 import {
 	deliveredAtForInvoice,
 	deriveInvoiceStatus,
@@ -89,6 +90,58 @@ import { resolveActiveWorkspaceId, type Supabase } from "./workspaces";
  */
 
 export type SupabaseInvoices = Supabase;
+
+/**
+ * H1 — the app-layer mirror of the definer RPCs' role gate.
+ *
+ * `public.correct_invoice`, `public.grace_delete_invoice` and
+ * `public.mint_invoice_token` are granted to `authenticated` and previously
+ * authorized on membership alone, which admitted a read-only `viewer`. The
+ * database now requires role `owner|member` (`app.can_write_workspace`); this
+ * pre-check gives the caller the same refusal as a clear message and keeps the
+ * UI from offering a write the database would reject. RLS remains the
+ * enforcement boundary — this is a mirror, never the authority.
+ */
+async function assertInvoiceWriteRole(
+	client: Supabase,
+	userId: string,
+	workspaceId: string,
+): Promise<void> {
+	const { data, error } = await client
+		.from("workspace_members")
+		.select("role")
+		.eq("user_id", userId)
+		.eq("workspace_id", workspaceId)
+		.maybeSingle();
+	if (error) throw error;
+	const role = (data?.role as string | null) ?? null;
+	if (role !== "owner" && role !== "member") {
+		throw new Error(
+			"Your role in this workspace is read-only; you cannot change an issued invoice.",
+		);
+	}
+}
+
+/**
+ * Whether the workspace owner may deliver, read through the caller's client.
+ * `convertQuoteToInvoice` runs on the server with the service-role client, so
+ * the owner's `account_entitlements` row is readable; a missing owner fails
+ * closed to no link.
+ */
+async function workspaceOwnerCanDeliver(
+	client: Supabase,
+	workspaceId: string,
+): Promise<boolean> {
+	const { data, error } = await client
+		.from("workspaces")
+		.select("owner_id")
+		.eq("id", workspaceId)
+		.maybeSingle();
+	if (error) throw error;
+	const ownerId = data?.owner_id;
+	if (!ownerId) return false;
+	return ownerHasCapability(client, ownerId, "delivery");
+}
 
 export type InvoiceStatus =
 	| "draft"
@@ -3249,6 +3302,7 @@ export async function remove(
 ): Promise<{ ok: true }> {
 	const workspaceId = await resolveActiveWorkspaceId(client, userId);
 	if (!workspaceId) throw new Error("No active workspace.");
+	await assertInvoiceWriteRole(client, userId, workspaceId);
 	const invoice = await getById(client, userId, id);
 	if (!invoice) throw new Error("Invoice not found.");
 
@@ -3310,6 +3364,7 @@ export async function correctInvoice(
 ): Promise<{ version: number; correctedAt: number }> {
 	const workspaceId = await resolveActiveWorkspaceId(client, userId);
 	if (!workspaceId) throw new Error("No active workspace.");
+	await assertInvoiceWriteRole(client, userId, workspaceId);
 	const current = await getById(client, userId, args.id);
 	if (!current) throw new Error("Invoice not found.");
 	const reason = args.reason?.trim();
@@ -3840,11 +3895,19 @@ export async function convertQuoteToInvoice(
 		total,
 	);
 
+	// H1: the public accept must not mint a live link for an owner who cannot
+	// deliver. The capability is read BEFORE the insert because an issued row's
+	// `token` is C2-immutable afterwards. This path runs with the service-role
+	// client (public-invoice-repository), so the owner's entitlement is
+	// readable; a missing owner fails closed to no link.
+	const canDeliver = await workspaceOwnerCanDeliver(client, workspaceId);
+
 	const doc: DraftDoc = {
 		// The source quote was already delivered (it carries a token), so the
-		// accepted invoice is a delivered continuation and needs its own link.
-		// A token-less source stays token-less (M2-2).
-		token: quote.token ? `pub-${crypto.randomUUID()}` : null,
+		// accepted invoice is a delivered continuation and normally needs its
+		// own link. A token-less source stays token-less, and a non-delivering
+		// owner (H1) gets no token even when the source had one (M2-2).
+		token: quote.token && canDeliver ? `pub-${crypto.randomUUID()}` : null,
 		documentType: "standard",
 		invoiceNumber,
 		customerId: quote.customerId,
@@ -4053,9 +4116,11 @@ export async function convertProformaToInvoice(
 	);
 
 	const doc: DraftDoc = {
-		// A delivered pro-forma carries a token, so its converted standard
-		// invoice needs its own; a token-less source stays token-less (M2-2).
-		token: source.token ? `pub-${crypto.randomUUID()}` : null,
+		// H1: never insert an inline token here. A converted invoice that should
+		// have a public link gets one from the sanctioned `mint_invoice_token`
+		// RPC below (which resolves the owner's delivery capability in SQL); a
+		// token-less source stays token-less (M2-2).
+		token: null,
 		documentType: "standard",
 		invoiceNumber,
 		customerId: source.customerId,
@@ -4169,6 +4234,31 @@ export async function convertProformaToInvoice(
 		},
 		message: "Converted a pro-forma invoice to a standard invoice.",
 	});
+
+	// H1: a delivered pro-forma's converted invoice keeps a public link, but
+	// only when the workspace OWNER can deliver. Routing the mint through the
+	// `mint_invoice_token` RPC (rather than an inline token) resolves the owner
+	// in SQL, works for a member, and refuses a Free/lapsed owner. A refused
+	// mint leaves the invoice token-less instead of failing the conversion;
+	// any other error is real and surfaces.
+	if (source.token) {
+		try {
+			await mintInvoiceToken(client, workspaceId, convertedId);
+		} catch (error) {
+			if (
+				error instanceof InvoiceTokenMintError &&
+				error.code === "CAPABILITY_REQUIRED"
+			) {
+				// Expected: the owner cannot deliver, so no live link is created.
+			} else {
+				console.error(
+					"Invoice token mint failed while converting a pro-forma",
+					error instanceof Error ? error.message : error,
+				);
+				throw error;
+			}
+		}
+	}
 
 	return { id: convertedId };
 }
@@ -4641,6 +4731,7 @@ export async function markInvoiceSent(
 ): Promise<{ ok: true }> {
 	const workspaceId = await resolveActiveWorkspaceId(client, userId);
 	if (!workspaceId) throw new Error("No active workspace.");
+	await assertInvoiceWriteRole(client, userId, workspaceId);
 	const invoice = await getById(client, userId, id);
 	if (!invoice) throw new Error("Invoice not found.");
 
@@ -4664,9 +4755,23 @@ export async function markInvoiceSent(
 	// upgrade, so this never creates a row that can never be delivered.
 	try {
 		await mintInvoiceToken(client, workspaceId, id);
-	} catch {
-		// A refused (Free/lapsed) or failed mint must not block recording the
-		// declaration. No link is created for an account that cannot deliver.
+	} catch (error) {
+		// Only the capability refusal is expected and safe to swallow: a Free or
+		// lapsed owner records the send WITHOUT a link and is not blocked. Any
+		// other failure is real — log it and rethrow so it surfaces instead of
+		// silently leaving the invoice without its link.
+		if (
+			error instanceof InvoiceTokenMintError &&
+			error.code === "CAPABILITY_REQUIRED"
+		) {
+			// Expected: no delivery capability, so no link is created here.
+		} else {
+			console.error(
+				"Invoice token mint failed while marking an invoice sent",
+				error instanceof Error ? error.message : error,
+			);
+			throw error;
+		}
 	}
 
 	const now = Date.now();

@@ -130,6 +130,20 @@ describe("renderReminderEmail — shared layout contract", () => {
 		expect(message.text).toContain(`View invoice: ${url}`);
 	});
 
+	it("omits the link and falls back to payment instructions when there is no token (H1)", async () => {
+		const message = await renderReminderEmail(
+			input({ publicUrl: "", paymentDetails: "Zenith 1234567890" }),
+		);
+		// No broken `/i/` link and no "View invoice" CTA.
+		expect(message.html).not.toContain("/i/");
+		expect(message.text).not.toContain("/i/");
+		expect(message.html).not.toContain("View invoice");
+		// The payment instructions take its place.
+		expect(message.html).toContain("How to pay");
+		expect(message.html).toContain("Zenith 1234567890");
+		expect(message.text).toContain("Payment details: Zenith 1234567890");
+	});
+
 	it("includes business contact information and restrained Invoicly attribution", async () => {
 		const message = await renderReminderEmail(input({ variant: "upcoming" }));
 		for (const detail of [
@@ -257,5 +271,33 @@ describe("buildReminderEmailInput", () => {
 		expect(built.balance).toBe(60_000);
 		expect(built.businessName).toBe("Acme Studio Ltd");
 		expect(built.publicUrl).toBe("https://invoicly.cv/i/pub-token");
+	});
+
+	it("builds no public link for a token-less invoice and carries the payment instructions (H1)", () => {
+		const invoice = {
+			id: "inv-b",
+			token: null,
+			documentType: "standard",
+			invoiceNumber: "INV-2",
+			customerName: "Ada Obi",
+			currency: "NGN",
+			dateFormat: "ng",
+			dueDate: "2026-12-05",
+			status: "unpaid",
+			paymentAmount: 0,
+			deliveredAt: 1_760_000_000_000,
+			finalizedAt: 1_760_000_000_000,
+			updatedAt: 1_760_000_000_000,
+			paymentDetails: "Zenith 1234567890",
+			lineItems: [],
+			compliance: { netPayable: 100_000, seller: { legalName: "Acme" } },
+		} as never;
+
+		const built = buildReminderEmailInput(invoice, "before_due", {
+			siteUrl: "https://invoicly.cv",
+		});
+
+		expect(built.publicUrl).toBe("");
+		expect(built.paymentDetails).toBe("Zenith 1234567890");
 	});
 });

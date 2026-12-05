@@ -35,13 +35,19 @@ export type PlanId = (typeof PLAN_IDS)[number];
  * Premium capabilities. Delivery and wider team roles are enforced today;
  * the rest are **reserved** to Pro in the model but are not advertised until
  * they ship (`docs/DECISIONS.md`, 2026-12-04 honesty note).
+ *
+ * `crm` was reserved to Pro but the M6a pipeline is deliberately ungated: its
+ * data layer is browser-bundled (the service-role client cannot reach it) and
+ * a member cannot read the workspace owner's entitlement under RLS, so a
+ * capability gate would either break the browser boundary or deny members the
+ * M6a RLS admits. The capability is removed here so the model and the shipped
+ * enforcement agree (H1, 2026-12-05).
  */
 export const CAPABILITIES = [
 	"delivery",
 	"team_roles",
 	"multi_currency",
 	"ai_drafting",
-	"crm",
 ] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 
@@ -137,8 +143,8 @@ export function planAmount(
 const CAPABILITIES_BY_PLAN: Record<PlanId, readonly Capability[]> = {
 	free: [],
 	starter: ["delivery"],
-	pro: ["delivery", "team_roles", "multi_currency", "ai_drafting", "crm"],
-	internal: ["delivery", "team_roles", "multi_currency", "ai_drafting", "crm"],
+	pro: ["delivery", "team_roles", "multi_currency", "ai_drafting"],
+	internal: ["delivery", "team_roles", "multi_currency", "ai_drafting"],
 };
 
 export type CapabilityInput = {

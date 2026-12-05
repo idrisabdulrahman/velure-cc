@@ -18,6 +18,7 @@ import { correctInvoice, listInvoiceVersions, remove } from "./invoices";
 import { createFakeSupabase, type FakeTables } from "./testing/fake-db";
 
 const USER = "user-a";
+const VIEWER = "user-v";
 const WS = "ws-a";
 const ISSUED = "inv-issued";
 const DRAFT = "inv-draft";
@@ -128,8 +129,14 @@ function issuedRow(overrides: Record<string, unknown> = {}) {
 function seed(extra: Partial<FakeTables> = {}): FakeTables {
 	return {
 		workspaces: [workspaceRow()],
-		active_workspaces: [{ user_id: USER, workspace_id: WS }],
-		workspace_members: [{ workspace_id: WS, user_id: USER, role: "owner" }],
+		active_workspaces: [
+			{ user_id: USER, workspace_id: WS },
+			{ user_id: VIEWER, workspace_id: WS },
+		],
+		workspace_members: [
+			{ workspace_id: WS, user_id: USER, role: "owner" },
+			{ workspace_id: WS, user_id: VIEWER, role: "viewer" },
+		],
 		clients: [{ id: "client-a", workspace_id: WS, name: "Customer A" }],
 		invoices: [issuedRow() as never, invoiceRow(DRAFT) as never],
 		payment_transactions: [],
@@ -219,6 +226,20 @@ describe("correctInvoice", () => {
 		expect(auditActions()).toContain("invoice.edit");
 	});
 
+	it("refuses a read-only viewer before the RPC (H1 role mirror)", async () => {
+		const { client, tables } = createFakeSupabase(seed());
+		await expect(
+			correctInvoice(client, VIEWER, {
+				id: ISSUED,
+				reason: "Blocked",
+				notes: "should not apply",
+			}),
+		).rejects.toThrow(/read-only/);
+		// No version was written and the live row is untouched.
+		expect(row(tables, ISSUED)?.current_version).toBe(1);
+		expect(tables.invoice_versions ?? []).toHaveLength(0);
+	});
+
 	it("scopes the version list to the caller's workspace", async () => {
 		const { client } = createFakeSupabase(
 			seed({
@@ -256,6 +277,12 @@ describe("grace delete through the one guard", () => {
 					),
 				),
 		).toBe(true);
+	});
+
+	it("refuses a read-only viewer before the RPC (H1 role mirror)", async () => {
+		const { client, tables } = createFakeSupabase(seed());
+		await expect(remove(client, VIEWER, ISSUED)).rejects.toThrow(/read-only/);
+		expect(row(tables, ISSUED)).toBeDefined();
 	});
 
 	it("refuses a delivered issued invoice (delivery-event evidence)", async () => {

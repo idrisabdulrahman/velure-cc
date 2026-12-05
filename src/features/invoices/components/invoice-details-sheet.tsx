@@ -494,6 +494,13 @@ export function InvoiceDetailsSheet({
 		enabled: Boolean(supabaseClient && userId),
 	});
 	const workspace = workspaceQuery.data;
+	// H1: the correction and grace-delete RPCs require role owner|member (a
+	// read-only viewer is refused at the database). Hide the write controls once
+	// the role resolves to `viewer` so the UI never offers a refused write; the
+	// version history stays visible to every member. While the role is still
+	// loading (`undefined`) the controls show, exactly as before, and the
+	// database refuses a viewer who reaches them.
+	const isViewer = workspace?.role === "viewer";
 	const submissionGuidanceQuery = useQuery({
 		queryKey: ["invoice-submission-guidance", userId, invoice?.id],
 		queryFn: async () => {
@@ -2174,24 +2181,28 @@ export function InvoiceDetailsSheet({
 											subtitle="Correct this issued invoice in place, or review its stored versions."
 										>
 											<div className="space-y-5">
-												<CorrectInvoiceDialog
-													invoice={draft}
-													client={supabaseClient}
-													userId={userId}
-													onCorrected={onCorrected}
-												/>
+												{isViewer ? null : (
+													<CorrectInvoiceDialog
+														invoice={draft}
+														client={supabaseClient}
+														userId={userId}
+														onCorrected={onCorrected}
+													/>
+												)}
 												<InvoiceVersionHistory
 													invoiceId={draft.id}
 													currentVersion={draft.version ?? 1}
 													client={supabaseClient}
 													userId={userId}
 												/>
-												<GraceDeleteInvoiceControl
-													invoice={draft}
-													client={supabaseClient}
-													userId={userId}
-													onDeleted={onGraceDeleted}
-												/>
+												{isViewer ? null : (
+													<GraceDeleteInvoiceControl
+														invoice={draft}
+														client={supabaseClient}
+														userId={userId}
+														onDeleted={onGraceDeleted}
+													/>
+												)}
 											</div>
 										</Section>
 									) : null}

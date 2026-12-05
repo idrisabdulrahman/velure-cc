@@ -140,6 +140,28 @@ describe("invoice versions migration", () => {
 		expect(hours * 60 * 60 * 1000).toBe(INVOICE_GRACE_DELETE_WINDOW_MS);
 	});
 
+	it("refuses a viewer: membership alone is not enough (H1)", () => {
+		// The shared role helper is defined once and required by both RPCs.
+		expect(upBody).toMatch(
+			/create or replace function app\.can_write_workspace\(ws uuid\)/i,
+		);
+		const helper = functionBody("app\\.can_write_workspace");
+		expect(helper).toMatch(/security definer/i);
+		expect(helper).toMatch(/membership\.role in \('owner', 'member'\)/i);
+		expect(upBody).toMatch(
+			/revoke all on function app\.can_write_workspace\(uuid\) from public, anon, authenticated/i,
+		);
+
+		const correct = functionBody("public\\.correct_invoice");
+		expect(correct).toMatch(
+			/app\.can_write_workspace\(v_invoice\.workspace_id\)/i,
+		);
+		const grace = functionBody("public\\.grace_delete_invoice");
+		expect(grace).toMatch(
+			/app\.can_write_workspace\(v_invoice\.workspace_id\)/i,
+		);
+	});
+
 	it("corrects in one definer transaction that snapshots both versions", () => {
 		const correct = functionBody("public\\.correct_invoice");
 		expect(correct).toMatch(/security definer/i);
@@ -148,6 +170,10 @@ describe("invoice versions migration", () => {
 		expect(correct).toMatch(
 			/app\.is_workspace_member\(v_invoice\.workspace_id\)/i,
 		);
+		expect(correct).toMatch(
+			/app\.can_write_workspace\(v_invoice\.workspace_id\)/i,
+		);
+		expect(correct).toMatch(/ROLE_FORBIDDEN/i);
 		expect(correct).toMatch(/public\.invoice_is_issued\(v_invoice\)/i);
 		// Old version is the locked row itself (money copied verbatim).
 		expect(correct).toMatch(/to_jsonb\(v_invoice\)/i);
@@ -175,6 +201,10 @@ describe("invoice versions migration", () => {
 		expect(grace).toMatch(
 			/app\.is_workspace_member\(v_invoice\.workspace_id\)/i,
 		);
+		expect(grace).toMatch(
+			/app\.can_write_workspace\(v_invoice\.workspace_id\)/i,
+		);
+		expect(grace).toMatch(/ROLE_FORBIDDEN/i);
 		expect(grace).toMatch(/public\.invoice_is_issued\(v_invoice\)/i);
 		expect(grace).toMatch(/from public\.invoice_delivery_events/i);
 		expect(grace).toMatch(/from public\.payment_transactions/i);
@@ -220,6 +250,9 @@ describe("invoice versions migration", () => {
 		);
 		expect(downSql).toMatch(
 			/drop function if exists app\.invoice_grace_delete_window\(\)/i,
+		);
+		expect(downSql).toMatch(
+			/drop function if exists app\.can_write_workspace\(uuid\)/i,
 		);
 		expect(downSql).toMatch(/drop column if exists current_version/i);
 		const executableDown = downSql
