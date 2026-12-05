@@ -2069,3 +2069,46 @@ merge to `main`.
 
 **Not changed:** no migration applied yet; `main` untouched; remote exactly
 `main` + `V2`.
+
+---
+
+## 2026-12-05 — P1 and H1 integrated: Starter + annual on sale, audit holes closed
+
+**Task IDs:** `strategy-p1-starter-annual`, `strategy-h1-hardening`
+
+**P1** (`db5a40c`). Starter and Pro are each purchasable monthly and annually
+from one catalog in `src/lib/entitlement.ts` (`PLAN_CATALOG`: Starter
+₦6,000 / ₦57,600; Pro ₦14,000 / ₦134,400). Checkout validates the
+`(plan, period)` pair; the Bachs webhook grants the **purchased** plan; the
+charge amount must equal the catalog price. Pricing and the plan panel show both
+tiers with a monthly/annual toggle; the delivery upgrade notice links to a
+purchasable tier. No migration was needed; existing grants and
+`grant_plan_entitlement` are untouched. 1869 tests, 0 errors.
+
+**H1** (`5b93c4c`). The pre-merge audit's holes are closed:
+
+1. `app.can_write_workspace(uuid)` (owner | member) now gates `correct_invoice`,
+   `grace_delete_invoice` and `mint_invoice_token`; a viewer gets
+   `42501 ROLE_FORBIDDEN`. The TS callers mirror it and the details sheet hides
+   the correction/delete controls for a viewer.
+2. Quote/proforma conversion no longer mints a token for a non-delivering owner:
+   `convertQuoteToInvoice` inserts `token: null`;
+   `convertProformaToInvoice` routes the mint through `mint_invoice_token`.
+3. A reminder for a token-less invoice omits the `/i/` link and shows payment
+   instructions instead.
+4. `markInvoiceSent` catches only the capability refusal; other mint failures are
+   logged and rethrown.
+5. **`crm` was removed from the capability list** (H1's chosen option, over
+   gating the pipeline) because a server-side gate would break the
+   browser-boundary rule or deny the members M6a's RLS admits. **Consequence:**
+   the M6a pipeline ships **ungated**, which contradicts D1 ("Pro adds … CRM").
+   Recorded as a follow-up: gate the pipeline to Pro with the same
+   owner-capability read the delivery gate uses, **or** accept CRM as a
+   free-tier surface and amend D1.
+
+**Combined branch:** typecheck clean; **1883 passed / 97 skipped**; `pnpm check`
+exit 0, **0 errors / 360 warnings**. Migrations `…000`–`…005` remain unapplied.
+
+**Next:** apply the six migrations to the live Supabase (author-approved
+2026-12-05), run the live RLS checks including a viewer-denial probe, delete the
+test users/fields, then build the model-gaps and real-NRS-adapter slices.

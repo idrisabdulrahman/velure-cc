@@ -134,7 +134,7 @@ local integration branch.
 | W2 | M2 (+ M3b) | M2 done 2026-12-04. Next: M3b (correction UI) + M4 (money). |
 | W3 | M3b + M4 | Done 2026-12-04. M1–M4 all integrated on the testing branch. |
 | W4 | M5 + M6a | Done 2026-12-05. M1–M6a all integrated on the testing branch. |
-| V | H1 + P1 | Post-audit hardening (viewer RPC role, quote-conversion bypass, reminder link) and the Starter + annual sale. Then live verification, before M7/M8 finalise. |
+| V | H1 + P1 | Done 2026-12-05: audit holes closed (`5b93c4c`), Starter + annual on sale (`db5a40c`). Then live verification, model gaps and the real NRS adapter. |
 | W5 | M7 + M8 | Provider integration and the runtime trigger are independent; M7 needs D5 + Q-H, M8 needs D4. |
 
 Lane rules:
