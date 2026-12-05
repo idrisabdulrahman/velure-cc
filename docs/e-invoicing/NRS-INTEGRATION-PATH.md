@@ -154,3 +154,53 @@ retry with exponential backoff; processed event ids must be stored.
 4. Written answers to `docs/EINVOICE-GAP-ANALYSIS.md` §9, including **Q-H**
    (does the payload carry gross + separate withholding, or a single net
    payable?).
+
+## The free path (no Etranzact, no paid provider) — 2026-12-05
+
+Etranzact is **optional**. The regulator's own portal documents a free route:
+
+- NRS/MBS is the **Merchant Buyer Solution**; **"MBS registration is only for
+  Service Providers (SI and APP). Taxpayers do not register on MBS directly —
+  they interact with the system through their chosen Service Provider."**
+  (`/kb/what-is-mbs-e-invoicing`). Service-provider registration is at
+  `mbs.gov.ng` (free).
+- A taxpayer may select the **default MBS APP** during enablement
+  (`/kb/selecting-app`; the portal footer references
+  "Production on Default APP Provider (MBS)"), so no commercial APP is
+  required.
+- Sandbox and production credentials are **separate** and are requested through
+  the portal (`/kb/faqs`; `community.nrsmbs.com/tickets/new`).
+
+**Therefore the free path is:** register Invoicly as an **SI** at `mbs.gov.ng`,
+onboard each customer at `einvoice.firs.gov.ng` with the **default MBS APP**,
+and request sandbox→production API credentials via the portal. NRS's own API
+uses **OAuth 2.0 + TLS** (`/kb/api-authentication`); each APP exposes its own
+scheme on top (Etranzact uses API key + HMAC).
+
+## Keep the core neutral (this is why international is not a problem)
+
+The portal states the purpose explicitly includes **cross-border trade**, and the
+standard is **UBL 2.1** — an international standard (EN 16931 / Peppol family).
+Most "unmodeled" fields are international, not Nigerian:
+
+| Field | What it really is | Where it belongs |
+| --- | --- | --- |
+| `hsn_code` | **Harmonized System** goods classification — used worldwide | Product catalog (optional on a line) |
+| `price_unit` | **Unit of measure** (UN/ECE Rec 20) | Product catalog |
+| `payment_means_code` | **UN/ECE 4461** payment-means code | Payment settings |
+| `invoice_type_code` | EN 16931 / UBL codes (380 invoice, 381 credit, 383 debit, 384 corrected) | Mapped by the adapter from Invoicly's document type |
+| `postal_address { street_name, city_name, region/state, sub_region/LGA, postal_zone, country }` | Structured address — universal, with an optional Nigerian sub-level | Client + workspace profile |
+| `tax_category.id` | Jurisdiction tax code (`STANDARD_VAT`, `ZERO_VAT`, …) | Adapter config |
+| `service_id`, `business_id`, `irn`, CSID keys | Per-taxpayer NRS credentials/state | Adapter state only |
+
+**Design rule:** Invoicly's core stays jurisdiction-neutral; a **provider
+adapter** maps core → UBL → a given provider. Nigeria is the first adapter; a
+future Peppol or other-country adapter is a second mapping, not a rewrite. Only
+`tax_category.id`, `service_id`/`business_id` and the signing keys are truly
+Nigeria-specific, and they never enter the core model.
+
+**What this means for the fields we did not model:** add them as **generic,
+optional** fields — a structured address on the client/seller (LGA optional), and
+`hsn_code` / `unit_of_measure` / `category` on the product — rather than as
+Nigeria-only columns. Products already exist in Invoicly; the additions are
+small, and they serve an international adapter too.
