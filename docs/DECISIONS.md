@@ -2137,3 +2137,39 @@ obtained later. Recorded in `docs/e-invoicing/NRS-INTEGRATION-PATH.md`.
 
 **Awaiting:** the MBS/NRS reply. **Still open:** apply the migrations to the live
 Supabase (author-approved) and run verification.
+
+---
+
+## 2026-12-06 — Local migration verification passed; stack thrown away
+
+**Task ID:** `strategy-m0-decisions` (verification)
+
+**Author instruction (2026-12-05/06).** "do the migration but don't touch live …
+free it … run it and throwaway afterwards."
+
+**What was done.** A **local** Supabase stack
+(`supabase start -x <all services except db>`) applied every migration,
+including the six `20261204000000`–`20261204000005`. Verified against the
+**local** Postgres only (the linked project was never contacted):
+
+- Tables `invoice_versions`, `pipeline_stages`, `opportunities` exist.
+- `invoices` gained `current_version`, `corrected_at`, `exchange_rate`,
+  `exchange_rate_source`, `exchange_rate_captured_at`.
+- `workspaces.ai_drafting_opt_in` exists; `account_entitlements_plan_known`
+  check exists.
+- Functions `can_write_workspace`, `correct_invoice`, `grace_delete_invoice`,
+  `mint_invoice_token`, `owner_has_delivery` exist.
+- **Role probe (the H1 fix):** with a simulated **viewer** JWT,
+  `app.can_write_workspace` returns **false**; with the **owner** JWT, **true**.
+- The fixture rows were deleted, and the stack was **stopped and thrown away**
+  (containers/volumes/images removed; ~3.8 GB reclaimed).
+
+**Live:** untouched — `supabase migration list --linked` still shows all six as
+unapplied. The live backup remains at `/tmp/opencode/live-backup/`.
+
+**Note.** The first attempt failed with `SQLSTATE 53100` (disk full); pruning
+unused Docker images fixed it. `/` runs near capacity, so future local stacks
+need headroom.
+
+**Next on the goal:** G1 (model gaps) + G2 (pipeline Pro gate), then M8, then M7
+when NRS credentials arrive.
