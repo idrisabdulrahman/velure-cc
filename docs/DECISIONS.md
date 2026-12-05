@@ -2112,3 +2112,28 @@ exit 0, **0 errors / 360 warnings**. Migrations `…000`–`…005` remain unapp
 **Next:** apply the six migrations to the live Supabase (author-approved
 2026-12-05), run the live RLS checks including a viewer-denial probe, delete the
 test users/fields, then build the model-gaps and real-NRS-adapter slices.
+
+---
+
+## 2026-12-05 — NRS/MBS integration enquiry sent (real path started)
+
+**Answer (author, 2026-12-05).** Invoicly has **no CAC RC number**, so the
+`mbs.gov.ng/register` self-signup (which requires an RC number) is closed, and
+the author chose the **free email alternative**.
+
+**Action.** Sent an email to **`support@mbs.gov.ng`** from
+**`Invoicly <support@invoicly.cv>`** (replies to `roxam01@gmail.com`) via Resend,
+id `01a24854-52ef-768e-8534-177ad6b97ea2`, asking the six integration questions:
+sandbox API access for an SI; how an SI integrates via the **default MBS APP**;
+the sandbox→production switch; how `business_id`/`service_id` are provisioned and
+who does device/key registration; UBL 2.1 B2B/B2C required fields and whether
+**WHT** is a separate amount or a single net payable; and self-service onboarding
+of taxpayers at volume.
+
+**Consequences.** The real NRS adapter cannot be built past the contract until
+credentials/sandbox access arrive; until then a real submission is unverified and
+labelled. The account/assessment route stays open only if an RC number is
+obtained later. Recorded in `docs/e-invoicing/NRS-INTEGRATION-PATH.md`.
+
+**Awaiting:** the MBS/NRS reply. **Still open:** apply the migrations to the live
+Supabase (author-approved) and run verification.
