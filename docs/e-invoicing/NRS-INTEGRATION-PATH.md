@@ -155,6 +155,25 @@ retry with exponential backoff; processed event ids must be stored.
    (does the payload carry gross + separate withholding, or a single net
    payable?).
 
+## Official register, standards and the accreditation route — 2026-12-05
+
+- **Official register (authoritative, live):**
+  `mbs.gov.ng/service-providers-directory` — read 2026-12-05, it lists **91
+  accredited providers** with each one's type (`System Integrator`,
+  `Access Point Provider`, or `SI & APP`) and website. This supersedes the
+  secondary names in `docs/EINVOICE-GAP-ANALYSIS.md` §8.
+- **Standards:** MBS is built on **OpenPEPPOL**, adopts **PEPPOL PINT**
+  specifications and **ISO/IEC 6523** participant identifiers. International
+  interoperability is therefore native to the model, not a later add-on.
+- **To become a provider:** `mbs.gov.ng/pre-assessment` — a readiness
+  assessment (33 questions in the SI track) that starts the accreditation
+  process; provider registration is not a taxpayer action.
+- Submission channels (`mbs.gov.ng/contact`): ask a support question, report a
+  bug/compliance issue, change request, register as a service provider, or
+  `support@mbs.gov.ng`. The community ticket form
+  (`community.nrsmbs.com/tickets/new`) requires an **MBS account**
+  (email + password, created via `mbs.gov.ng`).
+
 ## The free path (no Etranzact, no paid provider) — 2026-12-05
 
 Etranzact is **optional**. The regulator's own portal documents a free route:
