@@ -135,7 +135,8 @@ local integration branch.
 | W3 | M3b + M4 | Done 2026-12-04. M1–M4 all integrated on the testing branch. |
 | W4 | M5 + M6a | Done 2026-12-05. M1–M6a all integrated on the testing branch. |
 | V | H1 + P1 | Done 2026-12-05: audit holes closed (`5b93c4c`), Starter + annual on sale (`db5a40c`). Local migration verification passed (2026-12-06). |
-| W6 | G1 + G2 | Started 2026-12-06: model gaps (UBL address + product codes) and the pipeline Pro (`crm`) gate. Then M8, then M7 on credentials. |
+| W6 | G1 + G2 | Done 2026-12-06: model gaps (`dc26cf8`) and the pipeline Pro gate (`af32a3e`). |
+| W7 | F1 + F2 + F3 | Audit fixes from the 4-reviewer pass: db/security (F1), app correctness + rate limits (F2), accessibility/UI (F3). Then a re-audit. |
 | W5 | M7 + M8 | Provider integration and the runtime trigger are independent; M7 needs D5 + Q-H, M8 needs D4. |
 
 Lane rules:
