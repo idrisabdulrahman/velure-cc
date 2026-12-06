@@ -178,7 +178,10 @@ export function applyInvoiceCorrection(
 
 	return {
 		...current,
-		customerName: patch.customerName?.trim() || current.customerName,
+		customerName:
+			patch.customerName !== undefined
+				? patch.customerName.trim()
+				: current.customerName,
 		customerPoNumber:
 			patch.customerPoNumber !== undefined
 				? patch.customerPoNumber.trim() || undefined

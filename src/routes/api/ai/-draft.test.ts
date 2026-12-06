@@ -285,6 +285,8 @@ describe("POST /api/ai/draft", () => {
 		}
 		const denied = await handle({ request: draftRequest() });
 		expect(denied.status).toBe(429);
+		// The window is 3600s; Retry-After must match it (the old 600 did not).
+		expect(denied.headers.get("Retry-After")).toBe("3600");
 		expect(await denied.json()).toMatchObject({
 			code: "AI_DRAFTING_RATE_LIMITED",
 		});

@@ -15,13 +15,17 @@ import { resolveActiveWorkspaceId } from "#/server/data/workspaces";
 import {
 	CapabilityRequiredError,
 	requireDeliveryCapability,
+	serverScopedClient,
 } from "#/server/delivery-gate";
 import {
 	resolveSellerDisplayName,
 	resolveSellerReplyTo,
 } from "#/server/email-reply-to";
 import { getServerEnv } from "#/server/env";
-import { safeErrorDetails } from "#/server/http-security";
+import {
+	consumeUserAndWorkspaceRateLimit,
+	safeErrorDetails,
+} from "#/server/http-security";
 import { renderInvoiceEmail } from "#/server/invoice-email-template";
 import {
 	getAuthenticatedInvoiceById,
@@ -46,13 +50,23 @@ function resendTagValue(value: string) {
 	return cleaned || "unknown";
 }
 
+/**
+ * Security M-1: a distributed fixed-window send limit, per user and per
+ * workspace. Generous enough for a real sending session; the point is to bound
+ * a retry loop or a compromised session's outbound mail, not to throttle normal
+ * use. DB-backed, not an isolate-local map (`AGENTS.md` §8).
+ */
+const SEND_USER_LIMIT = 20;
+const SEND_WORKSPACE_LIMIT = 60;
+const SEND_WINDOW_SECONDS = 600;
+
 function invoiceEmailIdempotencyKey(input: {
 	invoiceId: string;
 	recipient: string;
-	updatedAt: number;
+	issuedAt: number;
 }) {
 	const hash = createHash("sha256")
-		.update(`${input.invoiceId}:${input.recipient}:${input.updatedAt}`)
+		.update(`${input.invoiceId}:${input.recipient}:${input.issuedAt}`)
 		.digest("hex");
 	return `invoice-email-${hash}`;
 }
@@ -200,6 +214,32 @@ async function sendInvoiceEmail({
 		);
 	}
 
+	// Security M-1: bound the provider-backed operation server-side, before the
+	// customer gate, the PDF render and the provider call. Per user and per
+	// workspace; the limiter reads the workspace owner's entitlement through the
+	// server-scoped client (the RPC is service-role only).
+	const limiterAllowed = await consumeUserAndWorkspaceRateLimit(
+		serverScopedClient(context.client),
+		"invoice-send",
+		context.userId,
+		workspaceId,
+		{
+			userLimit: SEND_USER_LIMIT,
+			workspaceLimit: SEND_WORKSPACE_LIMIT,
+			windowSeconds: SEND_WINDOW_SECONDS,
+		},
+	);
+	if (!limiterAllowed) {
+		return Response.json(
+			{
+				ok: false,
+				code: "INVOICE_SEND_RATE_LIMITED",
+				error: "Too many send attempts. Try again shortly.",
+			},
+			{ status: 429, headers: { "Retry-After": String(SEND_WINDOW_SECONDS) } },
+		);
+	}
+
 	// B2 — customer required to leave Draft: a `sent` delivery event derives a
 	// Draft invoice out of Draft (delivered_at → unpaid/overdue), so a
 	// customer-less draft is rejected HERE, before the PDF render, the provider
@@ -220,11 +260,12 @@ async function sendInvoiceEmail({
 	}
 
 	// M2-2: the public token is minted at first delivery, not at creation. An
-	// invoice that already has one keeps it byte-for-byte; a token-less invoice
-	// mints one now. An issued token-less row (an off-app send recorded while the
-	// account was Free) mints through the sanctioned RPC after an upgrade — it is
-	// never a silent dead-end.
-	if (!invoice.token) {
+	// invoice that already has a live one keeps it byte-for-byte; a token-less
+	// invoice — or one whose token was revoked (it would be a dead link) — mints
+	// now. An issued token-less row (an off-app send recorded while the account
+	// was Free) mints through the sanctioned RPC after an upgrade — it is never
+	// a silent dead-end.
+	if (!invoice.token || invoice.tokenRevokedAt) {
 		let minted: string | null;
 		try {
 			minted = await mintInvoiceToken(context.client, workspaceId, invoice.id);
@@ -295,10 +336,13 @@ async function sendInvoiceEmail({
 	}
 
 	const resend = new Resend(resendApiKey);
+	// M-1: key on an immutable identity, never `updatedAt` — the token mint and
+	// the `sent` event both bump `updated_at`, so keying on it would re-key a
+	// retry and allow a second delivery. `finalizedAt ?? createdAt` never moves.
 	const idempotencyKey = invoiceEmailIdempotencyKey({
 		invoiceId: invoice.id,
 		recipient: to,
-		updatedAt: invoice.updatedAt,
+		issuedAt: invoice.finalizedAt ?? invoice.createdAt,
 	});
 	const invoiceMessage = await renderInvoiceEmail({
 		documentLabel,

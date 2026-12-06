@@ -565,6 +565,54 @@ describe("issuance and cancellation are logged", () => {
 			resourceType: "invoice",
 		});
 	});
+
+	it("batches the related-row lookups: one read per table, not per invoice (M-3)", async () => {
+		const draftIds = Array.from(
+			{ length: 25 },
+			(_, index) => `bulk-draft-${index}`,
+		);
+		const fromCalls: string[] = [];
+		const { client } = createFakeSupabase(
+			{
+				...seed({ invoices: [] }),
+				invoices: draftIds.map((id) => invoiceRow(id, { token: null })),
+				invoice_delivery_events: [
+					{
+						id: "ev-1",
+						workspace_id: WS,
+						owner_id: USER,
+						invoice_id: draftIds[0],
+						channel: "email",
+						provider: "resend",
+						status: "sent",
+					},
+				],
+				payment_transactions: [],
+				payment_charges: [],
+			},
+			{ onFrom: (table) => fromCalls.push(table) },
+		);
+
+		const result = await bulkDeleteOrArchive(client, USER, draftIds);
+
+		// The delivery/payment evidence is fetched in exactly one batched query
+		// per table; the old per-id loop issued up to three reads per invoice.
+		expect(
+			fromCalls.filter((table) => table === "invoice_delivery_events"),
+		).toHaveLength(1);
+		expect(
+			fromCalls.filter((table) => table === "payment_transactions"),
+		).toHaveLength(1);
+		expect(
+			fromCalls.filter((table) => table === "payment_charges"),
+		).toHaveLength(1);
+		// The one draft with a delivery event is archived; the rest are deleted.
+		expect(result).toEqual({
+			hardDeleted: 24,
+			archived: 1,
+			blocked: 0,
+		});
+	});
 });
 
 describe("C1: the next invoice number setting", () => {

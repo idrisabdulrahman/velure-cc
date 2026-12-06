@@ -89,10 +89,12 @@ async function getInvoiceByTokenWithClient(
 			: (raw as Parameters<typeof rowToInvoiceDoc>[0]);
 	if (!rpcRow || typeof rpcRow !== "object" || !("token" in rpcRow))
 		return null;
-	// The hardened RPC returns the camelCase invoice doc directly; legacy
-	// deployments return the flat snake_case DB row. Detect and route each
-	// shape through its mapper — feeding camel rows into rowToInvoiceDoc
-	// yields an empty husk (every snake_case read is undefined).
+	// `public_invoice_by_token` returns `{ countryCode, invoice }`, and that
+	// `invoice` is the flat snake_case DB row; an older deployment returned the
+	// row at the top level instead. Both shapes route through
+	// `rowToInvoiceDoc`. The camelCase branch is a defensive fallback for an
+	// already-doc-shaped payload — feeding a snake_case row through the camel
+	// mapper yields an empty husk (every snake_case read is undefined).
 	// Note: probe via a detached view so control-flow narrowing does not
 	// collapse rpcRow (snake keys are required on InvoiceRow).
 	const candidate = rpcRow as unknown as Record<string, unknown>;

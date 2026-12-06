@@ -68,6 +68,17 @@ vi.mock("resend", () => ({
 		emails = { send: resendSendSpy };
 	},
 }));
+// Security M-1: the route's DB-backed limiter is stubbed open here; the
+// idempotency and error paths are what these probes pin.
+vi.mock("#/server/http-security", async () => {
+	const actual = await vi.importActual<typeof import("#/server/http-security")>(
+		"#/server/http-security",
+	);
+	return {
+		...actual,
+		consumeUserAndWorkspaceRateLimit: vi.fn(async () => true),
+	};
+});
 
 import { getInvoiceUserContext } from "#/server/invoice-repository";
 import { handle, providerErrorMessage } from "./$id";
@@ -108,8 +119,32 @@ describe("POST /api/invoice/send/$id (G1 audit non-atomicity)", () => {
 		expect(getInvoiceUserContext).toHaveBeenCalledTimes(1);
 	});
 
-	it("retries reuse the same provider idempotency key, so no second delivery", async () => {
+	it("retries reuse the same provider idempotency key even when updatedAt moves", async () => {
 		resendSendSpy.mockClear();
+		const { getAuthenticatedInvoiceById } = await import(
+			"#/server/invoice-repository"
+		);
+		const base = {
+			id: "inv-1",
+			token: "share-token",
+			invoiceNumber: "INV-2026-0001",
+			customerName: "Acme Ltd",
+			documentType: "standard",
+			createdAt: 1_600_000_000_000,
+			lineItems: [{ id: "li-1", name: "Service", quantity: 1, price: 100 }],
+			deliveredAt: 1_700_000_000_000,
+		};
+		// M-1: the token mint and the `sent` event both bump `updated_at`. The
+		// idempotency key must key on an immutable identity, so a genuine retry
+		// reuses it instead of re-keying (which would double-email).
+		vi.mocked(getAuthenticatedInvoiceById).mockResolvedValueOnce({
+			...base,
+			updatedAt: 1_700_000_000_000,
+		} as never);
+		vi.mocked(getAuthenticatedInvoiceById).mockResolvedValueOnce({
+			...base,
+			updatedAt: 1_700_000_999_999,
+		} as never);
 
 		await handle({ params: { id: "inv-1" }, request: sendRequest() });
 		await handle({ params: { id: "inv-1" }, request: sendRequest() });

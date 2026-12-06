@@ -133,6 +133,31 @@ describe("requireCapability", () => {
 		});
 	});
 
+	it("gives each capability its own refusal copy", async () => {
+		getMyEntitlementMock.mockResolvedValue(
+			entitlement({ status: "active", plan: "free" }),
+		);
+
+		const reasons: Record<string, string> = {};
+		for (const capability of ["multi_currency", "ai_drafting"] as const) {
+			let reason = "";
+			await requireCapability(CONTEXT, capability, NOW).then(
+				() => {
+					throw new Error("expected a capability refusal");
+				},
+				(caught: unknown) => {
+					reason = (caught as CapabilityRequiredError).reason;
+				},
+			);
+			reasons[capability] = reason;
+		}
+
+		// Distinct, capability-specific copy beats the old shared placeholder.
+		expect(reasons.multi_currency).toMatch(/multi-currency/i);
+		expect(reasons.ai_drafting).toMatch(/AI drafting/i);
+		expect(reasons.multi_currency).not.toBe(reasons.ai_drafting);
+	});
+
 	it("allows delivery to Starter, the paid difference it buys", async () => {
 		getMyEntitlementMock.mockResolvedValue(
 			entitlement({

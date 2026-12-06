@@ -69,6 +69,12 @@ vi.mock("#/server/env", () => ({
 vi.mock("#/server/pdf", () => ({
 	renderInvoicePdf: renderInvoicePdfMock,
 }));
+// The download route instantiates the admin client for the rate limiter; no
+// real client is configured in tests, so an empty one is returned and the
+// limiter itself is stubbed open below.
+vi.mock("#/server/supabase", () => ({
+	getSupabaseAdminClient: vi.fn(() => ({})),
+}));
 // M2: the send route resolves the session workspace and requires the owner's
 // `delivery` capability. Tenancy here is pinned by the repository lookup, so the
 // gate is stubbed open; the gate has its own suites.
@@ -101,6 +107,20 @@ vi.mock("resend", () => ({
 		emails = { send: resendSendSpy };
 	},
 }));
+// Security M-1: the send/download routes now consume a DB-backed limiter. These
+// probes exercise tenancy, not the limiter (it has its own focused tests), so
+// the two consumers are stubbed open while `getClientIp`/`safeErrorDetails`
+// stay real.
+vi.mock("#/server/http-security", async () => {
+	const actual = await vi.importActual<typeof import("#/server/http-security")>(
+		"#/server/http-security",
+	);
+	return {
+		...actual,
+		consumeUserAndWorkspaceRateLimit: vi.fn(async () => true),
+		consumeTokenAndIpRateLimit: vi.fn(async () => true),
+	};
+});
 
 import { handle as handleClaimAction } from "./invoice/claims/$id";
 import { handle as handleClaimsList } from "./invoice/claims.index";
@@ -196,6 +216,9 @@ describe("GET /api/invoice/download/$id — public token boundary", () => {
 
 		const response = await handleDownload({
 			params: { id: "no-such-token" },
+			request: new Request(
+				"http://invoicly.test/api/invoice/download/no-such-token",
+			),
 		});
 
 		expect(response.status).toBe(404);
@@ -211,6 +234,9 @@ describe("GET /api/invoice/download/$id — public token boundary", () => {
 
 		const response = await handleDownload({
 			params: { id: encodeURIComponent("pub-token-a") },
+			request: new Request(
+				"http://invoicly.test/api/invoice/download/pub-token-a",
+			),
 		});
 
 		expect(response.status).toBe(200);

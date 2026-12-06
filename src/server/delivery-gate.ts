@@ -1,6 +1,6 @@
 import { effectiveStatus, hasCapability } from "#/lib/entitlement";
 import { ownerHasCapability, rowToEntitlement } from "./data/entitlements";
-import type { Supabase } from "./data/workspaces";
+import { resolveWorkspaceOwnerId, type Supabase } from "./data/workspaces";
 import {
 	type CapabilityDecision,
 	CapabilityRequiredError,
@@ -10,6 +10,9 @@ import { getSupabaseAdminClient } from "./supabase";
 
 // Re-exported so a route imports the gate + its typed error from one module.
 export { CapabilityRequiredError } from "./entitlement-gate";
+// The ONE owner-resolution lives in the workspaces domain (browser-safe, no
+// service-role import); re-exported here for the existing gate consumers.
+export { resolveWorkspaceOwnerId };
 
 /**
  * M2 — the delivery gate.
@@ -37,24 +40,6 @@ export function serverScopedClient(fallback: Supabase): Supabase {
 	} catch {
 		return fallback;
 	}
-}
-
-/**
- * The account that owns `workspaceId`. Read through the server-scoped client
- * because a member may not see the owner column under RLS; the workspace id
- * itself must already come from the verified session or an RLS-scoped read.
- */
-export async function resolveWorkspaceOwnerId(
-	client: Supabase,
-	workspaceId: string,
-): Promise<string | null> {
-	const { data, error } = await client
-		.from("workspaces")
-		.select("owner_id")
-		.eq("id", workspaceId)
-		.maybeSingle();
-	if (error) throw error;
-	return data?.owner_id ?? null;
 }
 
 /** Resolve an owner id to the delivery decision — `false` on any read error. */

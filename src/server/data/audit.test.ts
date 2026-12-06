@@ -58,6 +58,7 @@ function createFakeUserClient(
 			"eq",
 			"neq",
 			"is",
+			"in",
 			"limit",
 			"range",
 			"order",
@@ -1012,9 +1013,13 @@ describe("bulk archival of issued invoices (C3)", () => {
 		const { client } = createFakeUserClient({
 			// 1 resolve for the bulk call + 1 resolve per audit write.
 			active_workspaces: workspaceResolutions(6),
-			// One preview read per id; the per-item updates consume the
-			// canned default ({data: null, error: null}).
-			invoices: [{ data: invoiceRow }, { data: secondRow }],
+			// M-3: ONE batched invoice read returns both rows; the per-item
+			// updates consume the canned default ({data: null, error: null}).
+			invoices: [{ data: [invoiceRow, secondRow] }],
+			// The related-row evidence is also batched: one read per table.
+			invoice_delivery_events: [{ data: [] }],
+			payment_transactions: [{ data: [] }],
+			payment_charges: [{ data: [] }],
 		});
 		const admin = installAuditEndpoint(client);
 

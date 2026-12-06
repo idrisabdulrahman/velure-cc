@@ -414,6 +414,29 @@ describe("POST /api/invoice/send/$id — M2 delivery gate", () => {
 		expect(harness.resendSendSpy).toHaveBeenCalledTimes(1);
 	});
 
+	it("delivers with a fresh token when the stored token is revoked", async () => {
+		seed(
+			draftInvoiceRow({
+				token: "revoked-token",
+				token_revoked_at: "2026-01-02T00:00:00.000Z",
+				customer_id: CLIENT_A,
+			}),
+		);
+
+		const response = await handle({
+			params: { id: "inv-1" },
+			request: sendRequest(),
+		});
+
+		expect(response.status).toBe(200);
+		// A revoked token is a dead link: the route mints a fresh one instead of
+		// sending the dead link, and the revoked marker is cleared.
+		expect(tables.invoices?.[0]?.token).toMatch(/^pub-[0-9a-f-]{36}$/);
+		expect(tables.invoices?.[0]?.token).not.toBe("revoked-token");
+		expect(tables.invoices?.[0]?.token_revoked_at).toBeNull();
+		expect(harness.resendSendSpy).toHaveBeenCalledTimes(1);
+	});
+
 	it("allows a member acting on a Pro workspace and denies a member of a Free one", async () => {
 		// The acting session is a MEMBER; the entitlement that governs is the
 		// workspace OWNER's, resolved server-side (never the request body).

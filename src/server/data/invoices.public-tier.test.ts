@@ -165,4 +165,42 @@ describe("mintInvoiceToken (M2-2)", () => {
 		});
 		expect(seed.invoices?.[0]?.token).toBeNull();
 	});
+
+	it("reuses a live token byte-for-byte and never re-mints it", async () => {
+		const seed: FakeTables = {
+			workspaces: [{ id: WS, owner_id: OWNER }],
+			account_entitlements: [proEntitlement()],
+			invoices: [invoiceRow({ token: "live-token", token_revoked_at: null })],
+		};
+		const { client } = createFakeSupabase(seed);
+
+		const token = await mintInvoiceToken(client, WS, "inv-1");
+
+		expect(token).toBe("live-token");
+		expect(seed.invoices?.[0]?.token).toBe("live-token");
+		expect(seed.invoices?.[0]?.token_revoked_at).toBeNull();
+	});
+
+	it("treats a REVOKED token as absent and mints a fresh live token", async () => {
+		const seed: FakeTables = {
+			workspaces: [{ id: WS, owner_id: OWNER }],
+			account_entitlements: [proEntitlement()],
+			invoices: [
+				invoiceRow({
+					token: "revoked-token",
+					token_revoked_at: "2026-12-02T00:00:00.000Z",
+				}),
+			],
+		};
+		const { client } = createFakeSupabase(seed);
+
+		const token = await mintInvoiceToken(client, WS, "inv-1");
+
+		// The stored dead link is never handed back; the fresh mint clears the
+		// revoked marker.
+		expect(token).toMatch(/^pub-[0-9a-f-]{36}$/);
+		expect(token).not.toBe("revoked-token");
+		expect(seed.invoices?.[0]?.token).toBe(token);
+		expect(seed.invoices?.[0]?.token_revoked_at).toBeNull();
+	});
 });

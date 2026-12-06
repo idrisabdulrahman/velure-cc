@@ -43,6 +43,76 @@ export async function consumeFixedWindowRateLimit(
 	return data === true;
 }
 
+/**
+ * Consume a fixed-window allowance for BOTH a user and their workspace in one
+ * call. The workspace window is skipped when the user window already refused,
+ * so a blocked caller costs one subrequest. Returns true only when both pass.
+ *
+ * Shared by the authenticated, provider-backed routes (AI draft, invoice send)
+ * so the two tiers are identical everywhere and never diverge.
+ */
+export async function consumeUserAndWorkspaceRateLimit(
+	client: Supabase,
+	namespace: string,
+	userId: string,
+	workspaceId: string,
+	limits: { userLimit: number; workspaceLimit: number; windowSeconds: number },
+	now = Date.now(),
+): Promise<boolean> {
+	const userAllowed = await consumeFixedWindowRateLimit(
+		client,
+		`${namespace}-user`,
+		userId,
+		limits.userLimit,
+		limits.windowSeconds,
+		now,
+	);
+	if (!userAllowed) return false;
+	return consumeFixedWindowRateLimit(
+		client,
+		`${namespace}-workspace`,
+		workspaceId,
+		limits.workspaceLimit,
+		limits.windowSeconds,
+		now,
+	);
+}
+
+/**
+ * Consume a fixed-window allowance for a share token AND the caller IP (when
+ * one is known). The IP window is skipped when the token window already
+ * refused. Shared by the public invoice endpoints; token-only callers pass a
+ * null/undefined IP and get the token tier alone.
+ */
+export async function consumeTokenAndIpRateLimit(
+	client: Supabase,
+	namespace: string,
+	token: string,
+	clientIp: string | null | undefined,
+	limits: { tokenLimit: number; ipLimit: number; windowSeconds: number },
+	now = Date.now(),
+): Promise<boolean> {
+	const tokenAllowed = await consumeFixedWindowRateLimit(
+		client,
+		`${namespace}-token`,
+		token,
+		limits.tokenLimit,
+		limits.windowSeconds,
+		now,
+	);
+	if (!tokenAllowed) return false;
+	const ip = clientIp?.trim();
+	if (!ip) return true;
+	return consumeFixedWindowRateLimit(
+		client,
+		`${namespace}-ip`,
+		ip,
+		limits.ipLimit,
+		limits.windowSeconds,
+		now,
+	);
+}
+
 export function getClientIp(request: Request) {
 	// On Cloudflare, x-forwarded-for starts with the client-supplied value
 	// (Cloudflare appends the real one), so it is spoofable. The edge-set

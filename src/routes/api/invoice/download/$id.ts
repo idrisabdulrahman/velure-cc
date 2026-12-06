@@ -1,7 +1,21 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { safeErrorDetails } from "#/server/http-security";
+import {
+	consumeTokenAndIpRateLimit,
+	getClientIp,
+	safeErrorDetails,
+} from "#/server/http-security";
 import { renderInvoicePdf } from "#/server/pdf";
 import { getInvoiceByToken } from "#/server/public-invoice-repository";
+import { getSupabaseAdminClient } from "#/server/supabase";
+
+/**
+ * Security M-1: the PDF download is unauthenticated and token-scoped, so a
+ * distributed fixed-window limit bounds token enumeration and render load. Per
+ * share token and per client IP; both tiers are DB-backed (`AGENTS.md` §8).
+ */
+const DOWNLOAD_TOKEN_LIMIT = 30;
+const DOWNLOAD_IP_LIMIT = 120;
+const DOWNLOAD_WINDOW_SECONDS = 60;
 
 function safePdfFileName(invoiceNumber: string) {
 	const normalized =
@@ -64,10 +78,39 @@ function renderErrorResponse(params: { id: string }) {
 	});
 }
 
-export async function handle({ params }: { params: { id: string } }) {
+export async function handle({
+	params,
+	request,
+}: {
+	params: { id: string };
+	request: Request;
+}) {
 	let invoiceId: string | undefined;
 	try {
 		const token = decodeURIComponent(params.id);
+		// Security M-1: bound the unauthenticated render before it does any work.
+		const allowed = await consumeTokenAndIpRateLimit(
+			getSupabaseAdminClient(),
+			"invoice-download",
+			token,
+			getClientIp(request),
+			{
+				tokenLimit: DOWNLOAD_TOKEN_LIMIT,
+				ipLimit: DOWNLOAD_IP_LIMIT,
+				windowSeconds: DOWNLOAD_WINDOW_SECONDS,
+			},
+		);
+		if (!allowed) {
+			return new Response("Too many requests. Try again shortly.", {
+				status: 429,
+				headers: {
+					"Content-Type": "text/plain; charset=utf-8",
+					"Cache-Control": "no-store",
+					"Retry-After": String(DOWNLOAD_WINDOW_SECONDS),
+				},
+			});
+		}
+
 		const invoice = await getInvoiceByToken(token);
 
 		if (!invoice) {

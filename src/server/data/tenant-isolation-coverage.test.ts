@@ -123,6 +123,7 @@ const CLASSIFICATIONS: Record<string, Classification> = {
 	// application code, and conversion delegates to the app-scoped createDraft
 	// quote path (same workspace resolution). No email and no money math.
 	getPipelineBoard: "app-scoped",
+	PIPELINE_BOARD_STAGE_LIMIT: "pure",
 	createOpportunity: "app-scoped",
 	updateOpportunity: "app-scoped",
 	moveOpportunityStage: "app-scoped",
@@ -250,6 +251,9 @@ const CLASSIFICATIONS: Record<string, Classification> = {
 	// and every read/write is filtered by it; the service-role scheduled path
 	// keeps that same scoping.
 	mintInvoiceToken: "app-scoped",
+	// H-1: captures the exchange-rate columns before an issuing write; pure
+	// (no tenant read — the provider call is keyed only by currency).
+	captureIssueRateColumnsForWrite: "pure",
 	// nigeria.ts
 	NIGERIA_AUTHORITY_LABEL: "pure",
 	NIGERIA_TAX_RULE_SET_VERSION: "pure",
@@ -377,6 +381,8 @@ const CLASSIFICATIONS: Record<string, Classification> = {
 	grantPaidEntitlement: "server-admin",
 	getInvoiceWorkspaceSettings: "app-scoped",
 	resolveActiveWorkspaceId: "session",
+	// The workspace's owner account, keyed by an already-resolved workspace id.
+	resolveWorkspaceOwnerId: "app-scoped",
 	listWorkspaces: "app-scoped",
 	setActiveWorkspace: "session",
 	// workspace-members.ts (WP-E) — server-only invite directory. The listing

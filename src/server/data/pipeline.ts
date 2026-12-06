@@ -276,10 +276,17 @@ async function defaultStageId(
 }
 
 /**
- * The board: the stage set plus every non-archived opportunity, both scoped to
- * the caller's active workspace. Two reads beyond the active-workspace
- * resolution (stages + opportunities); the client names come from the clients
- * list the dashboard layout already caches.
+ * M-4: the per-stage cap on the board. Each column is bounded newest-first so
+ * a workspace cannot make the board payload grow without limit. A board with
+ * many stages issues one bounded query per stage (a handful in practice).
+ */
+export const PIPELINE_BOARD_STAGE_LIMIT = 200;
+
+/**
+ * The board: the stage set plus each non-archived opportunity column, both
+ * scoped to the caller's active workspace and capped per stage (M-4). One read
+ * for the stages, then one bounded read per stage; the client names come from
+ * the clients list the dashboard layout already caches.
  */
 export async function getPipelineBoard(
 	client: Supabase,
@@ -288,27 +295,37 @@ export async function getPipelineBoard(
 	const workspaceId = await resolveActiveWorkspaceId(client, userId);
 	if (!workspaceId) return { stages: [], opportunities: [] };
 
-	const [stageResult, opportunityResult] = await Promise.all([
-		client
-			.from("pipeline_stages")
-			.select(STAGE_COLUMNS)
-			.eq("workspace_id", workspaceId)
-			.order("sort_order", { ascending: true }),
-		client
-			.from("opportunities")
-			.select(OPPORTUNITY_COLUMNS)
-			.eq("workspace_id", workspaceId)
-			.is("archived_at", null)
-			.order("updated_at", { ascending: false }),
-	]);
+	const stageResult = await client
+		.from("pipeline_stages")
+		.select(STAGE_COLUMNS)
+		.eq("workspace_id", workspaceId)
+		.order("sort_order", { ascending: true });
 	if (stageResult.error) throw stageResult.error;
-	if (opportunityResult.error) throw opportunityResult.error;
+	const stages = (stageResult.data ?? []) as PipelineStageRow[];
+
+	const opportunityResults = await Promise.all(
+		stages.map((stage) =>
+			client
+				.from("opportunities")
+				.select(OPPORTUNITY_COLUMNS)
+				.eq("workspace_id", workspaceId)
+				.eq("stage_id", stage.id)
+				.is("archived_at", null)
+				.order("updated_at", { ascending: false })
+				.order("id", { ascending: true })
+				.limit(PIPELINE_BOARD_STAGE_LIMIT),
+		),
+	);
+	for (const result of opportunityResults) {
+		if (result.error) throw result.error;
+	}
+	const opportunities = opportunityResults.flatMap(
+		(result) => (result.data ?? []) as OpportunityRow[],
+	);
 
 	return {
-		stages: ((stageResult.data ?? []) as PipelineStageRow[]).map(toStageRecord),
-		opportunities: ((opportunityResult.data ?? []) as OpportunityRow[]).map(
-			toOpportunityRecord,
-		),
+		stages: stages.map(toStageRecord),
+		opportunities: opportunities.map(toOpportunityRecord),
 	};
 }
 

@@ -155,6 +155,26 @@ export async function resolveActiveWorkspaceId(
 	return data?.workspace_id ?? null;
 }
 
+/**
+ * The account that owns `workspaceId`. A member may not see the owner column
+ * under RLS, so server paths pass a server-scoped client; the workspace id must
+ * already come from the verified session or another trusted read, never the
+ * request body. The ONE owner-resolution used by the delivery/capability gates
+ * and the invoice domain, so the rule cannot drift between them.
+ */
+export async function resolveWorkspaceOwnerId(
+	client: Supabase,
+	workspaceId: string,
+): Promise<string | null> {
+	const { data, error } = await client
+		.from("workspaces")
+		.select("owner_id")
+		.eq("id", workspaceId)
+		.maybeSingle();
+	if (error) throw error;
+	return data?.owner_id ?? null;
+}
+
 async function getMembership(
 	client: Supabase,
 	userId: string,

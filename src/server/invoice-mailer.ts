@@ -2,7 +2,11 @@ import { Resend } from "resend";
 import { formatInvoiceDate, formatMoney } from "#/features/invoices/format";
 import { recordInvoiceAudit } from "./data/audit";
 import { isInvoiceIssued } from "./data/invoice-numbering";
-import { mapInvoice, rowToInvoiceDoc } from "./data/invoices";
+import {
+	captureIssueRateColumnsForWrite,
+	mapInvoice,
+	rowToInvoiceDoc,
+} from "./data/invoices";
 import type { Supabase } from "./data/workspaces";
 import { ownersWithDeliveryCapability } from "./delivery-gate";
 import {
@@ -10,6 +14,7 @@ import {
 	resolveSellerReplyTo,
 } from "./email-reply-to";
 import { getServerEnv } from "./env";
+import { createExchangeRateCache } from "./exchange-rate";
 import { renderInvoiceEmail } from "./invoice-email-template";
 import { renderInvoicePdf } from "./pdf";
 import { getSupabaseAdminClient } from "./supabase";
@@ -126,8 +131,39 @@ export async function sendInvoiceWithResend(
 	return result.data?.id ?? null;
 }
 
+/**
+ * M-2: how far a scheduled row is pushed forward when its owner cannot deliver
+ * (or it is otherwise not deliverable) so it cannot occupy the bounded dispatch
+ * window forever. The row stays `scheduled` and is retried after an upgrade.
+ */
+const SCHEDULED_RETRY_PARK_MS = 60 * 60_000;
+
+/**
+ * M-2: move a non-deliverable scheduled row out of the current window. Guarded
+ * by the row's `schedule_version` so a concurrent lease claim is never
+ * clobbered. A row with no version is left untouched.
+ */
+async function parkScheduledRow(
+	client: Supabase,
+	row: { id: string; schedule_version: string | null },
+	now: Date,
+) {
+	if (!row.schedule_version) return;
+	await client
+		.from("invoices")
+		.update({
+			scheduled_at: new Date(
+				now.getTime() + SCHEDULED_RETRY_PARK_MS,
+			).toISOString(),
+		} as never)
+		.eq("id", row.id)
+		.eq("schedule_version", row.schedule_version);
+}
+
 export async function dispatchScheduledInvoiceEmails(now = new Date()) {
 	const client = getSupabaseAdminClient();
+	// M-2: a stable order (earliest due first, then id) so the bounded window is
+	// deterministic and parked rows cannot starve newer due ones.
 	const { data, error } = await client
 		.from("invoices")
 		.select("*")
@@ -135,6 +171,8 @@ export async function dispatchScheduledInvoiceEmails(now = new Date()) {
 		.lte("scheduled_at", now.toISOString())
 		.is("deleted_at", null)
 		.is("canceled_at", null)
+		.order("scheduled_at", { ascending: true })
+		.order("id", { ascending: true })
 		.limit(50);
 	if (error) throw error;
 	// M2-3: a scheduled email carries the public link, so it is delivery. Read
@@ -162,15 +200,29 @@ export async function dispatchScheduledInvoiceEmails(now = new Date()) {
 		now.getTime(),
 	);
 
+	// H-1: one per-request cache for the whole tick, so one currency is fetched
+	// once even when many scheduled invoices share it (`AGENTS.md` §10).
+	const rateCache = createExchangeRateCache();
+
 	let sent = 0;
 	for (const row of data ?? []) {
 		const ownerId = ownerByWorkspace.get(String(row.workspace_id));
-		if (!ownerId || !deliveryOwners.has(ownerId)) continue;
+		if (!ownerId || !deliveryOwners.has(ownerId)) {
+			// M-2: the row stays queued but is parked so it cannot permanently
+			// occupy the window and starve deliverable rows behind it.
+			await parkScheduledRow(client as never, row as never, now);
+			continue;
+		}
 		const invoice = mapInvoice(rowToInvoiceDoc(row as never));
 		const to = (
 			invoice.compliance?.buyer as { email?: string } | undefined
 		)?.email?.trim();
-		if (!to || !invoice.scheduleVersion || !row.user_id) continue;
+		if (!to || !invoice.scheduleVersion || !row.user_id) {
+			// Same anti-starvation reason: a row that can never send (no
+			// recipient / version / owner) must not hold a window slot forever.
+			await parkScheduledRow(client as never, row as never, now);
+			continue;
+		}
 		// M2-2: mint the public token at first delivery, BEFORE the lease claim
 		// and the send. An existing token is kept byte-for-byte. This job already
 		// checked the workspace owner's delivery in the batched read above.
@@ -195,6 +247,19 @@ export async function dispatchScheduledInvoiceEmails(now = new Date()) {
 			.maybeSingle();
 		if (!claimed) continue;
 		try {
+			// H-1: capture the live exchange rate BEFORE the issuing write (and
+			// before the email). A capture failure throws here, so the catch
+			// reschedules without sending — no duplicate delivery on a retry.
+			const rateColumns = await captureIssueRateColumnsForWrite(invoice, {
+				cache: rateCache,
+			});
+			if (rateColumns) {
+				invoice.exchangeRate = rateColumns.exchangeRate ?? undefined;
+				invoice.exchangeRateSource =
+					rateColumns.exchangeRateSource ?? undefined;
+				invoice.exchangeRateCapturedAt =
+					rateColumns.exchangeRateCapturedAt ?? undefined;
+			}
 			const providerMessageId = await sendInvoiceWithResend(
 				invoice,
 				to,
@@ -210,6 +275,18 @@ export async function dispatchScheduledInvoiceEmails(now = new Date()) {
 					finalized_at: timestamp,
 					delivered_at: timestamp,
 					updated_at: timestamp,
+					...(rateColumns
+						? {
+								exchange_rate: rateColumns.exchangeRate,
+								exchange_rate_source: rateColumns.exchangeRateSource,
+								exchange_rate_captured_at:
+									rateColumns.exchangeRateCapturedAt === null
+										? null
+										: new Date(
+												rateColumns.exchangeRateCapturedAt,
+											).toISOString(),
+							}
+						: {}),
 					lifecycle: {
 						...(invoice.lifecycle ?? {}),
 						sentAt: now.getTime(),

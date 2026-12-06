@@ -59,8 +59,8 @@ export type CapabilityDecision = {
 const CAPABILITY_REASON: Record<Capability, string> = {
 	delivery: "Your current plan does not include invoice delivery.",
 	team_roles: "Your current plan does not include member invitations.",
-	multi_currency: "Your current plan does not include this capability.",
-	ai_drafting: "Your current plan does not include this capability.",
+	multi_currency: "Your current plan does not include multi-currency invoices.",
+	ai_drafting: "Your current plan does not include AI drafting.",
 	crm: "Your current plan does not include the pipeline.",
 };
 

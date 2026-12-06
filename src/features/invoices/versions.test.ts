@@ -208,6 +208,12 @@ describe("applyInvoiceCorrection", () => {
 		expect(next.dueDate).toBe("2026-02-01");
 	});
 
+	it("lets a correction blank the customer name", () => {
+		const current = invoice();
+		const next = applyInvoiceCorrection(current, { customerName: "   " });
+		expect(next.customerName).toBe("");
+	});
+
 	it("keeps a notes-only change from touching the stored money", () => {
 		const current = invoice();
 		const next = applyInvoiceCorrection(current, { notes: "Corrected note" });

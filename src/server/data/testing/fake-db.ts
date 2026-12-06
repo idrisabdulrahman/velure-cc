@@ -701,7 +701,11 @@ function mintInvoiceTokenRpc(
 			error: { message: "Invoice not found", code: "P0002" },
 		};
 	}
-	if (typeof row.token === "string" && row.token.trim() !== "") {
+	if (
+		typeof row.token === "string" &&
+		row.token.trim() !== "" &&
+		!row.token_revoked_at
+	) {
 		return { data: row.token, error: null };
 	}
 	const ownerId = (tables.workspaces ?? []).find(
@@ -719,6 +723,9 @@ function mintInvoiceTokenRpc(
 	}
 	const token = `pub-${crypto.randomUUID()}`;
 	row.token = token;
+	// Mirrors the hardened SQL: a fresh mint clears the revoked marker as well
+	// as writing the new token.
+	row.token_revoked_at = null;
 	row.updated_at = new Date().toISOString();
 	return { data: token, error: null };
 }

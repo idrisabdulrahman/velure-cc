@@ -21,7 +21,7 @@ import { getDerivedInvoiceStatus } from "#/server/data/invoices";
 import { resolveActiveWorkspaceId } from "#/server/data/workspaces";
 import { serverScopedClient } from "#/server/delivery-gate";
 import { CapabilityRequiredError } from "#/server/entitlement-gate";
-import { consumeFixedWindowRateLimit } from "#/server/http-security";
+import { consumeUserAndWorkspaceRateLimit } from "#/server/http-security";
 import {
 	getAuthenticatedInvoiceById,
 	getInvoiceUserContext,
@@ -131,30 +131,30 @@ export const handle = withRequestObservability(
 		// Distributed fixed-window limit per user and per workspace. A shared
 		// store, not an isolate-local map (`AGENTS.md` §8).
 		const limiter = serverScopedClient(context.client);
-		const userAllowed = await consumeFixedWindowRateLimit(
+		const allowed = await consumeUserAndWorkspaceRateLimit(
 			limiter,
-			"ai-draft-user",
+			"ai-draft",
 			context.userId,
-			AI_DRAFT_USER_LIMIT,
-			AI_DRAFT_WINDOW_SECONDS,
+			workspaceId,
+			{
+				userLimit: AI_DRAFT_USER_LIMIT,
+				workspaceLimit: AI_DRAFT_WORKSPACE_LIMIT,
+				windowSeconds: AI_DRAFT_WINDOW_SECONDS,
+			},
 		);
-		const workspaceAllowed = userAllowed
-			? await consumeFixedWindowRateLimit(
-					limiter,
-					"ai-draft-workspace",
-					workspaceId,
-					AI_DRAFT_WORKSPACE_LIMIT,
-					AI_DRAFT_WINDOW_SECONDS,
-				)
-			: true;
-		if (!userAllowed || !workspaceAllowed) {
+		if (!allowed) {
 			return Response.json(
 				{
 					ok: false,
 					code: "AI_DRAFTING_RATE_LIMITED",
 					error: "Too many AI draft requests. Try again later.",
 				},
-				{ status: 429, headers: { "Retry-After": "600" } },
+				// The window length is the honest retry floor; the previous 600
+				// did not match the 3600s window.
+				{
+					status: 429,
+					headers: { "Retry-After": String(AI_DRAFT_WINDOW_SECONDS) },
+				},
 			);
 		}
 

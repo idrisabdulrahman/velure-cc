@@ -17,7 +17,12 @@ import {
 	EXCHANGE_RATE_SOURCE,
 	EXCHANGE_RATE_UNAVAILABLE,
 } from "#/server/exchange-rate";
-import { buildInvoiceNgnLens, createDraft, updateStatus } from "./invoices";
+import {
+	buildInvoiceNgnLens,
+	convertProformaToInvoice,
+	createDraft,
+	updateStatus,
+} from "./invoices";
 import { NIGERIA_FOREIGN_CURRENCY_WARNING } from "./nigeria";
 import { createFakeSupabase, type FakeTables } from "./testing/fake-db";
 
@@ -242,6 +247,139 @@ describe("M4 rate capture at issue", () => {
 		);
 		expect(row?.exchange_rate).toBeNull();
 		expect(row?.status).toBe("paid");
+	});
+});
+
+describe("M4 rate capture on pro-forma conversion (H-1)", () => {
+	it("captures and stores the live rate when a carried deposit issues the conversion", async () => {
+		const { client, tables } = createFakeSupabase(seed());
+		tables.account_entitlements = [];
+		(tables.invoices as Array<Record<string, unknown>>).push({
+			id: "inv-usd-proforma",
+			workspace_id: WS,
+			user_id: USER,
+			token: "pub-usd-proforma",
+			token_revoked_at: null,
+			document_type: "proforma",
+			invoice_number: "PF-2026-0001",
+			customer_id: CLIENT,
+			customer_name: "Acme Ltd",
+			currency: "USD",
+			invoice_type: "one-time",
+			invoice_size: "A4",
+			date_format: "ng",
+			payment_terms_days: 14,
+			template: "Default",
+			issue_date: "2026-01-01",
+			due_date: "2099-02-01",
+			status: "unpaid",
+			// A deposit carried into the new invoice makes it land issued.
+			payment_amount: 500,
+			delivered_at: "2026-01-05T00:00:00.000Z",
+			finalized_at: "2026-01-05T00:00:00.000Z",
+			canceled_at: null,
+			deleted_at: null,
+			line_items: [
+				{
+					id: "li-1",
+					name: "Service",
+					quantity: 1,
+					price: 500,
+					unit: "unit",
+					vatCategory: "standard",
+					classificationCode: "SVC-001",
+				},
+			],
+			compliance: { buyer: { email: "buyer@example.test" }, netPayable: 500 },
+			fiscalization: null,
+			reminder: null,
+			sync: null,
+			lifecycle: { paymentReceivedAt: 1 },
+			notes: null,
+			internal_notes: null,
+			created_at: "2026-01-01T00:00:00.000Z",
+			updated_at: "2026-01-05T00:00:00.000Z",
+		});
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => providerResponse(1500.25)),
+		);
+
+		const { id } = await convertProformaToInvoice(
+			client,
+			USER,
+			"inv-usd-proforma",
+		);
+
+		const row = (tables.invoices as Array<Record<string, unknown>>).find(
+			(entry) => entry.id === id,
+		);
+		expect(row?.status).toBe("paid");
+		expect(row?.exchange_rate).toBe(1500.25);
+		expect(row?.exchange_rate_source).toBe(EXCHANGE_RATE_SOURCE);
+	});
+
+	it("refuses the conversion (storing nothing) when the rate cannot be captured", async () => {
+		const { client, tables } = createFakeSupabase(seed());
+		tables.account_entitlements = [];
+		(tables.invoices as Array<Record<string, unknown>>).push({
+			id: "inv-gbp-proforma",
+			workspace_id: WS,
+			user_id: USER,
+			token: "pub-gbp-proforma",
+			token_revoked_at: null,
+			document_type: "proforma",
+			invoice_number: "PF-2026-0002",
+			customer_id: CLIENT,
+			customer_name: "Acme Ltd",
+			currency: "GBP",
+			invoice_type: "one-time",
+			invoice_size: "A4",
+			date_format: "ng",
+			payment_terms_days: 14,
+			template: "Default",
+			issue_date: "2026-01-01",
+			due_date: "2099-02-01",
+			status: "unpaid",
+			payment_amount: 500,
+			delivered_at: "2026-01-05T00:00:00.000Z",
+			finalized_at: "2026-01-05T00:00:00.000Z",
+			canceled_at: null,
+			deleted_at: null,
+			line_items: [
+				{
+					id: "li-1",
+					name: "Service",
+					quantity: 1,
+					price: 500,
+					unit: "unit",
+					vatCategory: "standard",
+					classificationCode: "SVC-001",
+				},
+			],
+			compliance: { buyer: { email: "buyer@example.test" }, netPayable: 500 },
+			fiscalization: null,
+			reminder: null,
+			sync: null,
+			lifecycle: { paymentReceivedAt: 1 },
+			notes: null,
+			internal_notes: null,
+			created_at: "2026-01-01T00:00:00.000Z",
+			updated_at: "2026-01-05T00:00:00.000Z",
+		});
+		const before = (tables.invoices as unknown[]).length;
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => {
+				throw new Error("provider offline");
+			}),
+		);
+
+		await expect(
+			convertProformaToInvoice(client, USER, "inv-gbp-proforma"),
+		).rejects.toMatchObject({ code: EXCHANGE_RATE_UNAVAILABLE });
+		// No new invoice row was written.
+		expect((tables.invoices as unknown[]).length).toBe(before);
 	});
 });
 

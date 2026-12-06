@@ -34,6 +34,7 @@ import { InvoiceTokenMintError } from "#/lib/invoice-token-error";
 import type { Database, Json } from "#/types/database.types";
 import {
 	captureIssueRate,
+	type ExchangeRateDeps,
 	toCapturedInvoiceRateColumns,
 } from "../exchange-rate";
 import { type InvoiceAuditWriter, recordInvoiceAudit } from "./audit-client";
@@ -61,7 +62,11 @@ import {
 	NIGERIA_VAT_RATE,
 	normalizeNigeriaPhone,
 } from "./nigeria";
-import { resolveActiveWorkspaceId, type Supabase } from "./workspaces";
+import {
+	resolveActiveWorkspaceId,
+	resolveWorkspaceOwnerId,
+	type Supabase,
+} from "./workspaces";
 
 /**
  * A10 — invoices domain, ported to Supabase.
@@ -132,13 +137,9 @@ async function workspaceOwnerCanDeliver(
 	client: Supabase,
 	workspaceId: string,
 ): Promise<boolean> {
-	const { data, error } = await client
-		.from("workspaces")
-		.select("owner_id")
-		.eq("id", workspaceId)
-		.maybeSingle();
-	if (error) throw error;
-	const ownerId = data?.owner_id;
+	// The shared owner resolution + the shared capability read; no duplicate
+	// `workspaces.owner_id` query lives here.
+	const ownerId = await resolveWorkspaceOwnerId(client, workspaceId);
 	if (!ownerId) return false;
 	return ownerHasCapability(client, ownerId, "delivery");
 }
@@ -561,13 +562,41 @@ function defaultCompliance(args: {
  * and captures the live rate; a failure throws `ExchangeRateUnavailableError`
  * and blocks the issuance.
  */
-async function captureIssueRateColumns(currency: string): Promise<{
+async function captureIssueRateColumns(
+	currency: string,
+	deps?: ExchangeRateDeps,
+): Promise<{
 	exchangeRate: number | null;
 	exchangeRateSource: string | null;
 	exchangeRateCapturedAt: number | null;
 }> {
-	const rate = await captureIssueRate(currency);
+	const rate = await captureIssueRate(currency, deps);
 	return toCapturedInvoiceRateColumns(rate);
+}
+
+/**
+ * H-1: the rate columns to capture before an issuing write that does NOT cross
+ * out of Draft through `needsIssueRateCapture` — the scheduled dispatch (which
+ * issues a `scheduled` row) and a deposit-carrying pro-forma conversion (which
+ * lands already issued). NGN and an invoice that already carries a positive
+ * stored rate return `null`; a foreign currency with no stored rate captures
+ * the live rate and throws `ExchangeRateUnavailableError` on failure, blocking
+ * the issuance.
+ *
+ * Pass a per-request `deps.cache` when capturing inside a loop over many
+ * invoices so one currency is fetched once per request (Workers, `AGENTS.md`
+ * §10). A module-level cache is never used.
+ */
+export async function captureIssueRateColumnsForWrite(
+	invoice: { currency?: string; exchangeRate?: number | null },
+	deps?: ExchangeRateDeps,
+): Promise<{
+	exchangeRate: number | null;
+	exchangeRateSource: string | null;
+	exchangeRateCapturedAt: number | null;
+} | null> {
+	if (hasCapturedExchangeRate(invoice)) return null;
+	return captureIssueRateColumns(invoice.currency ?? "NGN", deps);
 }
 
 /** True when a foreign invoice already carries the rate needed to reconcile. */
@@ -1700,11 +1729,13 @@ export async function getPublicByToken(client: Supabase, token: string) {
 /**
  * M2-2 — mint the public token at first delivery.
  *
- * Returns the existing token when the invoice already has one — never
- * re-mints, never revokes. Otherwise it calls the sanctioned
- * `public.mint_invoice_token` RPC, which locks the row, checks the workspace
- * owner's `delivery` capability **in SQL**, and writes through the documented
- * correction passthrough when the row is already issued.
+ * Returns the existing token when the invoice already has a live one — never
+ * re-mints, never revokes. A token that has been revoked is treated as absent
+ * (it would be a dead link) and falls through to the RPC. Otherwise it calls
+ * the sanctioned `public.mint_invoice_token` RPC, which locks the row, checks
+ * the workspace owner's `delivery` capability **in SQL**, clears any revoked
+ * marker, and writes through the documented correction passthrough when the row
+ * is already issued.
  *
  * Always going through the RPC (never a direct update from this browser-safe
  * module) is deliberate: a client can call this function directly, so a
@@ -1722,13 +1753,22 @@ export async function mintInvoiceToken(
 ): Promise<string | null> {
 	const { data: row, error } = await client
 		.from("invoices")
-		.select("token")
+		.select("token, token_revoked_at")
 		.eq("id", invoiceId)
 		.eq("workspace_id", workspaceId)
 		.maybeSingle();
 	if (error) throw error;
 	if (!row) return null;
-	if (typeof row.token === "string" && row.token.length > 0) return row.token;
+	// A revoked token is treated as absent: the stored value must NOT be handed
+	// back, or the caller would deliver a dead link. Fall through to the RPC,
+	// which mints a fresh token and clears `token_revoked_at`.
+	if (
+		typeof row.token === "string" &&
+		row.token.length > 0 &&
+		!row.token_revoked_at
+	) {
+		return row.token;
+	}
 
 	const { data, error: rpcError } = await client.rpc("mint_invoice_token", {
 		p_invoice_id: invoiceId,
@@ -3156,6 +3196,13 @@ function cleanupSummary(
 }
 
 /**
+ * The related-row evidence a cleanup plan needs, pre-fetched in a batch so
+ * `cleanupPreviewForIds` does not issue two-to-three reads per invoice. Read
+ * per invoice when omitted (the single-invoice `remove` path).
+ */
+type CleanupEvidence = { delivered: boolean; hasPayments: boolean };
+
+/**
  * M3 — the ONE hard-delete guard every invoice delete path shares.
  *
  * Drafts and canceled invoices without external history keep their existing
@@ -3163,7 +3210,11 @@ function cleanupSummary(
  * delivered, carries no payment, and is inside the single grace window. Every
  * other case is archived (soft-canceled), never erased.
  */
-async function cleanupPlanForInvoice(client: Supabase, invoice: any) {
+async function cleanupPlanForInvoice(
+	client: Supabase,
+	invoice: any,
+	evidence?: CleanupEvidence,
+) {
 	const status = getDerivedInvoiceStatus(invoice);
 
 	// A draft or canceled row is removable outright only while it is untouched;
@@ -3171,9 +3222,10 @@ async function cleanupPlanForInvoice(client: Supabase, invoice: any) {
 	// predicate so a canceled invoice that once had a delivered_at is not
 	// dragged into the grace RPC.
 	if (["draft", "canceled"].includes(status)) {
-		const hasExternalHistory =
-			(await invoiceHasRelatedRecords(client, invoice.id)) ||
-			invoiceHasExternalHistory(invoice);
+		const related = evidence
+			? evidence.delivered || evidence.hasPayments
+			: await invoiceHasRelatedRecords(client, invoice.id);
+		const hasExternalHistory = related || invoiceHasExternalHistory(invoice);
 		const decision = evaluateInvoiceGraceDelete({
 			issued: false,
 			status,
@@ -3207,9 +3259,13 @@ async function cleanupPlanForInvoice(client: Supabase, invoice: any) {
 	// The delivery evidence for the grace rule is the `invoice_delivery_events`
 	// row alone (the M3 decision). A marked-sent invoice whose email never
 	// recorded an event is still never-delivered and stays eligible.
-	const delivered = await invoiceHasDeliveryEvents(client, invoice.id);
+	const delivered = evidence
+		? evidence.delivered
+		: await invoiceHasDeliveryEvents(client, invoice.id);
 	const hasPayments =
-		(await invoiceHasPaymentRecords(client, invoice.id)) ||
+		(evidence
+			? evidence.hasPayments
+			: await invoiceHasPaymentRecords(client, invoice.id)) ||
 		legacyPaymentAmount(invoice, invoiceAmount(invoice)) > 0 ||
 		Boolean(invoice.paidAt) ||
 		Boolean(invoice.paymentReference);
@@ -3236,19 +3292,60 @@ async function cleanupPreviewForIds(
 	ids: string[],
 ) {
 	const uniqueIds = Array.from(new Set(ids)).slice(0, 100);
-	const hardDelete = [];
-	const archive = [];
-	const blocked = [];
+	const hardDelete: ReturnType<typeof cleanupSummary>[] = [];
+	const archive: ReturnType<typeof cleanupSummary>[] = [];
+	const blocked: Array<{
+		id: string;
+		invoiceNumber: string;
+		reason: string;
+	}> = [];
+	if (uniqueIds.length === 0) return { hardDelete, archive, blocked };
+
+	// M-3: one read for the invoice rows and one for each related table, then
+	// derive every plan from those sets — instead of three reads per id. The
+	// per-id order is preserved so the preview arrays stay stable.
+	const { data: rows, error: rowsError } = await client
+		.from("invoices")
+		.select("*")
+		.eq("workspace_id", workspaceId)
+		.in("id", uniqueIds);
+	if (rowsError) throw rowsError;
+	const rowById = new Map(
+		(rows ?? []).map((row) => [
+			String((row as unknown as InvoiceRow).id),
+			row as unknown as InvoiceRow,
+		]),
+	);
+
+	const [deliveryResult, transactionResult, chargeResult] = await Promise.all([
+		client
+			.from("invoice_delivery_events")
+			.select("invoice_id")
+			.in("invoice_id", uniqueIds),
+		client
+			.from("payment_transactions")
+			.select("invoice_id")
+			.in("invoice_id", uniqueIds),
+		client
+			.from("payment_charges")
+			.select("invoice_id")
+			.in("invoice_id", uniqueIds),
+	]);
+	if (deliveryResult.error) throw deliveryResult.error;
+	if (transactionResult.error) throw transactionResult.error;
+	if (chargeResult.error) throw chargeResult.error;
+	const deliveredIds = new Set(
+		(deliveryResult.data ?? []).map((row) => String(row.invoice_id)),
+	);
+	const paidIds = new Set(
+		[...(transactionResult.data ?? []), ...(chargeResult.data ?? [])].map(
+			(row) => String(row.invoice_id),
+		),
+	);
 
 	for (const id of uniqueIds) {
-		const { data, error } = await client
-			.from("invoices")
-			.select("*")
-			.eq("id", id)
-			.eq("workspace_id", workspaceId)
-			.maybeSingle();
-		if (error) throw error;
-		if (!data || (data as unknown as InvoiceRow).deleted_at) {
+		const data = rowById.get(id);
+		if (!data || data.deleted_at) {
 			blocked.push({
 				id,
 				invoiceNumber: "Unknown",
@@ -3257,8 +3354,11 @@ async function cleanupPreviewForIds(
 			continue;
 		}
 
-		const invoice = rowToInvoiceDoc(data as unknown as InvoiceRow);
-		const plan = await cleanupPlanForInvoice(client, invoice);
+		const invoice = rowToInvoiceDoc(data);
+		const plan = await cleanupPlanForInvoice(client, invoice, {
+			delivered: deliveredIds.has(id),
+			hasPayments: paidIds.has(id),
+		});
 		if (plan.action === "hard-delete") {
 			hardDelete.push(plan);
 		} else {
@@ -4164,6 +4264,25 @@ export async function convertProformaToInvoice(
 		updatedAt: now,
 	};
 	const status = getDerivedInvoiceStatus(doc);
+	// H-1: a carried deposit lands the new invoice outside Draft, so this insert
+	// is a first issuing write and must carry the rate. It is inherited from the
+	// pro-forma when that already captured one; otherwise a foreign currency
+	// captures the live rate now. A capture failure throws before the INSERT, so
+	// the conversion is refused rather than written with a NULL rate.
+	const rateColumns = hasCapturedExchangeRate(source)
+		? {
+				exchangeRate: source.exchangeRate ?? null,
+				exchangeRateSource: source.exchangeRateSource ?? null,
+				exchangeRateCapturedAt: source.exchangeRateCapturedAt ?? null,
+			}
+		: status !== "draft"
+			? await captureIssueRateColumns(source.currency)
+			: null;
+	if (rateColumns) {
+		doc.exchangeRate = rateColumns.exchangeRate;
+		doc.exchangeRateSource = rateColumns.exchangeRateSource;
+		doc.exchangeRateCapturedAt = rateColumns.exchangeRateCapturedAt;
+	}
 	// B2: a conversion that lands the new standard invoice outside Draft
 	// requires a customer record. With the current derivation this only
 	// fires defensively — a deposit-carrying source already derives issued,

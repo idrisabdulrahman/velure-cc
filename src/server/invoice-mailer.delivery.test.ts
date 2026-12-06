@@ -124,7 +124,16 @@ beforeEach(() => {
 });
 afterEach(() => {
 	vi.restoreAllMocks();
+	vi.unstubAllGlobals();
 });
+
+function providerResponse(ngnPerUnit: number) {
+	return {
+		ok: true,
+		status: 200,
+		json: async () => ({ date: "2026-12-04", usd: { ngn: ngnPerUnit } }),
+	} as Response;
+}
 
 describe("dispatchScheduledInvoiceEmails — M2 delivery gate", () => {
 	it("queues (never sends) a scheduled invoice for a Free owner", async () => {
@@ -162,5 +171,96 @@ describe("dispatchScheduledInvoiceEmails — M2 delivery gate", () => {
 
 		expect(result.sent).toBe(1);
 		expect(seed.invoices?.[0]?.token).toBe("existing-token");
+	});
+
+	it("H-1: captures the live rate before issuing a foreign-currency send", async () => {
+		const seed = wire(
+			tables([entitlement()], scheduledRow({ currency: "USD" })),
+		);
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => providerResponse(1500.25)),
+		);
+
+		const result = await dispatchScheduledInvoiceEmails(NOW);
+
+		expect(result.sent).toBe(1);
+		expect(seed.invoices?.[0]?.exchange_rate).toBe(1500.25);
+		expect(seed.invoices?.[0]?.exchange_rate_source).toBe(
+			"fawazahmed0/currency-api",
+		);
+		expect(seed.invoices?.[0]?.exchange_rate_captured_at).toBeTruthy();
+	});
+
+	it("H-1: refuses to send and reschedules when the rate cannot be captured", async () => {
+		const seed = wire(
+			tables([entitlement()], scheduledRow({ currency: "USD" })),
+		);
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => {
+				throw new Error("provider offline");
+			}),
+		);
+
+		const result = await dispatchScheduledInvoiceEmails(NOW);
+
+		// No email is sent, the row stays scheduled, and no rate is stored.
+		expect(result.sent).toBe(0);
+		expect(resendSendSpy).not.toHaveBeenCalled();
+		expect(seed.invoices?.[0]?.status).toBe("scheduled");
+		expect(seed.invoices?.[0]?.exchange_rate).toBeUndefined();
+	});
+
+	it("M-2: parks non-deliverable rows so a deliverable row behind them still sends", async () => {
+		const freeOwner = "owner-free";
+		const freeRows = Array.from({ length: 50 }, (_, index) =>
+			scheduledRow({
+				id: `inv-free-${String(index).padStart(2, "0")}`,
+				workspace_id: "ws-free",
+				user_id: freeOwner,
+				scheduled_at: "2026-12-04T07:00:00.000Z",
+			}),
+		);
+		const proRow = scheduledRow({
+			id: "inv-pro",
+			scheduled_at: "2026-12-04T08:30:00.000Z",
+		});
+		const seed: FakeTables = {
+			workspaces: [
+				{ id: "ws-free", owner_id: freeOwner, name: "Free" },
+				{ id: WS, owner_id: OWNER, name: "Pro" },
+			],
+			workspace_members: [
+				{ workspace_id: "ws-free", user_id: freeOwner, role: "owner" },
+				{ workspace_id: WS, user_id: OWNER, role: "owner" },
+			],
+			account_entitlements: [
+				entitlement({ owner_id: freeOwner, plan: "free" }),
+				entitlement(),
+			],
+			invoices: [...freeRows, proRow],
+			invoice_delivery_events: [],
+			invoice_audit_log: [],
+		};
+		wire(seed);
+
+		// First tick: the 50 Free rows fill the window and are parked forward.
+		const first = await dispatchScheduledInvoiceEmails(NOW);
+		expect(first.sent).toBe(0);
+		expect(resendSendSpy).not.toHaveBeenCalled();
+		expect(
+			(seed.invoices ?? [])
+				.filter((row) => String(row.id).startsWith("inv-free-"))
+				.every((row) => Date.parse(String(row.scheduled_at)) > NOW.getTime()),
+		).toBe(true);
+
+		// Second tick: the parked rows are out of the window, so the Pro row
+		// that sat behind them finally sends.
+		const second = await dispatchScheduledInvoiceEmails(NOW);
+		expect(second.sent).toBe(1);
+		expect(
+			(seed.invoices ?? []).find((row) => row.id === "inv-pro")?.status,
+		).toBe("unpaid");
 	});
 });

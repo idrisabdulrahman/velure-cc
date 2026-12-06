@@ -41,6 +41,7 @@ import {
 	createOpportunity,
 	getPipelineBoard,
 	moveOpportunityStage,
+	PIPELINE_BOARD_STAGE_LIMIT,
 	updateOpportunity,
 } from "./pipeline";
 import { createFakeSupabase, type FakeTables } from "./testing/fake-db";
@@ -261,6 +262,45 @@ describe("pipeline board", () => {
 		await expect(
 			moveOpportunityStage(client, USER_V, OPP_A, STAGE_WON),
 		).rejects.toThrow("permission");
+	});
+
+	it("caps each stage column newest-first and does not starve a small stage (M-4)", async () => {
+		const limit = PIPELINE_BOARD_STAGE_LIMIT;
+		const overflow = Array.from({ length: limit + 5 }, (_, index) =>
+			opportunityRow(
+				`opp-bulk-${String(index).padStart(3, "0")}`,
+				WS_A,
+				USER_A,
+				CLIENT_A,
+				STAGE_LEAD,
+				{
+					// Ascending updated_at: the highest index is the newest.
+					updated_at: new Date(Date.UTC(2026, 0, 1, 0, 0, index)).toISOString(),
+				},
+			),
+		);
+		tables.opportunities = [
+			...overflow,
+			opportunityRow(OPP_A, WS_A, USER_A, CLIENT_A, STAGE_WON, {
+				updated_at: "2020-01-01T00:00:00.000Z",
+			}),
+		];
+
+		const board = await getPipelineBoard(client, USER_A);
+
+		const lead = board.opportunities.filter(
+			(entry) => entry.stageId === STAGE_LEAD,
+		);
+		const won = board.opportunities.filter(
+			(entry) => entry.stageId === STAGE_WON,
+		);
+		expect(lead).toHaveLength(limit);
+		// Each stage is bounded independently, so the large Lead column does not
+		// crowd out the small Won column.
+		expect(won.map((entry) => entry.id)).toEqual([OPP_A]);
+		// Newest first within the column.
+		expect(lead[0]?.updatedAt).toBeGreaterThan(lead[1]?.updatedAt ?? 0);
+		expect(lead[0]?.id).toBe(`opp-bulk-${String(limit + 4).padStart(3, "0")}`);
 	});
 });
 

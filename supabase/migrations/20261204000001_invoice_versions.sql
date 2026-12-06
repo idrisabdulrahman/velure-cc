@@ -21,8 +21,8 @@
 --
 -- The C2/C3 guards (20261020000001) are recreated here with two
 -- transaction-local flags the RPCs set:
---   invoice_correction=1   lets the correction RPC write content columns;
---   invoice_grace_delete=1 lets the grace-delete RPC remove one issued row.
+--   invoicly.invoice_correction=1   lets the correction RPC write content columns;
+--   invoicly.invoice_grace_delete=1 lets the grace-delete RPC remove one issued row.
 -- The flags are transaction-scoped and can only be set inside these definer
 -- functions, so a browser session cannot forge a bypass.
 --
