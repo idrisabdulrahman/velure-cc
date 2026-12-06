@@ -203,4 +203,30 @@ describe("mintInvoiceToken (M2-2)", () => {
 		expect(seed.invoices?.[0]?.token).toBe(token);
 		expect(seed.invoices?.[0]?.token_revoked_at).toBeNull();
 	});
+
+	it("L1 defense in depth: fails when a stale RPC returns the stored-but-revoked token", async () => {
+		const seed: FakeTables = {
+			workspaces: [{ id: WS, owner_id: OWNER }],
+			account_entitlements: [proEntitlement()],
+			invoices: [
+				invoiceRow({
+					token: "revoked-token",
+					token_revoked_at: "2026-12-02T00:00:00.000Z",
+				}),
+			],
+		};
+		const { client } = createFakeSupabase(seed);
+		// A stale/older RPC that hands back the exact stored-but-revoked value
+		// instead of minting a fresh one. The app must refuse it so a revoked
+		// link is never emailed.
+		const staleClient = {
+			...client,
+			rpc: async () => ({ data: "revoked-token", error: null }),
+		};
+
+		await expect(
+			mintInvoiceToken(staleClient as never, WS, "inv-1"),
+		).rejects.toMatchObject({ code: "TOKEN_MINT_FAILED" });
+		expect(seed.invoices?.[0]?.token).toBe("revoked-token");
+	});
 });

@@ -141,21 +141,39 @@ const SCHEDULED_RETRY_PARK_MS = 60 * 60_000;
 /**
  * M-2: move a non-deliverable scheduled row out of the current window. Guarded
  * by the row's `schedule_version` so a concurrent lease claim is never
- * clobbered. A row with no version is left untouched.
+ * clobbered. A row with no version (for example a manually-edited row) still
+ * must not hold the bounded window forever, so it is parked under an alternate
+ * guard: the exact `scheduled_at` read from the window, which the same
+ * optimistic compare-and-set protects.
  */
 async function parkScheduledRow(
 	client: Supabase,
-	row: { id: string; schedule_version: string | null },
+	row: {
+		id: string;
+		schedule_version: string | null;
+		scheduled_at: string | null;
+	},
 	now: Date,
 ) {
-	if (!row.schedule_version) return;
+	const parkedAt = new Date(
+		now.getTime() + SCHEDULED_RETRY_PARK_MS,
+	).toISOString();
+	if (!row.schedule_version) {
+		// Alternate park guard (auditor #3): there is no lease version to
+		// compare-and-set on, so guard on the exact `scheduled_at` we read. A
+		// concurrent claim that moved the row off that timestamp is not
+		// clobbered.
+		if (!row.scheduled_at) return;
+		await client
+			.from("invoices")
+			.update({ scheduled_at: parkedAt } as never)
+			.eq("id", row.id)
+			.eq("scheduled_at", row.scheduled_at);
+		return;
+	}
 	await client
 		.from("invoices")
-		.update({
-			scheduled_at: new Date(
-				now.getTime() + SCHEDULED_RETRY_PARK_MS,
-			).toISOString(),
-		} as never)
+		.update({ scheduled_at: parkedAt } as never)
 		.eq("id", row.id)
 		.eq("schedule_version", row.schedule_version);
 }

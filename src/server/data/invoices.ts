@@ -1787,7 +1787,18 @@ export async function mintInvoiceToken(
 			"Could not create the invoice's public link.",
 		);
 	}
-	return typeof data === "string" && data.length > 0 ? data : null;
+	const minted = typeof data === "string" && data.length > 0 ? data : null;
+	// Defense in depth (auditor #1): the hardened RPC never returns a revoked
+	// token, but if a stale/older RPC did hand back the exact stored-but-revoked
+	// value we just read, treat it as a failure instead of returning it. The
+	// caller emails this token, and a revoked link must never be sent.
+	if (minted !== null && row.token_revoked_at && minted === row.token) {
+		throw new InvoiceTokenMintError(
+			"TOKEN_MINT_FAILED",
+			"Could not create the invoice's public link.",
+		);
+	}
+	return minted;
 }
 
 export async function getTemplateDefaults(

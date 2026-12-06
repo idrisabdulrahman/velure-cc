@@ -263,4 +263,55 @@ describe("dispatchScheduledInvoiceEmails — M2 delivery gate", () => {
 			(seed.invoices ?? []).find((row) => row.id === "inv-pro")?.status,
 		).toBe("unpaid");
 	});
+
+	it("auditor #3: parks a non-deliverable row with a NULL schedule_version too", async () => {
+		const freeOwner = "owner-free";
+		const seed: FakeTables = {
+			workspaces: [
+				{ id: "ws-free", owner_id: freeOwner, name: "Free" },
+				{ id: WS, owner_id: OWNER, name: "Pro" },
+			],
+			workspace_members: [
+				{ workspace_id: "ws-free", user_id: freeOwner, role: "owner" },
+				{ workspace_id: WS, user_id: OWNER, role: "owner" },
+			],
+			account_entitlements: [
+				entitlement({ owner_id: freeOwner, plan: "free" }),
+				entitlement(),
+			],
+			invoices: [
+				scheduledRow({
+					id: "inv-free-null",
+					workspace_id: "ws-free",
+					user_id: freeOwner,
+					// A manually-edited row with no lease version.
+					schedule_version: null,
+					scheduled_at: "2026-12-04T07:00:00.000Z",
+				}),
+				scheduledRow({
+					id: "inv-pro",
+					scheduled_at: "2026-12-04T08:30:00.000Z",
+				}),
+			],
+			invoice_delivery_events: [],
+			invoice_audit_log: [],
+		};
+		wire(seed);
+
+		const result = await dispatchScheduledInvoiceEmails(NOW);
+
+		// The null-version Free row is parked forward (alternate scheduled_at
+		// guard) instead of holding a window slot forever, so the Pro row behind
+		// it sends on this same tick.
+		const parked = (seed.invoices ?? []).find(
+			(row) => row.id === "inv-free-null",
+		);
+		expect(Date.parse(String(parked?.scheduled_at))).toBeGreaterThan(
+			NOW.getTime(),
+		);
+		expect(result.sent).toBe(1);
+		expect(
+			(seed.invoices ?? []).find((row) => row.id === "inv-pro")?.status,
+		).toBe("unpaid");
+	});
 });

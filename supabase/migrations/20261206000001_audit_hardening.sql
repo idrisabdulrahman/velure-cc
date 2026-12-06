@@ -247,9 +247,15 @@ create policy opportunities_update
 -- The immutability claim covers a direct DELETE for any role, but a row
 -- trigger never fires on TRUNCATE, and `grant all ... to service_role` handed
 -- service_role TRUNCATE. Strip every service_role table privilege and grant
--- back only SELECT/INSERT (the FK cascade deletes run as the table owner, not
--- as service_role, exactly like invoice_audit_log), then add the statement
--- guard mirroring the audit-log truncate guard for defense in depth.
+-- back only SELECT/INSERT, then add the statement guard mirroring the
+-- audit-log truncate guard for defense in depth.
+--
+-- The revoke does not break the `invoices` FK ON DELETE CASCADE: a cascade
+-- delete executes with the FK's/table owner's privileges, never the invoking
+-- role's, so it needs no service_role grant. Note that
+-- public.invoice_audit_log is NOT a precedent for this revoke — it never
+-- stripped service_role; it relies on its own BEFORE TRUNCATE statement
+-- trigger alone, the same pattern added below.
 revoke all on table public.invoice_versions from service_role;
 grant select, insert on table public.invoice_versions to service_role;
 
@@ -386,6 +392,11 @@ grant execute on function public.mint_invoice_token(uuid)
 --   -- defined in supabase/migrations/20261204000005_pipeline.sql (client_id
 --   -- and stage_id pins only; no owner_id / converted_invoice_id pins);
 --   -- re-create public.mint_invoice_token exactly as defined in
---   -- supabase/migrations/20261204000002_invoice_token_at_delivery.sql
---   -- (returns an existing token unconditionally).
+--   -- supabase/migrations/20261204000002_invoice_token_at_delivery.sql, i.e.
+--   -- restore BOTH up differences: (a) return an existing token even when
+--   -- `token_revoked_at` is set (unconditionally), and (b) drop the
+--   -- `token_revoked_at = null` clear from the mint UPDATE — 20261204000002
+--   -- writes only `token` and `updated_at`. The function's grants above are
+--   -- the same before and after W7, so no ACL change is needed to reverse it
+--   -- (create or replace preserves the ACL).
 -- ---------------------------------------------------------------------------
