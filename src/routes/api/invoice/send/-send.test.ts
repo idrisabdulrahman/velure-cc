@@ -158,6 +158,25 @@ describe("POST /api/invoice/send/$id (G1 audit non-atomicity)", () => {
 		expect(keys[1]).toBe(keys[0]);
 	});
 
+	it("answers 429 and sends nothing when the send limiter refuses", async () => {
+		resendSendSpy.mockClear();
+		const { consumeUserAndWorkspaceRateLimit } = await import(
+			"#/server/http-security"
+		);
+		vi.mocked(consumeUserAndWorkspaceRateLimit).mockResolvedValueOnce(false);
+
+		const response = await handle({
+			params: { id: "inv-1" },
+			request: sendRequest(),
+		});
+
+		// Security M-1: the refusal is mapped to 429 with the window's
+		// Retry-After, and no provider call is made.
+		expect(response.status).toBe(429);
+		expect(response.headers.get("Retry-After")).toBe("600");
+		expect(resendSendSpy).not.toHaveBeenCalled();
+	});
+
 	it("uses the correction document type in the email subject and body", async () => {
 		const { getAuthenticatedInvoiceById } = await import(
 			"#/server/invoice-repository"
