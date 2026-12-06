@@ -2260,3 +2260,33 @@ revoked; `mint_invoice_token` can return a revoked token.
 **Action:** W7 fixes all High + Medium in three lanes (db/security, app
 correctness + rate limits, accessibility/UI), then a re-audit. Low items are
 backlogged, not silently dropped.
+
+### W7 done (2026-12-06)
+
+- **F1 — db/security** (`118186d`): new `20261206000001_audit_hardening.sql` —
+  account read-only guard triggers on `pipeline_stages`/`opportunities` (H-2);
+  a `workspaces` trigger blocking `owner_id` changes by a non-owner and fencing
+  `ai_drafting_opt_in` (H-3, kept member settings-save working); `opportunities`
+  `WITH CHECK` now pins `owner_id`/`converted_invoice_id`; `invoice_versions`
+  TRUNCATE revoked from `service_role` + a statement guard (DB M-1); FK index;
+  seed-trigger revoke; `mint_invoice_token` never returns a revoked token.
+- **F3 — accessibility/UI** (`9c72090`): focus outline → opaque `--hm-focus`;
+  primary buttons → `bg-brand-hi` (4.99:1) across 22 files; status pills and
+  brand links darkened to ≥4.5:1; pipeline fields labelled; a failed
+  delivery-capability read now shows "Could not check your plan — Retry"; the
+  off-canvas sidebar is `inert`; truncation tooltips, `h2` on `/pricing`,
+  `/pipeline` in the e2e sweep, 44px toggle + `aria-live` price, dialog
+  `aria-describedby`, AI notice `role="status"`. WCAG-ratio guard tests added.
+- **F2 — app correctness + rate limits** (`7327dc1`, `23b967f`): the rate is
+  captured on scheduled dispatch and the deposit-proforma path (H-1);
+  idempotency key now on `finalizedAt ?? createdAt`; dispatch orders by
+  `scheduled_at,id` and parks non-deliverable rows; bulk cleanup batched;
+  pipeline board capped 200/stage; DB-backed rate limits on send, public page
+  and PDF download; a revoked token is treated as absent (fresh mint); low
+  cleanups.
+- **Combined:** typecheck clean; **1996 passed / 97 skipped**; `pnpm check`
+  0 errors / 360 warnings. Migrations not applied; nothing pushed.
+- **Noted:** F3 changed locked design tokens (`--hm-focus`, status tokens,
+  `--hm-ink-3`, new `--hm-accent-on-soft`). `design.md` is not in the repo, so
+  this is a deliberate token change to reconcile with the design source.
+- **Next:** re-audit with the same four reviewers.
