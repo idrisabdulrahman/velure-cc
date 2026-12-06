@@ -9,7 +9,11 @@ export function getRouter() {
 		context: getContext(),
 
 		scrollRestoration: true,
-		defaultViewTransition: true,
+		// Document-level view transitions crossfade the WHOLE page on every
+		// navigation, which reads as a full reload and re-runs lazy route
+		// chunks. Keep navigation instant; per-element motion lives in the
+		// components that opt in.
+		defaultViewTransition: false,
 		defaultHashScrollIntoView: {
 			behavior: "smooth",
 			block: "start",
