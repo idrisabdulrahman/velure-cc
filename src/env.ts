@@ -24,12 +24,14 @@ export const env = createEnv({
 		SUPABASE_URL: z.url().optional(),
 		SUPABASE_PUBLISHABLE_KEY: z.string().min(1).optional(),
 		SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
+		EINVOICING_ENABLED: z.string().optional(),
 	},
 
 	client: {
 		VITE_APP_TITLE: z.string().min(1).optional(),
 		VITE_SUPABASE_URL: z.url().optional(),
 		VITE_SUPABASE_PUBLISHABLE_KEY: z.string().min(1).optional(),
+		VITE_EINVOICING_ENABLED: z.string().optional(),
 	},
 	clientPrefix: "VITE_",
 

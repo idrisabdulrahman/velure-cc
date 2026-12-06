@@ -1,5 +1,6 @@
 import { calculateInvoiceCompliance } from "#/features/compliance/calculate";
 import type { DiscountMode } from "#/features/compliance/types";
+import { isEInvoicingEnabled } from "#/features/einvoicing/flag";
 import type {
 	EditorDoc,
 	EditorNode,
@@ -226,7 +227,10 @@ export function toInvoiceDocument(invoice: InvoiceRecord): InvoiceDocument {
 	const netPayable = amount - (compliance.withholdingTaxAmount || 0);
 	const customerName = invoice.customerName || null;
 	const fiscalization = invoice.fiscalization;
+	// The mock/NRS stamp is gated behind the e-invoicing flag (default off), so
+	// no renderer (public HTML, PDF, email) can emit it on the live line.
 	const mockClearance =
+		isEInvoicingEnabled() &&
 		fiscalization?.status === "mock_cleared" &&
 		fiscalization.mock === true &&
 		fiscalization.provider === "mock" &&

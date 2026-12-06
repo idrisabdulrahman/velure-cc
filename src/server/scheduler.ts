@@ -2,6 +2,7 @@ import type { Json } from "#/types/database.types";
 import { runBillingRenewalReminders } from "./billing-reminders";
 import { dispatchDueInvoiceSubmissions } from "./data/einvoice-submissions";
 import type { Supabase } from "./data/workspaces";
+import { isEInvoicingEnabled } from "./einvoicing";
 import { formatErrorMessage } from "./error-message";
 import { dispatchScheduledInvoiceEmails } from "./invoice-mailer";
 import { runRecurringGeneration } from "./recurring-generation";
@@ -65,13 +66,17 @@ export const SCHEDULER_JOBS: SchedulerJob[] = [
 	},
 	{
 		name: "einvoice_submissions",
-		run: async ({ admin, now }) =>
-			toJobResult(
+		run: async ({ admin, now }) => {
+			// E-invoicing is off by default; the job is a recorded no-op until
+			// the flag is enabled (EINVOICING_ENABLED / VITE_EINVOICING_ENABLED).
+			if (!isEInvoicingEnabled()) return { skipped: "e_invoicing_disabled" };
+			return toJobResult(
 				await dispatchDueInvoiceSubmissions({
 					now: () => now,
 					adminClient: admin,
 				}),
-			),
+			);
+		},
 	},
 	{
 		name: "recurring_generation",

@@ -46,6 +46,7 @@ import {
 	SELLER_TAX_STATUS_OPTIONS,
 	WITHHOLDING_CATEGORY_OPTIONS,
 } from "#/features/compliance/nigeria";
+import { EInvoicingOnly } from "#/features/einvoicing/live-safe";
 import { MockSandboxNotice } from "#/features/einvoicing/mock-sandbox-notice";
 import { formatInvoiceDate, formatMoney } from "#/features/invoices/format";
 import { useUnifiedAuth } from "#/lib/auth-hook";
@@ -514,16 +515,19 @@ function ComplianceSettingsPage() {
 				</div>
 			</div>
 
-			<div
-				role="note"
-				aria-label="Compliance disclaimer"
-				className="rounded-md border border-warn-line/35 bg-warn-soft px-4 py-3 text-xs leading-5 text-warn"
-			>
-				{NRS_INFORMATIONAL_DISCLAIMER} Invoicly is not an NRS-certified
-				e-invoicing provider and does not submit invoices to the NRS for
-				clearance.
-			</div>
-			<MockSandboxNotice />
+			{/* E-invoicing / NRS copy — off by default (EINVOICING_ENABLED). */}
+			<EInvoicingOnly>
+				<div
+					role="note"
+					aria-label="Compliance disclaimer"
+					className="rounded-md border border-warn-line/35 bg-warn-soft px-4 py-3 text-xs leading-5 text-warn"
+				>
+					{NRS_INFORMATIONAL_DISCLAIMER} Invoicly is not an NRS-certified
+					e-invoicing provider and does not submit invoices to the NRS for
+					clearance.
+				</div>
+				<MockSandboxNotice />
+			</EInvoicingOnly>
 
 			<section aria-label="Official sources">
 				<details className="group rounded-md border border-rule bg-paper">

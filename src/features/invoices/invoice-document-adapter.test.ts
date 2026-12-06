@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { FiscalizationSnapshot } from "#/features/compliance/types";
 import { calculateTotal } from "#/lib/invoice-document/utils/calculate";
 import {
@@ -7,6 +7,12 @@ import {
 	toInvoiceDocument,
 } from "./invoice-document-adapter";
 import type { InvoiceRecord } from "./types";
+
+// The mock IRN/QR projection is gated behind EINVOICING_ENABLED (default off).
+// This suite pins the enabled branch, so switch the flag on for the file. The
+// disabled branch is covered by `invoice-document-adapter.disabled.test.ts`.
+beforeAll(() => vi.stubEnv("VITE_EINVOICING_ENABLED", "true"));
+afterAll(() => vi.unstubAllEnvs());
 
 function buildInvoice(overrides: Partial<InvoiceRecord> = {}): InvoiceRecord {
 	return {

@@ -2,7 +2,9 @@ type ServerEnvName =
 	| "RESEND_API_KEY"
 	| "RESEND_FROM"
 	| "RESEND_FROM_EMAIL"
-	| "SITE_URL";
+	| "SITE_URL"
+	| "EINVOICING_ENABLED"
+	| "VITE_EINVOICING_ENABLED";
 
 function getViteEnv(name: ServerEnvName) {
 	switch (name) {
@@ -14,6 +16,10 @@ function getViteEnv(name: ServerEnvName) {
 			return import.meta.env.RESEND_FROM_EMAIL ?? import.meta.env.RESEND_FROM;
 		case "SITE_URL":
 			return import.meta.env.SITE_URL;
+		case "EINVOICING_ENABLED":
+			return import.meta.env.EINVOICING_ENABLED;
+		case "VITE_EINVOICING_ENABLED":
+			return import.meta.env.VITE_EINVOICING_ENABLED;
 	}
 }
 

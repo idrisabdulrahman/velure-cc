@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { dispatchDueInvoiceSubmissions } from "#/server/data/einvoice-submissions";
+import { isEInvoicingEnabled } from "#/server/einvoicing";
 import { safeErrorDetails } from "#/server/http-security";
 
 /** Internal cron trigger; deployers must wire it to a scheduler separately. */
@@ -8,6 +9,12 @@ export async function handleScheduledSubmissions({
 }: {
 	request: Request;
 }) {
+	if (!isEInvoicingEnabled()) {
+		return Response.json(
+			{ ok: false, error: "E-invoicing is not available." },
+			{ status: 404 },
+		);
+	}
 	const expected = process.env.INVOICE_SCHEDULER_SECRET;
 	if (
 		!expected ||

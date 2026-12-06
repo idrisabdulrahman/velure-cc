@@ -4,8 +4,17 @@ import {
 	getInvoiceSubmissionGuidance,
 	queueInvoiceSubmission,
 } from "#/server/data/einvoice-submissions";
+import { isEInvoicingEnabled } from "#/server/einvoicing";
 import { safeErrorDetails } from "#/server/http-security";
 import { getInvoiceUserContext } from "#/server/invoice-repository";
+
+/** The e-invoicing surface is gated (default off): treat it as absent. */
+function eInvoicingUnavailable() {
+	return Response.json(
+		{ ok: false, error: "E-invoicing is not available." },
+		{ status: 404 },
+	);
+}
 
 export async function handleSubmit({
 	request,
@@ -14,6 +23,7 @@ export async function handleSubmit({
 	request: Request;
 	params: { id: string };
 }) {
+	if (!isEInvoicingEnabled()) return eInvoicingUnavailable();
 	const context = await getInvoiceUserContext(request);
 	if (!context)
 		return Response.json(
@@ -72,6 +82,7 @@ export async function handleGet({
 	request: Request;
 	params: { id: string };
 }) {
+	if (!isEInvoicingEnabled()) return eInvoicingUnavailable();
 	const context = await getInvoiceUserContext(request);
 	if (!context)
 		return Response.json(

@@ -61,6 +61,9 @@ describe("invoice email body has no mock clearance artifacts", () => {
 		expect(message.text).not.toContain("MOCK-IRN");
 		expect(message.html).not.toContain("MOCK-SANDBOX");
 		expect(message.text).not.toContain("MOCK-SANDBOX");
+		// L1 live-safe: no mock/NRS sandbox text of any casing in the message.
+		expect(message.html).not.toMatch(/MOCK/i);
+		expect(message.text).not.toMatch(/MOCK/i);
 		// The stamped PDF is still attached for the customer.
 		expect(message.attachments).toHaveLength(1);
 	});

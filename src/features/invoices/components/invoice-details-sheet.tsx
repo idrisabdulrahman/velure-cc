@@ -86,6 +86,8 @@ import {
 	type WithholdingRecipientEntityType,
 	type WithholdingRecipientResidency,
 } from "#/features/compliance/types";
+import { isEInvoicingEnabled } from "#/features/einvoicing/flag";
+import { EInvoicingOnly } from "#/features/einvoicing/live-safe";
 import type { MockScenario } from "#/features/einvoicing/provider-adapter";
 import { invoiceTotal } from "#/features/invoices/calculate";
 import { CorrectInvoiceDialog } from "#/features/invoices/components/correct-invoice-dialog";
@@ -518,7 +520,9 @@ export function InvoiceDetailsSheet({
 			}
 			return payload;
 		},
-		enabled: Boolean(open && invoice?.id && supabaseClient && userId),
+		enabled:
+			isEInvoicingEnabled() &&
+			Boolean(open && invoice?.id && supabaseClient && userId),
 	});
 	const [draft, setDraft] = useState<InvoiceRecord | null>(
 		invoice ? withDerivedCompliance(invoice) : null,
@@ -1934,100 +1938,102 @@ export function InvoiceDetailsSheet({
 											</div>
 										</Section>
 
-										<Section title="E-invoicing sandbox">
-											<div className="space-y-3">
-												<p className="rounded-md border border-warning-line bg-warning-soft p-3 text-sm text-ink">
-													<strong>MOCK SANDBOX — NOT NRS CLEARED.</strong> No
-													invoice is submitted to or cleared by an external
-													provider, NRS, or MBS.
-												</p>
-												<label
-													htmlFor="mock-submission-scenario"
-													className="block text-xs font-medium text-ink-2"
-												>
-													Mock result scenario
-												</label>
-												<select
-													id="mock-submission-scenario"
-													value={submissionScenario}
-													onChange={(event) =>
-														setSubmissionScenario(
-															event.target.value as MockScenario,
-														)
-													}
-													className="h-10 w-full rounded-md border border-rule bg-paper px-3 text-sm text-ink outline-none"
-												>
-													<option value="success">
-														Accepted mock submission
-													</option>
-													<option value="rejection">
-														Mock buyer TIN rejection
-													</option>
-													<option value="timeout">Mock timeout</option>
-													<option value="duplicate">Mock duplicate</option>
-													<option value="cleared">
-														Mock-cleared demo artifacts
-													</option>
-												</select>
-												<Button
-													type="button"
-													variant="ghost"
-													disabled={
-														isSubmittingEInvoice ||
-														["completed", "rejected", "dead_letter"].includes(
-															submissionGuidanceQuery.data?.status ?? "",
-														)
-													}
-													onClick={onRunMockSubmission}
-													className="h-9 rounded-md border border-rule bg-paper px-4 text-sm text-ink-2 hover:bg-paper-2 hover:text-ink"
-												>
-													{isSubmittingEInvoice
-														? "Running mock scenario…"
-														: "Run mock sandbox scenario"}
-												</Button>
-												{submissionGuidanceQuery.data?.status ? (
-													<p className="text-xs text-ink-2">
-														Stored sandbox status:{" "}
-														{submissionGuidanceQuery.data.status}.
+										<EInvoicingOnly>
+											<Section title="E-invoicing sandbox">
+												<div className="space-y-3">
+													<p className="rounded-md border border-warning-line bg-warning-soft p-3 text-sm text-ink">
+														<strong>MOCK SANDBOX — NOT NRS CLEARED.</strong> No
+														invoice is submitted to or cleared by an external
+														provider, NRS, or MBS.
 													</p>
-												) : null}
-												{submissionMessage ? (
-													<p role="status" className="text-sm text-ink-2">
-														{submissionMessage}
-													</p>
-												) : null}
-												{submissionError ? (
-													<p role="alert" className="text-sm text-danger">
-														{submissionError}
-													</p>
-												) : null}
-												{submissionGuidanceQuery.data?.rejectionGuidance ? (
-													<div className="rounded-md border border-danger-line bg-danger-soft p-3 text-sm">
-														<p className="font-medium text-danger">
-															Invoice needs a fix
+													<label
+														htmlFor="mock-submission-scenario"
+														className="block text-xs font-medium text-ink-2"
+													>
+														Mock result scenario
+													</label>
+													<select
+														id="mock-submission-scenario"
+														value={submissionScenario}
+														onChange={(event) =>
+															setSubmissionScenario(
+																event.target.value as MockScenario,
+															)
+														}
+														className="h-10 w-full rounded-md border border-rule bg-paper px-3 text-sm text-ink outline-none"
+													>
+														<option value="success">
+															Accepted mock submission
+														</option>
+														<option value="rejection">
+															Mock buyer TIN rejection
+														</option>
+														<option value="timeout">Mock timeout</option>
+														<option value="duplicate">Mock duplicate</option>
+														<option value="cleared">
+															Mock-cleared demo artifacts
+														</option>
+													</select>
+													<Button
+														type="button"
+														variant="ghost"
+														disabled={
+															isSubmittingEInvoice ||
+															["completed", "rejected", "dead_letter"].includes(
+																submissionGuidanceQuery.data?.status ?? "",
+															)
+														}
+														onClick={onRunMockSubmission}
+														className="h-9 rounded-md border border-rule bg-paper px-4 text-sm text-ink-2 hover:bg-paper-2 hover:text-ink"
+													>
+														{isSubmittingEInvoice
+															? "Running mock scenario…"
+															: "Run mock sandbox scenario"}
+													</Button>
+													{submissionGuidanceQuery.data?.status ? (
+														<p className="text-xs text-ink-2">
+															Stored sandbox status:{" "}
+															{submissionGuidanceQuery.data.status}.
 														</p>
-														<p className="mt-1 text-ink-2">
-															{
-																submissionGuidanceQuery.data.rejectionGuidance
-																	.fix
-															}
+													) : null}
+													{submissionMessage ? (
+														<p role="status" className="text-sm text-ink-2">
+															{submissionMessage}
 														</p>
-													</div>
-												) : null}
-												{draft.fiscalization?.status === "mock_cleared" &&
-												draft.fiscalization.mock === true &&
-												draft.fiscalization.provider === "mock" ? (
-													<div className="rounded-md border border-rule bg-paper-2 p-3 text-sm">
-														<p className="font-semibold">
-															MOCK SANDBOX — NOT NRS CLEARED
+													) : null}
+													{submissionError ? (
+														<p role="alert" className="text-sm text-danger">
+															{submissionError}
 														</p>
-														<p className="mt-1 text-ink-2">
-															Mock IRN: {draft.fiscalization.mockIrn}
-														</p>
-													</div>
-												) : null}
-											</div>
-										</Section>
+													) : null}
+													{submissionGuidanceQuery.data?.rejectionGuidance ? (
+														<div className="rounded-md border border-danger-line bg-danger-soft p-3 text-sm">
+															<p className="font-medium text-danger">
+																Invoice needs a fix
+															</p>
+															<p className="mt-1 text-ink-2">
+																{
+																	submissionGuidanceQuery.data.rejectionGuidance
+																		.fix
+																}
+															</p>
+														</div>
+													) : null}
+													{draft.fiscalization?.status === "mock_cleared" &&
+													draft.fiscalization.mock === true &&
+													draft.fiscalization.provider === "mock" ? (
+														<div className="rounded-md border border-rule bg-paper-2 p-3 text-sm">
+															<p className="font-semibold">
+																MOCK SANDBOX — NOT NRS CLEARED
+															</p>
+															<p className="mt-1 text-ink-2">
+																Mock IRN: {draft.fiscalization.mockIrn}
+															</p>
+														</div>
+													) : null}
+												</div>
+											</Section>
+										</EInvoicingOnly>
 
 										<Section title="Share">
 											{deliveryPending ? (
