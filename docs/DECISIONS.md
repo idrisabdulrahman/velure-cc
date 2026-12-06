@@ -2323,6 +2323,25 @@ and a11y re-checks independently recomputed the ratios and read the SQL.
 
 **F4 (F4a db/server, F4b a11y) is running; then a final confirmation pass.**
 
+### F4 done (2026-12-06)
+
+- **F4a (`7888074`):** new `20261206000002_audit_hardening_followup.sql` — an
+  every-role `opportunities_tenancy_guard` trigger (the RLS pins are inert for
+  `service_role`), the explicit `invoicly.workspace_seed` exemption in
+  `app.assert_account_can_write`, the two missing FK indexes, and the
+  truncate-function revoke; plus `mintInvoiceToken` refuses a stale revoked
+  token and `parkScheduledRow` handles the null-version case; false-precedent
+  comment corrected.
+- **F4b (`b6fbef7`):** finished the on-soft brand-link fix everywhere it was
+  still sub-4.5:1 (dropdown/select focus rows, invoice sheet, list-row,
+  plan-badge, compliance/security settings, avatar initials, badges, active
+  sidebar, accent pill); darkened marketing `--hm-ink-3`; extended the contrast
+  guard to dark/marketing.
+- **Combined:** typecheck clean; **2019 passed / 97 skipped**; `pnpm check`
+  0 errors. Not applied; nothing pushed.
+- **Noted:** `design.md` (AI-local, not in the repo) still states the old ink
+  token — reconcile separately.
+
 ---
 
 ## 2026-12-06 — NRS/MBS off the live line; tax untouched; gradual merge begins
