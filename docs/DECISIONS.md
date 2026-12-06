@@ -2322,3 +2322,35 @@ and a11y re-checks independently recomputed the ratios and read the SQL.
   operator applies the migrations. **Not applied.**
 
 **F4 (F4a db/server, F4b a11y) is running; then a final confirmation pass.**
+
+---
+
+## 2026-12-06 — NRS/MBS off the live line; tax untouched; gradual merge begins
+
+**Author instruction (2026-12-06).** Start the gradual merge to `main`, but strip
+everything NRS/MBS from the live site until it is completed — that work should
+exist only on `V2`. And **nothing on the live site may say "MOCK"** (bad for
+clients).
+
+**Scope decided after code inspection.** The flag gates **only** the
+e-invoicing/NRS **mock** surfaces and hides them by default:
+the `MockSandboxNotice` + NRS copy in `settings.compliance`, the mock-sandbox
+submission UI / "MOCK SANDBOX" badges / mock IRN lines in the invoice sheet, the
+mock IRN/QR in the PDF and email, the submission API routes, and the
+`einvoice_submissions` scheduler job. **Kept fully working:** the VAT/WHT engine,
+invoice tax validation on save, Tax settings + Business identity (TIN) + WHT in
+`settings.compliance`, the `/compliance` dashboard, discount modes, and the
+accountant/Rev360 exports. (`settings.compliance` and `/compliance` remain
+reachable — an early brief that hid the whole page was corrected.)
+
+**New NRS work stays off `main`:** G1 (`dc26cf8`, the UBL mapping + party/product
+columns) and the NRS docs are excluded from the main-line merge; NRS development
+continues on `V2`.
+
+**Deploy:** merging to `main` does **not** auto-deploy (`docs/cloudflare-setup.md`
+— deploy is manual `wrangler deploy`, no git trigger). Live changes only on an
+explicit deploy.
+
+**Lane:** `l1-live-safe-nrs` implements the default-off flag with a test that
+proves (a) no `MOCK` substring renders by default and (b) tax settings/VAT/WHT
+remain functional.
