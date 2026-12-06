@@ -397,7 +397,7 @@ export function ExpensesIndex() {
 							<div className="flex items-center gap-2">
 								<Button
 									type="submit"
-									className="h-10 rounded-md bg-brand px-4 text-sm font-medium text-brand-ink hover:bg-brand-hi"
+									className="h-10 rounded-md bg-brand-hi px-4 text-sm font-medium text-brand-ink hover:brightness-90"
 									disabled={
 										busy || form.amount.trim() === "" || !form.categoryCode
 									}

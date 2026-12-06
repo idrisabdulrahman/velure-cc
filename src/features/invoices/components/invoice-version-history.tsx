@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { ChevronDown } from "lucide-react";
 import { Spinner } from "#/components/ui/spinner";
 import { formatMoney } from "#/features/invoices/format";
 import { listInvoiceVersions } from "#/server/data/invoices";
@@ -103,8 +104,16 @@ export function InvoiceVersionHistory({
 													</span>
 												)}
 											</span>
-											<span className="text-xs text-ink-3">
-												{formatTimestamp(version.createdAt)}
+											<span className="flex items-center gap-1.5">
+												<span className="text-xs text-ink-3">
+													{formatTimestamp(version.createdAt)}
+												</span>
+												{/* Visible expand affordance: `list-none` hides the
+												 * native marker, so the chevron carries the state. */}
+												<ChevronDown
+													className="h-4 w-4 flex-none text-ink-3 transition-transform group-open:rotate-180"
+													aria-hidden="true"
+												/>
 											</span>
 										</span>
 										<span className="mt-1 block text-xs text-ink-2">

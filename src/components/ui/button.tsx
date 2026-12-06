@@ -11,8 +11,11 @@ const buttonVariants = cva(
 			// budget is ≤5% per viewport (design.md § Accent), and a toolbar of
 			// brand-tinting ghost buttons spends it on hover alone.
 			variant: {
+				// H-4: the lighter `bg-brand` fill left the 14px label at 3.86:1.
+				// `bg-brand-hi` (the previous hover shade) is 4.99:1, and hover
+				// darkens further via brightness so the label stays compliant.
 				default:
-					"border border-brand bg-brand font-semibold text-brand-ink hover:bg-brand-hi",
+					"border border-brand-hi bg-brand-hi font-semibold text-brand-ink hover:brightness-90",
 				destructive:
 					"border border-destructive bg-destructive font-semibold text-destructive-foreground hover:brightness-110",
 				outline:
@@ -23,7 +26,9 @@ const buttonVariants = cva(
 				secondary:
 					"border border-rule bg-paper-2 text-ink-2 hover:bg-paper-3 hover:text-ink",
 				ghost: "text-ink-2 hover:bg-paper-2 hover:text-ink",
-				link: "text-brand underline-offset-4 hover:underline",
+				// H-4: `text-brand` is 3.4–3.8:1 on paper. The darker link token
+				// clears 4.5:1 on paper and paper-2.
+				link: "text-brand-hi underline-offset-4 hover:underline",
 			},
 			size: {
 				default: "h-9 px-4 py-2",

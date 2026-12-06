@@ -63,7 +63,11 @@ export function CorrectInvoiceDialog({
 	);
 	const [reason, setReason] = useState("");
 	const [error, setError] = useState<string | null>(null);
+	// H-4: `aria-invalid` marks only the reason field's own validation failure,
+	// not every submit error (a session/server failure is not a bad reason).
+	const [reasonInvalid, setReasonInvalid] = useState(false);
 	const [submitting, setSubmitting] = useState(false);
+	const errorId = `${fieldId}-error`;
 
 	// Re-seed the form when the sheet moves to a different invoice.
 	useEffect(() => {
@@ -76,6 +80,7 @@ export function CorrectInvoiceDialog({
 		setInternalNotes(invoice.internalNotes ?? "");
 		setReason("");
 		setError(null);
+		setReasonInvalid(false);
 	}, [invoice.id]);
 
 	const currentVersion = Math.max(Number(invoice.version ?? 1), 1);
@@ -83,16 +88,19 @@ export function CorrectInvoiceDialog({
 	const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
 		if (!client || !userId) {
+			setReasonInvalid(false);
 			setError("Your session is not ready yet. Try again in a moment.");
 			return;
 		}
 		if (!reason.trim()) {
+			setReasonInvalid(true);
 			setError("A correction reason is required.");
 			return;
 		}
 
 		setSubmitting(true);
 		setError(null);
+		setReasonInvalid(false);
 		try {
 			// Only whitelisted, non-money fields travel; `correctInvoice` copies
 			// the stored line items and compliance snapshot unchanged.
@@ -276,16 +284,20 @@ export function CorrectInvoiceDialog({
 							id={`${fieldId}-reason`}
 							required
 							aria-required="true"
-							aria-invalid={Boolean(error)}
+							aria-invalid={reasonInvalid}
+							aria-describedby={error ? errorId : undefined}
 							value={reason}
-							onChange={(event) => setReason(event.target.value)}
+							onChange={(event) => {
+								setReason(event.target.value);
+								if (event.target.value.trim()) setReasonInvalid(false);
+							}}
 							placeholder="e.g. Corrected the client's billing address"
 							className="h-10 rounded-md border-rule bg-paper text-ink"
 						/>
 					</div>
 
 					{error ? (
-						<p role="alert" className="text-sm text-danger">
+						<p id={errorId} role="alert" className="text-sm text-danger">
 							{error}
 						</p>
 					) : null}
@@ -303,7 +315,7 @@ export function CorrectInvoiceDialog({
 						<Button
 							type="submit"
 							disabled={submitting}
-							className="h-10 rounded-md bg-brand px-4 text-sm font-medium text-brand-ink hover:bg-brand-hi"
+							className="h-10 rounded-md bg-brand-hi px-4 text-sm font-medium text-brand-ink hover:brightness-90"
 						>
 							{submitting ? (
 								<>

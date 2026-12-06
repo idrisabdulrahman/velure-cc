@@ -27,7 +27,8 @@ function PricingPage() {
 						lock-in.
 					</p>
 				</div>
-				<PricingCards />
+				{/* Tier names are `h2` on this page: its own title is the `h1`. */}
+				<PricingCards headingLevel="h2" />
 				<p className="mt-6 text-center text-sm font-medium text-[var(--hm-ink-2)]">
 					{
 						"Every account starts with a 14-day trial of up to 10 invoices. No credit card required."

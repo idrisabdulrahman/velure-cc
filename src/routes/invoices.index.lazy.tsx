@@ -1242,7 +1242,7 @@ function InvoicesIndex() {
 						size="sm"
 						data-tour="new-invoice"
 						onClick={openNewInvoiceSheet}
-						className="h-9 rounded-md bg-brand px-3 text-sm font-medium text-brand-ink hover:bg-brand-hi"
+						className="h-9 rounded-md bg-brand-hi px-3 text-sm font-medium text-brand-ink hover:brightness-90"
 					>
 						New invoice
 					</Button>
@@ -1473,7 +1473,7 @@ function InvoicesIndex() {
 										setCreateOpen(true);
 									});
 								}}
-								className="h-10 rounded-md bg-brand px-4 text-sm font-medium text-brand-ink hover:bg-brand-hi"
+								className="h-10 rounded-md bg-brand-hi px-4 text-sm font-medium text-brand-ink hover:brightness-90"
 							>
 								New invoice
 							</Button>
@@ -2041,7 +2041,7 @@ function AdvancedInvoiceFilters({
 					<SlidersHorizontal className="h-4 w-4 text-brand" />
 					<span>Filters</span>
 					{activeFilterCount > 0 ? (
-						<span className="inline-flex min-w-5 items-center justify-center rounded-full bg-brand px-1.5 font-num text-[11px] font-semibold text-brand-ink tabular-nums">
+						<span className="inline-flex min-w-5 items-center justify-center rounded-full bg-brand-hi px-1.5 font-num text-[11px] font-semibold text-brand-ink tabular-nums">
 							{activeFilterCount}
 						</span>
 					) : null}

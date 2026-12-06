@@ -301,6 +301,7 @@ code {
   --color-brand-ink: var(--hm-accent-ink);
   --color-brand-soft: var(--hm-accent-soft);
   --color-brand-line: var(--hm-accent-line);
+  --color-brand-on-soft: var(--hm-accent-on-soft);
   --color-focus: var(--hm-focus);
   --color-ok: var(--hm-ok);
   --color-ok-soft: var(--hm-ok-soft);
@@ -397,18 +398,18 @@ code {
  * Scope is controls only. Portalled menu items (`[role="menuitem"]`) are
  * deliberately absent — their focus state is the `bg-accent` row highlight, and
  * a 2px outline on every dropdown row would read as a mistake. */
-/* Outline colour mirrors the mock's `--accent-line` (app-redesign.html:31
- * `outline:2px solid var(--accent-line)`), i.e. the accent at 38% alpha
- * (`rgba(229,72,59,.38)`). The opaque vivid accent reads as an error box on
- * dark paper. color-mix keeps the shared opaque tokens (charts, pills) at
- * their locked values. */
+/* Outline colour is the opaque `--hm-focus` token, not the accent at 38% alpha
+ * the mock used (`rgba(229,72,59,.38)`). The 38% wash composited to ~1.7:1 on
+ * paper — below the 3:1 non-text-contrast floor for a focus indicator. The
+ * opaque token clears 3:1 in every scope (3.8:1 light, #e5483b 3.9:1 on the
+ * marketing white, 6.8:1 dark). */
 button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible,
 a[href]:focus-visible,
 [role="button"]:not(tr):focus-visible {
-  outline: 2px solid color-mix(in oklab, var(--hm-accent) 38%, transparent);
+  outline: 2px solid var(--hm-focus);
   outline-offset: 2px;
 }
 
@@ -416,14 +417,15 @@ a[href]:focus-visible,
  * `.fld input:focus` → accent-line border + 3px accent-soft halo) instead of
  * the hard outline: on the invoice paper's invisible inputs a vivid 2px box
  * pops around what looks like plain text, and on bordered inputs an offset
- * ring plus a changed border reads as an uneven double ring. This is also
- * shadcn's ring idiom (box-shadow halo), so layered component rings and this
- * unlayered rule never disagree. */
+ * ring plus a changed border reads as an uneven double ring. The border is the
+ * opaque focus token (≥3:1); the soft halo above it is decoration only. This is
+ * also shadcn's ring idiom (box-shadow halo), so layered component rings and
+ * this unlayered rule never disagree. */
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
   outline: none;
-  border-color: color-mix(in oklab, var(--hm-accent) 38%, transparent);
+  border-color: var(--hm-focus);
   box-shadow: 0 0 0 3px color-mix(in oklab, var(--hm-accent) 11%, transparent);
 }
 
@@ -904,6 +906,11 @@ body {
   --hm-accent-ink: oklch(98.5% 0.005 70);
   --hm-accent-soft: oklch(94% 0.04 27);
   --hm-accent-line: oklch(78% 0.08 27);
+  /* Accent text that sits on a soft tint (info/warn/brand wash) rather than on
+   * paper. `--hm-accent` is only 3.3:1 there and `--hm-accent-hi` 4.3–4.5:1;
+   * this deeper step clears 4.5:1 on every soft surface (5.2–6.3:1). Mirrors
+   * the marketing `.hm` token of the same name. */
+  --hm-accent-on-soft: oklch(50% 0.2 27);
   /* wash stops — used only as radial-gradient stops inside .hm-ts-wash */
   --hm-wash-2: oklch(78% 0.12 75);
   --hm-wash-3: oklch(72% 0.1 215);
@@ -914,13 +921,16 @@ body {
   --hm-ok: oklch(50% 0.1 162);
   --hm-ok-soft: oklch(94% 0.03 162);
   --hm-ok-line: oklch(80% 0.06 162);
-  --hm-warn: oklch(62% 0.12 75);
+  /* Status text is used on its own soft tint in pills/notices; the previous
+   * values left warn at 3.2:1 and info at 3.9:1 (danger at 4.4:1) on their
+   * tints. Darkened so each clears 4.5:1 on soft *and* on paper. */
+  --hm-warn: oklch(52% 0.12 75);
   --hm-warn-soft: oklch(95% 0.04 78);
   --hm-warn-line: oklch(82% 0.07 76);
-  --hm-danger: oklch(55% 0.16 22);
+  --hm-danger: oklch(53% 0.16 22);
   --hm-danger-soft: oklch(94% 0.03 22);
   --hm-danger-line: oklch(80% 0.07 22);
-  --hm-info: oklch(55% 0.1 215);
+  --hm-info: oklch(50% 0.1 215);
   --hm-info-soft: oklch(94% 0.03 215);
   --hm-info-line: oklch(80% 0.06 215);
 
@@ -985,6 +995,7 @@ body {
   --hm-accent-ink: oklch(16% 0.012 50);
   --hm-accent-soft: oklch(26% 0.08 27);
   --hm-accent-line: oklch(42% 0.13 27);
+  --hm-accent-on-soft: oklch(78% 0.16 27);
   --hm-focus: oklch(72% 0.2 27);
 
   --hm-ok: oklch(74% 0.13 162);
@@ -1052,7 +1063,9 @@ body {
   /* text tiers */
   --hm-ink: #171412;
   --hm-ink-2: #57514b;
-  --hm-ink-3: #7d766f;
+  /* #7d766f was 4.47:1 on white — just under the 4.5:1 floor for the 11–13px
+   * muted text the marketing surface uses it for. */
+  --hm-ink-3: #78716a;
 
   /* accent — the single functional colour */
   --hm-accent: #e5483b;
@@ -1066,7 +1079,9 @@ body {
   /* wash stops — the mock's hero/section radial gradients, tuned for white */
   --hm-wash-2: rgba(229, 72, 59, 0.1);
   --hm-wash-3: rgba(229, 72, 59, 0.04);
-  --hm-focus: rgba(229, 72, 59, 0.32);
+  /* Opaque: the outline this feeds is a contrast-bearing focus indicator.
+   * `rgba(…, 0.32)` composited to ~1.6:1 on white, below the 3:1 floor. */
+  --hm-focus: #e5483b;
 
   /* status triples — fill / tint / hairline, darkened for light surfaces */
   --hm-ok: #1a8a5c;
@@ -1343,7 +1358,7 @@ body {
 .invoice-paper-controls [role="combobox"]:focus-visible {
 	/* Same soft field treatment as the global text-control rule; !important
 	 * because the rest state above pins a transparent border. */
-	border-color: color-mix(in oklab, var(--hm-accent) 38%, transparent) !important;
+	border-color: var(--hm-focus) !important;
 	box-shadow: 0 0 0 3px color-mix(in oklab, var(--hm-accent) 11%, transparent) !important;
 }
 
@@ -1658,14 +1673,14 @@ body {
 }
 
 .hm :is(button, a[href], [role="button"]):focus-visible {
-  outline: 2px solid color-mix(in oklab, var(--hm-accent) 38%, transparent);
+  outline: 2px solid var(--hm-focus);
   outline-offset: 2px;
   box-shadow: none;
 }
 
 .hm :is(input, textarea, select):focus-visible {
   outline: none;
-  border-color: color-mix(in oklab, var(--hm-accent) 38%, transparent);
+  border-color: var(--hm-focus);
   box-shadow: 0 0 0 3px color-mix(in oklab, var(--hm-accent) 11%, transparent);
 }
 

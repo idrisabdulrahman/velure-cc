@@ -237,7 +237,7 @@ function ProductCatalogPage() {
 					<Button
 						type="button"
 						onClick={() => navigate({ to: "/invoices/products/new" })}
-						className="h-10 shrink-0 rounded-md bg-brand px-4 text-sm font-medium text-brand-ink hover:bg-brand-hi"
+						className="h-10 shrink-0 rounded-md bg-brand-hi px-4 text-sm font-medium text-brand-ink hover:brightness-90"
 					>
 						<Plus className="mr-1.5 h-4 w-4" />
 						New Product
@@ -507,7 +507,7 @@ function CatalogTab({
 										<Button
 											type="button"
 											onClick={onCreate}
-											className="h-9 rounded-md bg-brand px-3 text-sm font-medium text-brand-ink hover:bg-brand-hi"
+											className="h-9 rounded-md bg-brand-hi px-3 text-sm font-medium text-brand-ink hover:brightness-90"
 										>
 											<Plus className="mr-1.5 h-4 w-4" />
 											New Product

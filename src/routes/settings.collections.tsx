@@ -394,7 +394,7 @@ function PaymentRemindersSettingsPage() {
 					</p>
 				</div>
 				<Button
-					className="min-w-fit whitespace-nowrap bg-brand px-4 text-brand-ink hover:bg-brand-hi"
+					className="min-w-fit whitespace-nowrap bg-brand-hi px-4 text-brand-ink hover:brightness-90"
 					disabled={readOnly}
 					onClick={() => setScheduleOpen(true)}
 				>
@@ -789,7 +789,7 @@ function PaymentRemindersSettingsPage() {
 					<div className="mt-6">
 						<Button
 							type="button"
-							className="w-full bg-brand text-brand-ink hover:bg-brand-hi"
+							className="w-full bg-brand-hi text-brand-ink hover:brightness-90"
 							disabled={readOnly || busyAction !== null}
 							onClick={async () => {
 								const nextErrors = validateReminderPolicy(policy);
@@ -1001,7 +1001,7 @@ function PaymentRemindersSettingsPage() {
 								<div className="grid gap-2">
 									<Button
 										type="button"
-										className="bg-brand text-brand-ink hover:bg-brand-hi"
+										className="bg-brand-hi text-brand-ink hover:brightness-90"
 										disabled={
 											readOnly ||
 											sendDisabledReason !== null ||
@@ -1374,7 +1374,7 @@ function BuyerEmailCapture() {
 				/>
 				<Button
 					type="button"
-					className="bg-brand text-brand-ink hover:bg-brand-hi sm:flex-none"
+					className="bg-brand-hi text-brand-ink hover:brightness-90 sm:flex-none"
 					disabled
 					title="email capture needs a server mutation (follow-up)"
 				>

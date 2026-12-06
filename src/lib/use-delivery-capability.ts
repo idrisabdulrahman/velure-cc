@@ -16,13 +16,17 @@ export type WorkspaceDeliveryCapability = {
  * The server stays the authority; this only chooses whether to render a control.
  *
  * A missing session, a failed read, or a pending read all return `allowed:
- * false` so the UI never offers what the server would refuse.
+ * false` so the UI never offers what the server would refuse. `isError` is
+ * surfaced separately so a consumer can say "could not check" rather than
+ * wrongly tell a Pro workspace that delivery is a paid feature.
  */
 export function useWorkspaceDeliveryCapability(): {
 	allowed: boolean;
 	planId: WorkspaceDeliveryCapability["planId"];
 	isPending: boolean;
 	isError: boolean;
+	/** Retry a failed read (H-4: a failed read must not read as "no plan"). */
+	refetch: () => Promise<unknown>;
 } {
 	const { data: session } = authClient.useSession();
 	const userId = session?.user?.id;
@@ -57,5 +61,6 @@ export function useWorkspaceDeliveryCapability(): {
 		planId: query.data?.planId ?? null,
 		isPending: query.isPending,
 		isError: query.isError,
+		refetch: query.refetch,
 	};
 }

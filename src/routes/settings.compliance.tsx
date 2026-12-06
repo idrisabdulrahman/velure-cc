@@ -1085,7 +1085,7 @@ function ComplianceSettingsPage() {
 									});
 									toast({ title: "Tax profile saved", variant: "success" });
 								}}
-								className="bg-brand text-brand-ink hover:bg-brand-hi"
+								className="bg-brand-hi text-brand-ink hover:brightness-90"
 							>
 								Save VAT profile
 							</Button>

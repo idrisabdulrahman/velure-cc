@@ -440,7 +440,7 @@ function NewClient() {
 								<Button
 									type="submit"
 									disabled={!isValid || submitting || !canMutate}
-									className="h-10 rounded-md bg-brand text-sm font-medium text-brand-ink hover:bg-brand-hi disabled:bg-brand-line disabled:text-ink-3"
+									className="h-10 rounded-md bg-brand-hi text-sm font-medium text-brand-ink hover:brightness-90 disabled:bg-brand-line disabled:text-ink-3"
 								>
 									{submitting ? "Creating..." : "Create client"}
 								</Button>

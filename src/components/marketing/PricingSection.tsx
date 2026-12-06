@@ -83,7 +83,7 @@ function PeriodToggle({
 							type="button"
 							aria-pressed={active}
 							onClick={() => onChange(option)}
-							className={`hm-label min-w-0 rounded-full px-4 py-1.5 transition-colors ${
+							className={`hm-label inline-flex min-h-11 min-w-0 items-center justify-center rounded-full px-4 py-1.5 transition-colors ${
 								active
 									? "bg-[var(--hm-ink)] text-[var(--hm-paper)]"
 									: "text-[var(--hm-ink-2)] hover:text-[var(--hm-ink)]"
@@ -103,8 +103,18 @@ function PeriodToggle({
  * pill) and a monthly/annual toggle above them. Amounts come from the catalog,
  * so the cards and the checkout cannot drift.
  */
-export function PricingCards() {
+export function PricingCards({
+	headingLevel = "h3",
+}: {
+	/**
+	 * The tier-name heading level. The homepage renders the cards under its own
+	 * `h2` section heading (so `h3`); `/pricing` renders them under the page
+	 * `h1`, where `h2` is the correct level.
+	 */
+	headingLevel?: "h2" | "h3";
+} = {}) {
 	const [period, setPeriod] = useState<PlanPeriod>("monthly");
+	const Heading = headingLevel;
 	return (
 		<div className="mx-auto mt-10 max-w-[880px]">
 			<PeriodToggle period={period} onChange={setPeriod} />
@@ -120,12 +130,17 @@ export function PricingCards() {
 							className="relative flex min-w-0 flex-col rounded-[18px] border border-[var(--hm-rule)] bg-[var(--hm-paper)] p-7 shadow-[0_2px_16px_0_rgba(0,0,0,0.05)]"
 						>
 							<div className="flex items-center justify-between gap-3">
-								<h3 className="hm-display text-lg font-medium">{plan.name}</h3>
+								<Heading className="hm-display text-lg font-medium">
+									{plan.name}
+								</Heading>
 							</div>
 							<p className="mt-1.5 max-w-[42ch] text-[13.5px] leading-6 text-[var(--hm-ink-2)]">
 								{plan.blurb}
 							</p>
-							<p className="mt-6 text-[2.5rem] font-medium leading-none tracking-[-0.02em]">
+							<p
+								className="mt-6 text-[2.5rem] font-medium leading-none tracking-[-0.02em]"
+								aria-live="polite"
+							>
 								{money(perMonth)}
 								<span className="hm-display ml-1.5 text-[13px] font-normal tracking-normal text-[var(--hm-ink-3)]">
 									/ month

@@ -479,8 +479,12 @@ export function InvoiceDetailsSheet({
 	// M2: the WORKSPACE's delivery capability, read from the server so a member
 	// of a Pro workspace is not shown the upgrade notice their owner does not
 	// need. The server refuses a send the plan does not cover; the UI mirrors it.
-	const { allowed: canDeliver, isPending: deliveryPending } =
-		useWorkspaceDeliveryCapability();
+	const {
+		allowed: canDeliver,
+		isPending: deliveryPending,
+		isError: deliveryError,
+		refetch: refetchDelivery,
+	} = useWorkspaceDeliveryCapability();
 	const requireSupabase = () => {
 		if (!supabaseClient || !userId) throw new Error("Session unavailable");
 		return { client: supabaseClient, userId };
@@ -2030,6 +2034,25 @@ export function InvoiceDetailsSheet({
 												<p className="text-xs text-ink-2">
 													Checking your plan…
 												</p>
+											) : deliveryError ? (
+												// H-4: a failed capability read must not read as
+												// "delivery is paid" — a Pro workspace would be
+												// told to upgrade by its own network error.
+												<div className="flex flex-col items-start gap-2">
+													<p role="alert" className="text-xs text-danger">
+														Could not check your plan just now.
+													</p>
+													<Button
+														type="button"
+														variant="ghost"
+														onClick={() => {
+															void refetchDelivery();
+														}}
+														className="h-8 rounded-md border border-rule bg-paper px-3 text-xs text-ink-2 hover:bg-paper-2 hover:text-ink"
+													>
+														Retry
+													</Button>
+												</div>
 											) : !canDeliver ? (
 												<DeliveryUpgradeNotice />
 											) : (
@@ -2349,7 +2372,7 @@ export function InvoiceDetailsSheet({
 											type="button"
 											onClick={onSaveDraft}
 											disabled={saving}
-											className="h-10 rounded-md bg-brand px-4 text-sm font-medium text-brand-ink hover:bg-brand-hi"
+											className="h-10 rounded-md bg-brand-hi px-4 text-sm font-medium text-brand-ink hover:brightness-90"
 										>
 											{saving ? (
 												<>

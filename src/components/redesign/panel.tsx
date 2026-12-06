@@ -13,10 +13,17 @@ export function PanelHeader({ title, sub, actions }: PanelHeaderProps) {
 		<div className="flex items-center justify-between gap-3 border-b border-rule/60 px-[18px] py-[14px]">
 			<div className="min-w-0">
 				{title ? (
-					<h3 className="truncate text-sm font-medium text-ink">{title}</h3>
+					<h3 className="truncate text-sm font-medium text-ink" title={title}>
+						{title}
+					</h3>
 				) : null}
 				{sub ? (
-					<p className="mt-0.5 truncate text-xs text-ink-3">{sub}</p>
+					// `title` exposes the full sub line when the truncate clips it
+					// (the panel header is a fixed-height row, so wrapping is not an
+					// option).
+					<p className="mt-0.5 truncate text-xs text-ink-3" title={sub}>
+						{sub}
+					</p>
 				) : null}
 			</div>
 			{actions ? (

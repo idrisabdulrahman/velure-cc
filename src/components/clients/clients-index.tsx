@@ -755,7 +755,7 @@ export function ClientsIndex() {
 								</label>
 								<Button
 									asChild
-									className="h-10 rounded-md bg-brand px-4 text-sm font-medium text-brand-ink hover:bg-brand-hi"
+									className="h-10 rounded-md bg-brand-hi px-4 text-sm font-medium text-brand-ink hover:brightness-90"
 								>
 									<Link to="/clients/new">New client</Link>
 								</Button>
@@ -1005,7 +1005,7 @@ export function ClientsIndex() {
 								{clients.length === 0 && canMutate ? (
 									<Button
 										asChild
-										className="h-9 rounded-md bg-brand px-3 text-sm font-medium text-brand-ink hover:bg-brand-hi"
+										className="h-9 rounded-md bg-brand-hi px-3 text-sm font-medium text-brand-ink hover:brightness-90"
 									>
 										<Link to="/clients/new">New client</Link>
 									</Button>
@@ -1088,7 +1088,7 @@ export function ClientsIndex() {
 									<div className="mt-3 flex flex-wrap items-center gap-2">
 										<Button
 											asChild
-											className="h-9 rounded-md bg-brand px-3 text-sm font-medium text-brand-ink hover:bg-brand-hi"
+											className="h-9 rounded-md bg-brand-hi px-3 text-sm font-medium text-brand-ink hover:brightness-90"
 										>
 											<Link to="/invoices/new">
 												<Plus className="h-4 w-4" />
@@ -1164,7 +1164,7 @@ export function ClientsIndex() {
 													action={
 														<Button
 															asChild
-															className="h-8 rounded-md bg-brand px-3 text-sm font-medium text-brand-ink hover:bg-brand-hi"
+															className="h-8 rounded-md bg-brand-hi px-3 text-sm font-medium text-brand-ink hover:brightness-90"
 														>
 															<Link to="/invoices/new">
 																<Plus className="h-4 w-4" />
@@ -1646,7 +1646,7 @@ export function ClientsIndex() {
 																updateDisabled ||
 																busyAction !== null
 															}
-															className="h-9 rounded-md bg-brand px-3 text-sm font-medium text-brand-ink hover:bg-brand-hi disabled:bg-brand-line disabled:text-brand-ink"
+															className="h-9 rounded-md bg-brand-hi px-3 text-sm font-medium text-brand-ink hover:brightness-90 disabled:bg-brand-line disabled:text-brand-ink"
 														>
 															{busyAction === "update"
 																? "Saving..."

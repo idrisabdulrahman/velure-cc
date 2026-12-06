@@ -141,7 +141,7 @@ export function PaymentClaimsSection({ invoice }: { invoice: InvoiceRecord }) {
 										type="button"
 										onClick={() => void resolveClaim(claim.id, "confirm")}
 										disabled={isPendingRow}
-										className="h-9 rounded-md bg-brand px-3 text-[13px] font-medium text-brand-ink hover:bg-brand-hi"
+										className="h-9 rounded-md bg-brand-hi px-3 text-[13px] font-medium text-brand-ink hover:brightness-90"
 									>
 										{isPendingRow ? (
 											<Spinner size={14} />

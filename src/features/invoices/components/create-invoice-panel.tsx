@@ -580,7 +580,7 @@ function pillClassName(isActive: boolean) {
 	return cn(
 		"inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-[12px] font-medium transition-[opacity,background-color,border-color,color] duration-[110ms] ease-out",
 		isActive
-			? "border-brand bg-brand text-brand-ink"
+			? "border-brand bg-brand-hi text-brand-ink"
 			: "border-rule bg-paper text-ink-2 hover:bg-paper-2 hover:text-ink",
 	);
 }
@@ -2622,7 +2622,7 @@ export function CreateInvoicePanel({
 							<button
 								type="button"
 								onClick={resetDraft}
-								className="inline-flex h-10 items-center rounded-md border border-brand bg-brand px-5 text-[14px] font-medium text-brand-ink transition-[opacity,background-color,border-color,color] duration-[110ms] ease-out hover:bg-brand-hi"
+								className="inline-flex h-10 items-center rounded-md border border-brand bg-brand-hi px-5 text-[14px] font-medium text-brand-ink transition-[opacity,background-color,border-color,color] duration-[110ms] ease-out hover:brightness-90"
 							>
 								Create another
 							</button>
@@ -2691,7 +2691,7 @@ export function CreateInvoicePanel({
 											className={cn(
 												"rounded-sm px-3 py-1.5 text-[12px] font-medium transition-colors",
 												documentType === option.value
-													? "bg-brand text-brand-ink"
+													? "bg-brand-hi text-brand-ink"
 													: "text-ink-3 hover:bg-paper-3 hover:text-ink",
 											)}
 										>
@@ -4395,7 +4395,7 @@ export function CreateInvoicePanel({
 															canIssue ? openPreview() : focusSubmitBlocker()
 														}
 														className={cn(
-															"inline-flex h-10 items-center bg-brand px-5 text-[13px] font-medium text-brand-ink transition-[background-color,border-color,color] duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] hover:bg-brand-hi aria-disabled:cursor-not-allowed aria-disabled:bg-rule aria-disabled:text-ink-3",
+															"inline-flex h-10 items-center bg-brand-hi px-5 text-[13px] font-medium text-brand-ink transition-[background-color,border-color,color] duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] hover:brightness-90 aria-disabled:cursor-not-allowed aria-disabled:bg-rule aria-disabled:text-ink-3",
 														)}
 													>
 														{submitting ? "Working..." : "Preview invoice"}
@@ -4406,7 +4406,7 @@ export function CreateInvoicePanel({
 																type="button"
 																disabled={!canIssue}
 																aria-label="Choose invoice delivery action"
-																className="inline-flex h-10 w-10 items-center justify-center border-l border-brand-line bg-brand text-brand-ink transition-[background-color,border-color,color] duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] hover:bg-brand-hi disabled:bg-rule"
+																className="inline-flex h-10 w-10 items-center justify-center border-l border-brand-line bg-brand-hi text-brand-ink transition-[background-color,border-color,color] duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] hover:brightness-90 disabled:bg-rule"
 															>
 																<ChevronDown className="h-4 w-4" />
 															</button>
@@ -4951,7 +4951,7 @@ export function CreateInvoicePanel({
 						<DialogClose asChild>
 							<Button
 								type="button"
-								className="h-10 rounded-md border border-brand bg-brand px-5 text-[13px] font-medium text-brand-ink hover:bg-brand-hi"
+								className="h-10 rounded-md border border-brand bg-brand-hi px-5 text-[13px] font-medium text-brand-ink hover:brightness-90"
 							>
 								Done
 							</Button>
@@ -5014,7 +5014,7 @@ export function CreateInvoicePanel({
 							<Button
 								type="submit"
 								disabled={!newClientName.trim() || newClientSubmitting}
-								className="h-10 bg-brand text-brand-ink hover:bg-brand-hi"
+								className="h-10 bg-brand-hi text-brand-ink hover:brightness-90"
 							>
 								{newClientSubmitting ? "Creating..." : "Create"}
 							</Button>
@@ -5079,7 +5079,7 @@ export function CreateInvoicePanel({
 									setPreviewOpen(false);
 									void createInvoice(deliveryType);
 								}}
-								className="h-10 rounded-md border border-brand bg-brand px-5 text-[13px] font-medium text-brand-ink hover:bg-brand-hi"
+								className="h-10 rounded-md border border-brand bg-brand-hi px-5 text-[13px] font-medium text-brand-ink hover:brightness-90"
 							>
 								{previewIntentLabel}
 							</Button>

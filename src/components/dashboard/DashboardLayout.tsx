@@ -52,6 +52,7 @@ import { authClient } from "#/lib/auth-client";
 import { useDashboardAuth, useWorkspaceActions } from "#/lib/auth-hook";
 import { verificationCallbackURL } from "#/lib/auth-redirect";
 import { useSupabaseSession } from "#/lib/supabase-session";
+import { useMinWidth } from "#/lib/use-min-width";
 import { listClients } from "#/server/data/clients";
 import {
 	type InvoiceListArgs,
@@ -265,6 +266,12 @@ export function DashboardLayout() {
 	const [ensuringWorkspace, setEnsuringWorkspace] = useState(false);
 	const [navOpen, setNavOpen] = useState(false);
 	const [paletteOpen, setPaletteOpen] = useState(false);
+	// H-4: below `lg` the sidebar is an off-canvas drawer; when closed it only
+	// slides off-screen (translate-x) and stays in the tab order, so keyboard
+	// focus could land on hidden links. Track the desktop breakpoint (Tailwind's
+	// `lg`) so only the collapsed mobile drawer is made `inert`; on desktop the
+	// static column stays interactive with `navOpen` false.
+	const isDesktopNav = useMinWidth(1024);
 	const [resendingVerification, setResendingVerification] = useState(false);
 	const [verificationMessage, setVerificationMessage] = useState<string | null>(
 		null,
@@ -666,6 +673,7 @@ export function DashboardLayout() {
 				/>
 			) : null}
 			<aside
+				inert={!navOpen && !isDesktopNav}
 				className={`fixed inset-y-0 left-0 z-40 flex h-full min-h-0 w-[240px] shrink-0 flex-col border-r border-rule bg-paper transition-transform duration-200 lg:static lg:z-auto lg:translate-x-0 ${
 					navOpen ? "translate-x-0" : "-translate-x-full"
 				}`}

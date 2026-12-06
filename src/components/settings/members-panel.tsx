@@ -144,7 +144,10 @@ export function MembersPanel({ canInvite }: { canInvite: boolean }) {
 							className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-rule/60 py-3 last:border-b-0"
 						>
 							<div className="min-w-0">
-								<p className="truncate text-sm text-ink">
+								<p
+									className="truncate text-sm text-ink"
+									title={member.email ?? "Account not linked"}
+								>
 									{member.email ?? "Account not linked"}
 								</p>
 								<p className="mt-0.5 text-xs text-ink-3">
@@ -216,7 +219,7 @@ export function MembersPanel({ canInvite }: { canInvite: boolean }) {
 						<Button
 							type="submit"
 							disabled={invite.isPending || !email.trim()}
-							className="h-10 rounded-md bg-brand px-4 text-sm font-medium text-brand-ink hover:bg-brand-hi"
+							className="h-10 rounded-md bg-brand-hi px-4 text-sm font-medium text-brand-ink hover:brightness-90"
 						>
 							{invite.isPending ? "Inviting…" : "Send invite"}
 						</Button>

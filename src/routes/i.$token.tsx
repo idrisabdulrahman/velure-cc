@@ -55,7 +55,7 @@ const MICRO_CAPS =
 	"font-label text-[0.625rem] font-medium uppercase tracking-[0.18em] text-ink-3";
 
 const PRIMARY_ACTION =
-	"inline-flex h-11 items-center justify-center gap-2 rounded-md bg-brand px-4 text-[13px] font-medium text-brand-ink transition-colors hover:bg-brand-hi focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60";
+	"inline-flex h-11 items-center justify-center gap-2 rounded-md bg-brand-hi px-4 text-[13px] font-medium text-brand-ink transition-colors hover:brightness-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60";
 
 const GHOST_ACTION =
 	"inline-flex h-11 items-center justify-center gap-2 rounded-md border border-rule bg-paper-2 px-4 text-[13px] font-medium text-ink-2 transition-colors hover:bg-paper-3 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60";

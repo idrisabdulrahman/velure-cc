@@ -8,7 +8,7 @@ import {
 	Plus,
 	Target,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { Callout } from "#/components/redesign/callout";
 import { EmptyState } from "#/components/redesign/empty-state";
 import { Button } from "#/components/ui/button";
@@ -98,6 +98,10 @@ export function PipelineBoard() {
 	const [editing, setEditing] = useState<OpportunityRecord | null>(null);
 	const [form, setForm] = useState<FormState>(emptyForm(""));
 	const [busy, setBusy] = useState(false);
+	// H-4: associate each visible Label with its control (the invoice sheet's
+	// generated-id pattern). One base id keeps the five fields distinct and
+	// stable across renders.
+	const fieldId = useId();
 
 	const boardQuery = useQuery({
 		queryKey: ["pipeline-board", userId ?? "none"],
@@ -139,6 +143,18 @@ export function PipelineBoard() {
 	}, [stages, opportunities]);
 
 	const firstStageId = stages[0]?.id ?? "";
+
+	// H-4: a disabled control must say why. The read-only case is shown once as a
+	// visible note and mirrored as `title` on the three controls it disables;
+	// the create button also distinguishes "no clients yet" from "no stages".
+	const readOnly = !canWrite;
+	const createDisabledReason = readOnly
+		? "Read-only access"
+		: stages.length === 0
+			? "This workspace has no pipeline stages yet."
+			: clients.length === 0
+				? "Add a client before creating an opportunity."
+				: undefined;
 
 	const refresh = () =>
 		queryClient.invalidateQueries({ queryKey: ["pipeline-board"] });
@@ -291,17 +307,28 @@ export function PipelineBoard() {
 					type="button"
 					onClick={openCreate}
 					disabled={!canWrite || clients.length === 0 || stages.length === 0}
-					className="h-10 rounded-md bg-brand text-sm font-medium text-brand-ink hover:bg-brand-hi disabled:bg-brand-line disabled:text-ink-3"
+					title={createDisabledReason}
+					className="h-10 rounded-md bg-brand-hi text-sm font-medium text-brand-ink hover:brightness-90 disabled:bg-brand-line disabled:text-ink-3"
 				>
 					<Plus className="mr-2 h-4 w-4" />
 					New opportunity
 				</Button>
 			</header>
 
+			{readOnly ? (
+				<p className="text-xs text-ink-3">
+					You have read-only access to this workspace, so the create, move and
+					convert controls are disabled.
+				</p>
+			) : null}
+
 			{clients.length === 0 ? (
 				<Callout tone="info" title="Add a client first">
 					An opportunity always links to an existing client.{" "}
-					<Link to="/clients/new" className="font-medium text-brand underline">
+					<Link
+						to="/clients/new"
+						className="font-medium text-brand-on-soft underline"
+					>
 						Add a client
 					</Link>{" "}
 					to start a pipeline.
@@ -386,6 +413,7 @@ export function PipelineBoard() {
 													>
 														<SelectTrigger
 															aria-label={`Stage for ${opportunity.title}`}
+															title={readOnly ? "Read-only access" : undefined}
 															className="h-8 w-full border-rule bg-paper text-xs text-ink"
 														>
 															<SelectValue />
@@ -408,7 +436,7 @@ export function PipelineBoard() {
 													opportunity.convertedInvoiceId ? (
 														<Link
 															to="/invoices"
-															className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-brand hover:underline"
+															className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-brand-hi hover:underline"
 														>
 															<CheckCircle2 className="h-3.5 w-3.5" />
 															Quote created
@@ -418,10 +446,17 @@ export function PipelineBoard() {
 															type="button"
 															size="sm"
 															disabled={!canWrite || busy}
+															title={
+																readOnly
+																	? "Read-only access"
+																	: busy
+																		? "Converting…"
+																		: undefined
+															}
 															onClick={() => {
 																void onConvert(opportunity);
 															}}
-															className="mt-2 h-8 w-full bg-brand text-xs font-medium text-brand-ink hover:bg-brand-hi disabled:bg-brand-line disabled:text-ink-3"
+															className="mt-2 h-8 w-full bg-brand-hi text-xs font-medium text-brand-ink hover:brightness-90 disabled:bg-brand-line disabled:text-ink-3"
 														>
 															<ArrowRight className="mr-1.5 h-3.5 w-3.5" />
 															Convert to quote
@@ -457,8 +492,16 @@ export function PipelineBoard() {
 
 					<div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-5">
 						<div className="space-y-1.5">
-							<Label className="text-xs text-ink-3">Title *</Label>
+							<Label
+								htmlFor={`${fieldId}-title`}
+								className="text-xs text-ink-3"
+							>
+								Title *
+							</Label>
 							<Input
+								id={`${fieldId}-title`}
+								required
+								aria-required="true"
 								value={form.title}
 								onChange={(event) =>
 									setForm((prev) => ({ ...prev, title: event.target.value }))
@@ -469,7 +512,12 @@ export function PipelineBoard() {
 						</div>
 
 						<div className="space-y-1.5">
-							<Label className="text-xs text-ink-3">Client *</Label>
+							<Label
+								htmlFor={`${fieldId}-client`}
+								className="text-xs text-ink-3"
+							>
+								Client *
+							</Label>
 							<Select
 								value={form.clientId}
 								onValueChange={(value) =>
@@ -478,6 +526,8 @@ export function PipelineBoard() {
 								disabled={Boolean(editing)}
 							>
 								<SelectTrigger
+									id={`${fieldId}-client`}
+									aria-required="true"
 									aria-label="Client"
 									className="h-10 w-full border-rule bg-paper text-sm text-ink"
 								>
@@ -495,7 +545,12 @@ export function PipelineBoard() {
 
 						<div className="grid gap-4 sm:grid-cols-2">
 							<div className="space-y-1.5">
-								<Label className="text-xs text-ink-3">Stage</Label>
+								<Label
+									htmlFor={`${fieldId}-stage`}
+									className="text-xs text-ink-3"
+								>
+									Stage
+								</Label>
 								<Select
 									value={form.stageId}
 									onValueChange={(value) =>
@@ -503,6 +558,7 @@ export function PipelineBoard() {
 									}
 								>
 									<SelectTrigger
+										id={`${fieldId}-stage`}
 										aria-label="Stage"
 										className="h-10 w-full border-rule bg-paper text-sm text-ink"
 									>
@@ -518,8 +574,14 @@ export function PipelineBoard() {
 								</Select>
 							</div>
 							<div className="space-y-1.5">
-								<Label className="text-xs text-ink-3">Expected value</Label>
+								<Label
+									htmlFor={`${fieldId}-value`}
+									className="text-xs text-ink-3"
+								>
+									Expected value
+								</Label>
 								<Input
+									id={`${fieldId}-value`}
 									inputMode="decimal"
 									value={form.value}
 									onChange={(event) =>
@@ -532,8 +594,14 @@ export function PipelineBoard() {
 						</div>
 
 						<div className="space-y-1.5">
-							<Label className="text-xs text-ink-3">Notes</Label>
+							<Label
+								htmlFor={`${fieldId}-notes`}
+								className="text-xs text-ink-3"
+							>
+								Notes
+							</Label>
 							<Textarea
+								id={`${fieldId}-notes`}
 								value={form.notes}
 								onChange={(event) =>
 									setForm((prev) => ({ ...prev, notes: event.target.value }))
@@ -581,7 +649,7 @@ export function PipelineBoard() {
 								onClick={() => {
 									void onSubmit();
 								}}
-								className="h-10 rounded-md bg-brand text-sm font-medium text-brand-ink hover:bg-brand-hi disabled:bg-brand-line disabled:text-ink-3"
+								className="h-10 rounded-md bg-brand-hi text-sm font-medium text-brand-ink hover:brightness-90 disabled:bg-brand-line disabled:text-ink-3"
 							>
 								{busy
 									? "Saving..."

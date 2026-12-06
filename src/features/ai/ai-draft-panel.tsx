@@ -127,7 +127,7 @@ export function AiDraftPanel({
 					type="button"
 					onClick={() => setOpen((value) => !value)}
 					aria-expanded={open}
-					className="inline-flex items-center gap-2 text-[13px] text-ink-2 transition-colors hover:text-brand"
+					className="inline-flex items-center gap-2 text-[13px] text-ink-2 transition-colors hover:text-brand-hi"
 				>
 					<Icons.AI className="h-4 w-4 text-info" aria-hidden />
 					Draft with AI
@@ -159,7 +159,7 @@ export function AiDraftPanel({
 							type="button"
 							onClick={() => void submit()}
 							disabled={pending}
-							className="h-8 rounded-md bg-brand px-3 text-[13px] font-medium text-brand-ink hover:bg-brand-hi disabled:opacity-50"
+							className="h-8 rounded-md bg-brand-hi px-3 text-[13px] font-medium text-brand-ink hover:brightness-90 disabled:opacity-50"
 						>
 							{pending ? "Drafting..." : "Suggest line items"}
 						</Button>
@@ -183,7 +183,11 @@ export function AiDraftPanel({
 							{error}
 						</p>
 					) : null}
-					{notice ? <p className="text-[12px] text-ink-3">{notice}</p> : null}
+					{notice ? (
+						<p role="status" className="text-[12px] text-ink-3">
+							{notice}
+						</p>
+					) : null}
 
 					{suggestions.length > 0 ? (
 						<ul className="grid gap-2">
@@ -226,7 +230,7 @@ export function AiDraftPanel({
 											<Button
 												type="button"
 												onClick={() => apply(suggestion)}
-												className="h-7 rounded-md bg-brand px-2 text-[12px] font-medium text-brand-ink hover:bg-brand-hi"
+												className="h-7 rounded-md bg-brand-hi px-2 text-[12px] font-medium text-brand-ink hover:brightness-90"
 											>
 												Add line
 											</Button>

@@ -22,6 +22,7 @@ export const APP_ROUTES = [
 	"/invoices/products/new",
 	"/clients",
 	"/clients/new",
+	"/pipeline",
 	"/reports",
 	"/expenses",
 	"/settings",

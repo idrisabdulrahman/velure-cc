@@ -272,7 +272,7 @@ function RecurringBillingSettingsPage() {
 				</div>
 				<div className="flex flex-wrap gap-2">
 					<Button
-						className="bg-brand text-brand-ink hover:bg-brand-hi"
+						className="bg-brand-hi text-brand-ink hover:brightness-90"
 						onClick={() => {
 							setEditingScheduleId(null);
 							setForm(initialForm(workspace));
@@ -552,7 +552,7 @@ function RecurringBillingSettingsPage() {
 							</label>
 						</div>
 						<Button
-							className="h-10 w-full bg-brand text-sm font-medium text-brand-ink hover:bg-brand-hi"
+							className="h-10 w-full bg-brand-hi text-sm font-medium text-brand-ink hover:brightness-90"
 							disabled={busyAction === "create" || busyAction === "update"}
 							onClick={handleSaveSchedule}
 						>

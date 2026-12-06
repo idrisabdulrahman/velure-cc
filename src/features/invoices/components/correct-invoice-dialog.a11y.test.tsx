@@ -116,6 +116,37 @@ describe("CorrectInvoiceDialog accessibility and responsive contract", () => {
 		await act(async () => root.unmount());
 	});
 
+	it("marks only the reason field invalid and points it at the error", async () => {
+		const { root } = await renderOpenDialog();
+
+		const form = document.querySelector("form");
+		await act(async () => {
+			form?.dispatchEvent(
+				new Event("submit", { bubbles: true, cancelable: true }),
+			);
+		});
+		await flush();
+
+		const reasonLabel = [...document.querySelectorAll("label[for]")].find(
+			(label) => label.textContent?.trim() === "Reason for the correction",
+		);
+		const reason = document.getElementById(
+			reasonLabel?.getAttribute("for") as string,
+		);
+		const alert = document.querySelector('[role="alert"]');
+		expect(alert?.textContent).toContain("reason is required");
+		expect(reason?.getAttribute("aria-invalid")).toBe("true");
+		expect(reason?.getAttribute("aria-describedby")).toBe(alert?.id);
+
+		// The other controls are not marked invalid by a reason error.
+		const otherInvalid = [
+			...document.querySelectorAll("[aria-invalid='true']"),
+		].filter((element) => element !== reason);
+		expect(otherInvalid).toHaveLength(0);
+
+		await act(async () => root.unmount());
+	});
+
 	it("sizes itself for a 320px viewport and stacks the fields on small screens", async () => {
 		const { root } = await renderOpenDialog();
 

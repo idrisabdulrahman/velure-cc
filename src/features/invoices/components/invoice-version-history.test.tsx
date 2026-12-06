@@ -133,4 +133,22 @@ describe("InvoiceVersionHistory", () => {
 
 		await act(async () => root.unmount());
 	});
+
+	it("gives every version summary a visible expand affordance", async () => {
+		listVersionsMock.mockResolvedValue([
+			versionSummary(2) as never,
+			versionSummary(1) as never,
+		]);
+		const { root } = await render();
+
+		const summaries = [...document.querySelectorAll("summary")];
+		expect(summaries.length).toBe(2);
+		for (const summary of summaries) {
+			const chevron = summary.querySelector('svg[aria-hidden="true"]');
+			expect(chevron, "summary must show a disclosure chevron").not.toBeNull();
+			expect(chevron?.getAttribute("class")).toContain("group-open:rotate-180");
+		}
+
+		await act(async () => root.unmount());
+	});
 });

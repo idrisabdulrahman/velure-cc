@@ -728,7 +728,7 @@ function AuthPage() {
 												onClick={() => setMode("sign-in")}
 												className={`rounded-full px-4 py-1.5 transition-colors duration-150 ${
 													mode === "sign-in"
-														? "bg-brand text-brand-ink shadow-(--hm-shadow-soft)"
+														? "bg-brand-hi text-brand-ink shadow-(--hm-shadow-soft)"
 														: "text-ink-3 hover:text-ink"
 												}`}
 											>
@@ -741,7 +741,7 @@ function AuthPage() {
 												onClick={() => setMode("sign-up")}
 												className={`rounded-full px-4 py-1.5 transition-colors duration-150 ${
 													mode === "sign-up"
-														? "bg-brand text-brand-ink shadow-(--hm-shadow-soft)"
+														? "bg-brand-hi text-brand-ink shadow-(--hm-shadow-soft)"
 														: "text-ink-3 hover:text-ink"
 												}`}
 											>
@@ -913,7 +913,7 @@ function AuthPage() {
 														onCheckedChange={(checked) =>
 															setRememberMe(checked === true)
 														}
-														className="h-3.5 w-3.5 border-brand-line bg-paper text-brand-ink data-[state=checked]:border-brand data-[state=checked]:bg-brand"
+														className="h-3.5 w-3.5 border-brand-line bg-paper text-brand-ink data-[state=checked]:border-brand data-[state=checked]:bg-brand-hi"
 													/>
 													Keep me signed in
 												</label>

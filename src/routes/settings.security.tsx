@@ -316,7 +316,7 @@ function SecuritySettingsPage() {
 									void linkGoogle();
 								}}
 								disabled={linkingGoogle}
-								className="mt-4 h-10 rounded-md bg-brand px-4 text-sm font-medium text-brand-ink hover:bg-brand-hi"
+								className="mt-4 h-10 rounded-md bg-brand-hi px-4 text-sm font-medium text-brand-ink hover:brightness-90"
 							>
 								{linkingGoogle ? "Redirecting..." : "Link Google account"}
 							</Button>
@@ -447,7 +447,7 @@ function SecuritySettingsPage() {
 					<Button
 						type="submit"
 						disabled={!canChangePassword || changingPassword}
-						className="h-10 rounded-md bg-brand px-4 text-sm font-medium text-brand-ink hover:bg-brand-hi disabled:cursor-not-allowed disabled:opacity-50"
+						className="h-10 rounded-md bg-brand-hi px-4 text-sm font-medium text-brand-ink hover:brightness-90 disabled:cursor-not-allowed disabled:opacity-50"
 					>
 						{changingPassword ? "Updating..." : "Update password"}
 					</Button>

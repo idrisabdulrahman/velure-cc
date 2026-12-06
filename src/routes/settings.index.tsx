@@ -962,7 +962,7 @@ function SettingsPage() {
 									) : (
 										<span
 											aria-hidden="true"
-											className="grid h-9 w-9 flex-none place-items-center rounded-md bg-brand font-semibold text-brand-ink"
+											className="grid h-9 w-9 flex-none place-items-center rounded-md bg-brand-hi font-semibold text-brand-ink"
 										>
 											{previewInitial}
 										</span>
@@ -1163,7 +1163,7 @@ function SettingsPage() {
 							onClick={() => {
 								void saveChanges();
 							}}
-							className="h-9 rounded-md bg-brand px-4 text-sm font-medium text-brand-ink hover:bg-brand-hi disabled:opacity-50"
+							className="h-9 rounded-md bg-brand-hi px-4 text-sm font-medium text-brand-ink hover:brightness-90 disabled:opacity-50"
 						>
 							{saving ? "Saving..." : "Save changes"}
 						</Button>
