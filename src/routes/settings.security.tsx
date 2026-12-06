@@ -364,7 +364,7 @@ function SecuritySettingsPage() {
 									<span
 										className={`inline-flex h-8 shrink-0 items-center rounded-md border px-3 text-xs font-medium ${
 											isCurrent
-												? "border-brand-line bg-brand-soft text-brand"
+												? "border-brand-line bg-brand-soft text-brand-on-soft"
 												: "border-rule text-ink-3"
 										}`}
 									>

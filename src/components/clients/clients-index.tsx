@@ -846,7 +846,7 @@ export function ClientsIndex() {
 									>
 										<div
 											aria-hidden="true"
-											className="grid h-9 w-9 flex-none place-items-center rounded-full bg-brand-soft text-xs font-semibold text-brand"
+											className="grid h-9 w-9 flex-none place-items-center rounded-full bg-brand-soft text-xs font-semibold text-brand-on-soft"
 										>
 											{initials(client.name)}
 										</div>
@@ -1044,7 +1044,7 @@ export function ClientsIndex() {
 									<div className="flex items-start gap-3">
 										<div
 											aria-hidden="true"
-											className="grid h-12 w-12 flex-none place-items-center rounded-full bg-brand-soft text-sm font-semibold text-brand"
+											className="grid h-12 w-12 flex-none place-items-center rounded-full bg-brand-soft text-sm font-semibold text-brand-on-soft"
 										>
 											{initials(selected.name)}
 										</div>

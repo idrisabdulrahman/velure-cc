@@ -913,7 +913,7 @@ function AuthPage() {
 														onCheckedChange={(checked) =>
 															setRememberMe(checked === true)
 														}
-														className="h-3.5 w-3.5 border-brand-line bg-paper text-brand-ink data-[state=checked]:border-brand data-[state=checked]:bg-brand-hi"
+														className="h-3.5 w-3.5 border-brand-line bg-paper text-brand-ink data-[state=checked]:border-brand-hi data-[state=checked]:bg-brand-hi"
 													/>
 													Keep me signed in
 												</label>

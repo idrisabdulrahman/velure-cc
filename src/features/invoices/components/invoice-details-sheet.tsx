@@ -1862,7 +1862,7 @@ export function InvoiceDetailsSheet({
 																	: prev,
 															);
 														}}
-														className="h-9 whitespace-nowrap rounded-md border border-brand-line bg-brand-soft px-3 text-sm font-medium text-brand hover:bg-brand-soft hover:text-brand-hi"
+														className="h-9 whitespace-nowrap rounded-md border border-brand-line bg-brand-soft px-3 text-sm font-medium text-brand-on-soft hover:bg-brand-soft hover:text-brand-on-soft"
 													>
 														Mark as paid
 													</Button>

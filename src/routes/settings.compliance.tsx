@@ -208,7 +208,7 @@ function ExportCard({
 						"mt-0.5 inline-flex h-9 w-9 flex-none items-center justify-center rounded-md",
 						tone === "info"
 							? "bg-info-soft text-info"
-							: "bg-brand-soft text-brand",
+							: "bg-brand-soft text-brand-on-soft",
 					)}
 				>
 					<Icon aria-hidden="true" className="h-4 w-4" />
@@ -1671,7 +1671,7 @@ function DashboardRow({
 	tone?: "brand" | "amber" | "rose" | "cyan";
 }) {
 	const toneClass = {
-		brand: "border-brand/35 bg-brand-soft text-brand",
+		brand: "border-brand/35 bg-brand-soft text-brand-on-soft",
 		amber: "border-warn-line/35 bg-warn-soft text-warn",
 		rose: "border-danger-line/35 bg-danger-soft text-danger",
 		cyan: "border-info-line/35 bg-info-soft text-info",

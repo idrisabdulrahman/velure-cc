@@ -832,7 +832,7 @@ export function DashboardLayout() {
 														<p className="text-sm font-medium text-ink-3">
 															{item.label}
 														</p>
-														<span className="rounded-sm border border-brand-line bg-brand-soft px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.06em] text-brand">
+														<span className="rounded-sm border border-brand-line bg-brand-soft px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.06em] text-brand-on-soft">
 															Soon
 														</span>
 													</div>
@@ -876,7 +876,7 @@ export function DashboardLayout() {
 				</div>
 
 				<div className="flex items-center gap-3 border-t border-rule px-5 py-3">
-					<span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-brand-line bg-brand-soft text-[11px] font-semibold text-brand">
+					<span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-brand-line bg-brand-soft text-[11px] font-semibold text-brand-on-soft">
 						{ownerInitial}
 					</span>
 					<div className="min-w-0">

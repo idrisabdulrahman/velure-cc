@@ -15,7 +15,7 @@ export type ListRowProps = {
 };
 
 const tintClass: Record<ListRowTint, string> = {
-	accent: "bg-brand-soft text-brand-hi",
+	accent: "bg-brand-soft text-brand-on-soft",
 	info: "bg-info-soft text-info",
 	warn: "bg-warn-soft text-warn",
 	ok: "bg-ok-soft text-ok",

@@ -895,7 +895,7 @@ body {
   /* ink — near-black */
   --hm-ink: oklch(18% 0.018 50);
   --hm-ink-2: oklch(38% 0.022 50);
-  --hm-ink-3: oklch(50% 0.018 50); /* 4.7:1 on paper — the de-emphasis floor */
+  --hm-ink-3: oklch(50% 0.018 50); /* 5.7:1 on paper, 4.8:1 on paper-3 — the de-emphasis floor */
   --hm-rule: oklch(86% 0.014 60);
   /* Row divider — a softer line than --hm-rule, added with the marketing
    * palette. Lighter than the rule in light mode, darker in dark mode. */
@@ -1063,9 +1063,11 @@ body {
   /* text tiers */
   --hm-ink: #171412;
   --hm-ink-2: #57514b;
-  /* #7d766f was 4.47:1 on white — just under the 4.5:1 floor for the 11–13px
-   * muted text the marketing surface uses it for. */
-  --hm-ink-3: #78716a;
+  /* #78716a was 4.36:1 on paper-3 and 4.02:1 on paper-4 (raised pill / toast /
+   * toggle) — under the 4.5:1 floor for the 11–13px muted text the marketing
+   * surface uses it for. Darkened to clear 4.5:1 across the whole surface ramp
+   * (4.6:1 on paper-4 … 5.5:1 on paper). */
+  --hm-ink-3: #6f6862;
 
   /* accent — the single functional colour */
   --hm-accent: #e5483b;
@@ -1929,7 +1931,7 @@ body {
 .hm-pill--accent {
   background: var(--hm-accent-soft);
   border-color: var(--hm-accent-line);
-  color: var(--hm-accent-hi);
+  color: var(--hm-accent-on-soft);
 }
 
 /* ── Stat tile — the Open / Overdue / Paid row ───────────────────────────── */
@@ -1990,7 +1992,7 @@ body {
 .hm-side-item--active {
   background: var(--hm-accent-soft);
   border-color: var(--hm-accent-line);
-  color: var(--hm-accent-hi);
+  color: var(--hm-accent-on-soft);
 }
 
 /* ── Form controls ───────────────────────────────────────────────────────── */

@@ -26,7 +26,7 @@ const DropdownMenuSubTrigger = React.forwardRef<
 	<DropdownMenuPrimitive.SubTrigger
 		ref={ref}
 		className={cn(
-			"flex cursor-default select-none items-center px-2 py-1.5 text-sm outline-none transition-[transform,opacity,background-color,border-color,color] duration-[110ms] ease-out focus:bg-brand-soft focus:text-brand data-[state=open]:bg-brand-soft data-[state=open]:text-brand active:translate-y-px",
+			"flex cursor-default select-none items-center px-2 py-1.5 text-sm outline-none transition-[transform,opacity,background-color,border-color,color] duration-[110ms] ease-out focus:bg-brand-soft focus:text-brand-on-soft data-[state=open]:bg-brand-soft data-[state=open]:text-brand-on-soft active:translate-y-px",
 			inset && "pl-8",
 			className,
 		)}
@@ -92,7 +92,7 @@ const DropdownMenuItem = React.forwardRef<
 	<DropdownMenuPrimitive.Item
 		ref={ref}
 		className={cn(
-			"relative flex cursor-default select-none items-center px-2 py-1.5 text-sm outline-none transition-[transform,opacity,background-color,border-color,color] duration-[110ms] ease-out focus:bg-brand-soft focus:text-brand active:translate-y-px data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+			"relative flex cursor-default select-none items-center px-2 py-1.5 text-sm outline-none transition-[transform,opacity,background-color,border-color,color] duration-[110ms] ease-out focus:bg-brand-soft focus:text-brand-on-soft active:translate-y-px data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
 			inset && "pl-8",
 			className,
 		)}
@@ -109,7 +109,7 @@ const DropdownMenuCheckboxItem = React.forwardRef<
 	<DropdownMenuPrimitive.CheckboxItem
 		ref={ref}
 		className={cn(
-			"relative flex cursor-default select-none items-center py-1.5 pl-4 pr-12 text-sm outline-none transition-[transform,opacity,background-color,border-color,color] duration-[110ms] ease-out focus:bg-brand-soft focus:text-brand active:translate-y-px data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+			"relative flex cursor-default select-none items-center py-1.5 pl-4 pr-12 text-sm outline-none transition-[transform,opacity,background-color,border-color,color] duration-[110ms] ease-out focus:bg-brand-soft focus:text-brand-on-soft active:translate-y-px data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
 			className,
 		)}
 		checked={checked}
@@ -134,7 +134,7 @@ const DropdownMenuRadioItem = React.forwardRef<
 	<DropdownMenuPrimitive.RadioItem
 		ref={ref}
 		className={cn(
-			"relative flex cursor-default select-none items-center py-1.5 pl-4 pr-12 text-xs text-ink-3 outline-none transition-[transform,opacity,background-color,border-color,color] duration-[110ms] ease-out focus:bg-brand-soft focus:text-brand active:translate-y-px data-[state=checked]:text-brand data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+			"relative flex cursor-default select-none items-center py-1.5 pl-4 pr-12 text-xs text-ink-3 outline-none transition-[transform,opacity,background-color,border-color,color] duration-[110ms] ease-out focus:bg-brand-soft focus:text-brand-on-soft active:translate-y-px data-[state=checked]:text-brand-on-soft data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
 			className,
 		)}
 		{...props}

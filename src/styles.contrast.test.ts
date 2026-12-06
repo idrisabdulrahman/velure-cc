@@ -136,6 +136,12 @@ describe("H-4 filled primary button label contrast (>=4.5:1)", () => {
 		).toBeGreaterThanOrEqual(4.5);
 	});
 
+	it("dark workbench", () => {
+		expect(
+			contrast(dark("hm-accent-ink"), dark("hm-accent-hi")),
+		).toBeGreaterThanOrEqual(4.5);
+	});
+
 	it("marketing", () => {
 		expect(
 			contrast(marketing("hm-accent-ink"), marketing("hm-accent-hi")),
@@ -201,9 +207,73 @@ describe("H-4 brand link / muted text on light surfaces (>=4.5:1)", () => {
 		}
 	});
 
-	it("the marketing muted ink clears 4.5:1 on white", () => {
-		expect(contrast(marketing("hm-ink-3"), [1, 1, 1])).toBeGreaterThanOrEqual(
-			4.5,
-		);
+	it("the dark workbench on-soft token clears its tint and raised paper", () => {
+		const link = dark("hm-accent-on-soft");
+		for (const surface of [
+			"hm-accent-soft",
+			"hm-paper",
+			"hm-paper-2",
+			"hm-paper-3",
+		]) {
+			expect(
+				contrast(link, dark(surface)),
+				`link on ${surface}`,
+			).toBeGreaterThanOrEqual(4.5);
+		}
+	});
+
+	it("the marketing on-soft token clears the surface ramp it sits on", () => {
+		// The marketing soft tint is a 7% rgba wash over these surfaces, so the
+		// composited background is lighter than paper-4 — testing the ramp is
+		// the conservative bound.
+		const link = marketing("hm-accent-on-soft");
+		for (const surface of [
+			"hm-paper",
+			"hm-paper-2",
+			"hm-paper-3",
+			"hm-paper-4",
+		]) {
+			expect(
+				contrast(link, marketing(surface)),
+				`link on ${surface}`,
+			).toBeGreaterThanOrEqual(4.5);
+		}
+	});
+});
+
+describe("H-4 muted ink-3 on raised surfaces (>=4.5:1)", () => {
+	it("light workbench", () => {
+		const muted = light("hm-ink-3");
+		for (const surface of ["hm-paper", "hm-paper-2", "hm-paper-3"]) {
+			expect(
+				contrast(muted, light(surface)),
+				`ink-3 on ${surface}`,
+			).toBeGreaterThanOrEqual(4.5);
+		}
+	});
+
+	it("dark workbench", () => {
+		const muted = dark("hm-ink-3");
+		for (const surface of ["hm-paper", "hm-paper-2", "hm-paper-3"]) {
+			expect(
+				contrast(muted, dark(surface)),
+				`ink-3 on ${surface}`,
+			).toBeGreaterThanOrEqual(4.5);
+		}
+	});
+
+	it("marketing clears the whole surface ramp", () => {
+		const muted = marketing("hm-ink-3");
+		for (const surface of [
+			"hm-paper",
+			"hm-paper-2",
+			"hm-paper-3",
+			"hm-paper-4",
+		]) {
+			expect(
+				contrast(muted, marketing(surface)),
+				`ink-3 on ${surface}`,
+			).toBeGreaterThanOrEqual(4.5);
+		}
 	});
 });

@@ -580,7 +580,7 @@ function pillClassName(isActive: boolean) {
 	return cn(
 		"inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-[12px] font-medium transition-[opacity,background-color,border-color,color] duration-[110ms] ease-out",
 		isActive
-			? "border-brand bg-brand-hi text-brand-ink"
+			? "border-brand-hi bg-brand-hi text-brand-ink"
 			: "border-rule bg-paper text-ink-2 hover:bg-paper-2 hover:text-ink",
 	);
 }
@@ -2622,7 +2622,7 @@ export function CreateInvoicePanel({
 							<button
 								type="button"
 								onClick={resetDraft}
-								className="inline-flex h-10 items-center rounded-md border border-brand bg-brand-hi px-5 text-[14px] font-medium text-brand-ink transition-[opacity,background-color,border-color,color] duration-[110ms] ease-out hover:brightness-90"
+								className="inline-flex h-10 items-center rounded-md border border-brand-hi bg-brand-hi px-5 text-[14px] font-medium text-brand-ink transition-[opacity,background-color,border-color,color] duration-[110ms] ease-out hover:brightness-90"
 							>
 								Create another
 							</button>
@@ -4951,7 +4951,7 @@ export function CreateInvoicePanel({
 						<DialogClose asChild>
 							<Button
 								type="button"
-								className="h-10 rounded-md border border-brand bg-brand-hi px-5 text-[13px] font-medium text-brand-ink hover:brightness-90"
+								className="h-10 rounded-md border border-brand-hi bg-brand-hi px-5 text-[13px] font-medium text-brand-ink hover:brightness-90"
 							>
 								Done
 							</Button>
@@ -5079,7 +5079,7 @@ export function CreateInvoicePanel({
 									setPreviewOpen(false);
 									void createInvoice(deliveryType);
 								}}
-								className="h-10 rounded-md border border-brand bg-brand-hi px-5 text-[13px] font-medium text-brand-ink hover:brightness-90"
+								className="h-10 rounded-md border border-brand-hi bg-brand-hi px-5 text-[13px] font-medium text-brand-ink hover:brightness-90"
 							>
 								{previewIntentLabel}
 							</Button>

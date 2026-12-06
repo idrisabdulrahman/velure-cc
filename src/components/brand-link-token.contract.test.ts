@@ -28,4 +28,40 @@ describe("brand link contrast tokens", () => {
 		// The "Quote created" link sits on paper, not a tint.
 		expect(board).toContain("text-brand-hi");
 	});
+
+	it("uses the on-soft token for dropdown/select keyboard focus rows", () => {
+		for (const file of ["./ui/dropdown-menu.tsx", "./ui/select.tsx"]) {
+			const source = read(file);
+			expect(source, file).toContain(
+				"focus:bg-brand-soft focus:text-brand-on-soft",
+			);
+			// No focus row may keep the sub-4.5:1 `text-brand` on the soft tint.
+			expect(source, file).not.toContain("focus:text-brand ");
+		}
+	});
+
+	it("uses the on-soft token on the remaining brand-on-soft surfaces", () => {
+		expect(read("./dashboard/plan-badge.tsx")).toContain("bg-brand-soft");
+		expect(read("./dashboard/plan-badge.tsx")).toContain("text-brand-on-soft");
+		expect(read("./redesign/list-row.tsx")).toContain(
+			'accent: "bg-brand-soft text-brand-on-soft"',
+		);
+	});
+
+	it("paints the accent pill and active sidebar item with the on-soft token", () => {
+		const css = readFileSync(
+			fileURLToPath(new URL("../styles.css", import.meta.url)),
+			"utf8",
+		);
+		const ruleFor = (selector: string) =>
+			css.match(new RegExp(`\\.${selector}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+		// `.hm-pill--accent` and `.hm-side-item--active` sit on --hm-accent-soft
+		// (4.25:1 with --hm-accent-hi); the on-soft token clears 5.4:1.
+		expect(ruleFor("hm-pill--accent")).toContain(
+			"color: var(--hm-accent-on-soft);",
+		);
+		expect(ruleFor("hm-side-item--active")).toContain(
+			"color: var(--hm-accent-on-soft);",
+		);
+	});
 });
