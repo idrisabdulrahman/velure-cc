@@ -2290,3 +2290,35 @@ backlogged, not silently dropped.
   `--hm-ink-3`, new `--hm-accent-on-soft`). `design.md` is not in the repo, so
   this is a deliberate token change to reconcile with the design source.
 - **Next:** re-audit with the same four reviewers.
+
+---
+
+## 2026-12-06 — Re-audit: W7 fixes hold; follow-ups opened as F4
+
+Four independent reviewers re-checked W7. **No blocker; the independent auditor
+returned PASS** (typecheck clean, 1996 tests, 0 lint errors). Confirmed fixed:
+H-1 rate capture, M-1 idempotency, M-2 dispatch order/parking, M-3/M-4, the rate
+limits (DB-backed, pre-provider, fail-closed), revoked-token handling, the F1
+migration's correctness, and F3's contrast/labels/error-state/inert. DB, security
+and a11y re-checks independently recomputed the ratios and read the SQL.
+
+**Follow-ups opened as F4:**
+
+- **DB H-1 / Security M-2:** the `opportunities` `WITH CHECK` pins are inert for
+  `service_role` (BYPASSRLS) → add a `BEFORE INSERT/UPDATE` tenant-pin trigger.
+- **DB M-1:** workspace creation can abort for an owner whose entitlement row is
+  already lapsed → explicit `invoicly.workspace_seed` exemption.
+- **DB M-2:** missing FK indexes `opportunities(client_id)`, `(stage_id)`.
+- **Security L1:** the new truncate function is executable by PUBLIC → revoke.
+- **Auditor:** `mintInvoiceToken` should treat an RPC-returned revoked token as a
+  failure (so the app never emails a revoked link if the RPC is stale);
+  `parkScheduledRow` null-`schedule_version` guard; two doc/comment fixes.
+- **A11y HIGH:** the on-soft brand-link fix was incomplete — dropdown/select
+  focus rows, the invoice sheet, list-row, plan-badge and two settings pages
+  still fail; also `.hm-pill--accent`/`.hm-side-item--active`.
+- **A11y MEDIUM:** `--hm-ink-3` fails on `paper-3`/`paper-4`; the contrast guard
+  lacks dark/marketing coverage.
+- **Expected, not a defect:** H-2/H-3 remain live in the database until an
+  operator applies the migrations. **Not applied.**
+
+**F4 (F4a db/server, F4b a11y) is running; then a final confirmation pass.**
