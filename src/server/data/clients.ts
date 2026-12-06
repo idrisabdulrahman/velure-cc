@@ -44,13 +44,6 @@ export type ClientRecord = {
 	phone: string | null;
 	website: string | null;
 	billingAddress: string | null;
-	/** G1 structured postal address (all optional, jurisdiction-neutral). */
-	streetName: string | null;
-	cityName: string | null;
-	region: string | null;
-	subRegion: string | null;
-	postalZone: string | null;
-	countryCode: string | null;
 	taxId: string | null;
 	buyerType: BuyerType;
 	buyerProfileStatus: string;
@@ -73,17 +66,6 @@ export type ClientInput = {
 	phone?: string;
 	website?: string;
 	billingAddress?: string;
-	/**
-	 * G1 structured address. All optional and never required to save a client;
-	 * a provided value replaces the stored one, an omitted value is preserved
-	 * on update (same contract as billingAddress/taxId).
-	 */
-	streetName?: string;
-	cityName?: string;
-	region?: string;
-	subRegion?: string;
-	postalZone?: string;
-	countryCode?: string;
 	taxId?: string;
 	/** B2B/B2C buyer type; defaults to B2B when omitted. */
 	buyerType?: BuyerType;
@@ -100,50 +82,6 @@ const normalize = (value?: string) => {
 	return trimmed && trimmed.length > 0 ? trimmed : undefined;
 };
 
-/**
- * G1 structured address columns for a client write. A field the caller
- * provides is written (an empty string clears it to NULL); an omitted field is
- * left out of the object entirely so an existing structured address is never
- * wiped by a save that does not carry one — the same "provided replaces,
- * omitted preserves" contract as billing_address/tax_id.
- */
-function clientAddressColumns(input: {
-	streetName?: string;
-	cityName?: string;
-	region?: string;
-	subRegion?: string;
-	postalZone?: string;
-	countryCode?: string;
-}): Partial<{
-	street_name: string | null;
-	city_name: string | null;
-	region: string | null;
-	sub_region: string | null;
-	postal_zone: string | null;
-	country_code: string | null;
-}> {
-	return {
-		...(input.streetName !== undefined
-			? { street_name: normalize(input.streetName) ?? null }
-			: {}),
-		...(input.cityName !== undefined
-			? { city_name: normalize(input.cityName) ?? null }
-			: {}),
-		...(input.region !== undefined
-			? { region: normalize(input.region) ?? null }
-			: {}),
-		...(input.subRegion !== undefined
-			? { sub_region: normalize(input.subRegion) ?? null }
-			: {}),
-		...(input.postalZone !== undefined
-			? { postal_zone: normalize(input.postalZone) ?? null }
-			: {}),
-		...(input.countryCode !== undefined
-			? { country_code: normalize(input.countryCode) ?? null }
-			: {}),
-	};
-}
-
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_CLIENT_IMPORT_ROWS = 2_000;
 const CLIENT_IMPORT_INSERT_CHUNK_SIZE = 50;
@@ -151,7 +89,7 @@ const CLIENT_IMPORT_INSERT_CHUNK_SIZE = 50;
 const CLIENT_IMPORT_EXISTING_PAGE_SIZE = 1000;
 
 const CLIENT_COLUMNS =
-	"id, workspace_id, owner_id, name, company, email, phone, website, billing_address, street_name, city_name, region, sub_region, postal_zone, country_code, tax_id, buyer_type, buyer_profile_status, buyer_profile_issues, currency, payment_terms, internal_notes, contact, favorite, status, created_at, updated_at";
+	"id, workspace_id, owner_id, name, company, email, phone, website, billing_address, tax_id, buyer_type, buyer_profile_status, buyer_profile_issues, currency, payment_terms, internal_notes, contact, favorite, status, created_at, updated_at";
 
 const assertValidClientPayload = (input: {
 	name: string;
@@ -311,12 +249,6 @@ type ClientRow = {
 	phone: string | null;
 	website: string | null;
 	billing_address: string | null;
-	street_name: string | null;
-	city_name: string | null;
-	region: string | null;
-	sub_region: string | null;
-	postal_zone: string | null;
-	country_code: string | null;
 	tax_id: string | null;
 	buyer_type: string | null;
 	buyer_profile_status: string | null;
@@ -411,12 +343,6 @@ function toClientRecord(row: ClientRow): ClientRecord {
 		phone: row.phone,
 		website: row.website,
 		billingAddress: row.billing_address,
-		streetName: row.street_name,
-		cityName: row.city_name,
-		region: row.region,
-		subRegion: row.sub_region,
-		postalZone: row.postal_zone,
-		countryCode: row.country_code,
 		taxId: row.tax_id,
 		buyerType: row.buyer_type === "b2c" ? "b2c" : "b2b",
 		buyerProfileStatus: row.buyer_profile_status ?? "needs_review",
@@ -623,7 +549,6 @@ export async function createClient(
 			phone: normalizeNigeriaPhone(args.phone),
 			website: normalize(args.website),
 			billing_address: buyer.billing_address,
-			...clientAddressColumns(args),
 			tax_id: buyer.tax_id,
 			buyer_type: buyer.buyer_type,
 			buyer_profile_status: buyer.buyer_profile_status,
@@ -696,7 +621,6 @@ export async function updateClient(
 			phone: normalizeNigeriaPhone(args.phone),
 			website: normalize(args.website),
 			billing_address: buyer.billing_address,
-			...clientAddressColumns(args),
 			tax_id: buyer.tax_id,
 			buyer_type: buyer.buyer_type,
 			buyer_profile_status: buyer.buyer_profile_status,

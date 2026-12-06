@@ -55,12 +55,6 @@ export type InvoiceWorkspaceSettings = WorkspaceContext & {
 	addressStreet: string | null;
 	addressLga: string | null;
 	addressState: string | null;
-	/** G1 generic structured address (all optional, jurisdiction-neutral). */
-	streetName: string | null;
-	cityName: string | null;
-	region: string | null;
-	subRegion: string | null;
-	postalZone: string | null;
 	website: string | null;
 	baseCurrency: string;
 	countryCode: string;
@@ -94,7 +88,7 @@ export async function getInvoiceWorkspaceSettings(
 	const { data, error } = await client
 		.from("workspaces")
 		.select(
-			"phone, address, address_street, address_lga, address_state, street_name, city_name, region, sub_region, postal_zone, website, base_currency, country_code, default_payment_terms_days, default_payment_link, logo_url, payment_details, tax_id, rc_number, seller_tax_status, tax_rule_set_version, invoice_template_defaults, reminder_signature, reminders_enabled, supplier_profile_status, supplier_profile_issues, ai_drafting_opt_in",
+			"phone, address, address_street, address_lga, address_state, website, base_currency, country_code, default_payment_terms_days, default_payment_link, logo_url, payment_details, tax_id, rc_number, seller_tax_status, tax_rule_set_version, invoice_template_defaults, reminder_signature, reminders_enabled, supplier_profile_status, supplier_profile_issues, ai_drafting_opt_in",
 		)
 		.eq("id", context.workspaceId)
 		.maybeSingle();
@@ -107,11 +101,6 @@ export async function getInvoiceWorkspaceSettings(
 		addressStreet: data.address_street,
 		addressLga: data.address_lga,
 		addressState: data.address_state,
-		streetName: data.street_name,
-		cityName: data.city_name,
-		region: data.region,
-		subRegion: data.sub_region,
-		postalZone: data.postal_zone,
 		website: data.website,
 		baseCurrency: data.base_currency,
 		countryCode: data.country_code,
