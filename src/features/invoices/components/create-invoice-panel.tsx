@@ -180,6 +180,11 @@ type CreateInvoicePanelProps = {
 	onCreated?: (invoiceId: string) => void;
 	initialDraft?: ImportedInvoiceDraft | null;
 	initialDocumentType?: InvoiceDocumentType;
+	/** Edit mode: prefill the composer from an existing DRAFT invoice and
+	 *  UPDATE that row on save instead of creating a new one. */
+	initialInvoice?: InvoiceRecord | null;
+	/** Called after an edit-mode save succeeds, with the invoice id. */
+	onSaved?: (invoiceId: string) => void;
 };
 
 type ComposerStage = "editor" | "success";
@@ -272,6 +277,12 @@ const CURRENCY_COUNTRIES: Record<SupportedCurrency, JurisdictionCode> = {
 	GBP: "GB",
 	USD: "US",
 };
+
+function normalizeTemplateName(value?: string | null): SupportedTemplateName {
+	return value === "Cross-border" || value === "VAT-ready"
+		? value
+		: "Default NG";
+}
 
 function getCountryCodeFromCurrency(currency: string): JurisdictionCode {
 	return (
@@ -590,9 +601,12 @@ export function CreateInvoicePanel({
 	onCreated,
 	initialDraft,
 	initialDocumentType = "standard",
+	initialInvoice,
+	onSaved,
 }: CreateInvoicePanelProps) {
 	// const navigate = useNavigate();
 	const isSheetMode = mode === "sheet";
+	const isEditing = Boolean(initialInvoice);
 	const authState = useUnifiedAuth();
 	const userId = authState.data?.user?.id;
 	const { client: supabaseClient } = useSupabaseSession(userId);
@@ -906,7 +920,7 @@ export function CreateInvoicePanel({
 		.slice(0, 8);
 
 	useEffect(() => {
-		if (!workspace) return;
+		if (!workspace || initialInvoice) return;
 
 		// A legacy placeholder TIN stored on the workspace is not a real tax
 		// id: treat it as absent so the editor opens in Freelancer mode with an
@@ -949,7 +963,7 @@ export function CreateInvoicePanel({
 	}, [workspace]);
 
 	useEffect(() => {
-		if (!savedTemplateSettings) return;
+		if (!savedTemplateSettings || initialInvoice) return;
 		setDefaultVatCategory(
 			savedTemplateSettings.defaultVatCategory ?? "standard",
 		);
@@ -981,7 +995,7 @@ export function CreateInvoicePanel({
 	};
 
 	useEffect(() => {
-		if (!workspace || initialDraft) return;
+		if (!workspace || initialDraft || initialInvoice) return;
 		setInvoiceNumber(
 			generateInvoiceNumber(
 				workspace
@@ -1003,9 +1017,9 @@ export function CreateInvoicePanel({
 	]);
 
 	useEffect(() => {
-		if (initialDraft) return;
+		if (initialDraft || initialInvoice) return;
 		setDocumentType(initialDocumentType);
-	}, [initialDocumentType, initialDraft]);
+	}, [initialDocumentType, initialDraft, initialInvoice]);
 
 	useEffect(() => {
 		if (!initialDraft) return;
@@ -1047,6 +1061,148 @@ export function CreateInvoicePanel({
 		);
 		setPriceDrafts({});
 	}, [initialDraft]);
+
+	// Edit mode: prefill the composer from an existing DRAFT invoice so the user
+	// only fixes what needs fixing. Prefills once per invoice id. The
+	// default-seeding effects above bail while `initialInvoice` is set, so the
+	// prefilled values are never clobbered when the workspace/template queries
+	// resolve afterwards.
+	const prefilledInvoiceIdRef = useRef<string | null>(null);
+	// Set by the edit-mode prefill; the autosave debounce effect consumes it to
+	// align the saved-signature ref with the prefilled content, so merely
+	// opening the editor never writes a no-op update. `forceAutosaveAlign`
+	// re-renders once so the status settles instead of reading "Saving...".
+	const prefillAutosaveAlignRef = useRef(false);
+	const [, forceAutosaveAlign] = useState(0);
+	useEffect(() => {
+		if (!initialInvoice) {
+			prefilledInvoiceIdRef.current = null;
+			return;
+		}
+		if (prefilledInvoiceIdRef.current === initialInvoice.id) return;
+		prefilledInvoiceIdRef.current = initialInvoice.id;
+
+		setDraftKey((k) => k + 1);
+		setComposerStage("editor");
+		setCreatedInvoice(null);
+		setDocumentType(initialInvoice.documentType ?? initialDocumentType);
+		setCorrectsInvoiceId(initialInvoice.correctsInvoiceId);
+		setInvoiceNumber(initialInvoice.invoiceNumber);
+		setIssueDate(initialInvoice.issueDate);
+		setDueDate(initialInvoice.dueDate);
+		setInvoiceSize(initialInvoice.invoiceSize ?? "A4");
+		setDateFormat(initialInvoice.dateFormat ?? "iso");
+		setPaymentTermDays(initialInvoice.paymentTermsDays ?? 14);
+		setCustomerName(initialInvoice.customerName);
+		setCustomerId(initialInvoice.customerId);
+		setCustomerEmail(initialInvoice.compliance?.buyer?.email ?? "");
+		setCustomerPoNumber(initialInvoice.customerPoNumber ?? "");
+		setCurrency(normalizeCurrency(initialInvoice.currency));
+		setLogoUrl(initialInvoice.logoUrl ?? "");
+		setTemplateName(normalizeTemplateName(initialInvoice.template));
+		setTopBlock(initialInvoice.topBlock ?? null);
+		setBottomBlock(initialInvoice.bottomBlock ?? null);
+		setLastCreatedToken(initialInvoice.token || null);
+
+		if (initialInvoice.notes) {
+			setNotes(toEditorDoc(initialInvoice.notes));
+			setShowNoteSection(true);
+		}
+		if (initialInvoice.paymentDetails) {
+			setPaymentDetails(initialInvoice.paymentDetails);
+			setShowPaymentDetailsSection(true);
+		}
+
+		const settings = initialInvoice.templateSettings;
+		if (settings) {
+			setDefaultVatCategory(settings.defaultVatCategory ?? "standard");
+			setIncludeDecimals(settings.includeDecimals ?? true);
+			setIncludeUnits(settings.includeUnits ?? false);
+			setIncludeQr(settings.includeQr ?? false);
+			setIncludeDiscount(settings.includeDiscount ?? false);
+			setDiscount(settings.discount ?? 0);
+			setDiscountMode(settings.discountMode ?? "invoice_after_tax");
+			setTemplateLabels((current) => ({
+				...current,
+				...Object.fromEntries(
+					Object.entries(settings).filter(
+						([, value]) => typeof value === "string",
+					),
+				),
+			}));
+		}
+
+		const invoiceCompliance = initialInvoice.compliance;
+		const nextSellerTaxStatus = (invoiceCompliance?.sellerTaxStatus ??
+			"below_threshold_not_charging_vat") as SellerTaxStatus;
+		const nextSellerTin = invoiceCompliance?.seller?.taxId ?? "";
+		const nextSellerRc = invoiceCompliance?.seller?.rcNumber ?? "";
+		setSellerTaxStatus(nextSellerTaxStatus);
+		setTaxTreatment(
+			invoiceCompliance?.taxTreatment ??
+				defaultTaxTreatmentForSellerTaxStatus(nextSellerTaxStatus),
+		);
+		setWithholdingCategory(invoiceCompliance?.withholding?.category ?? "none");
+		setWithholdingRecipientEntityType(
+			invoiceCompliance?.withholding?.recipientEntityType ?? "corporate",
+		);
+		setWithholdingRecipientResidency(
+			invoiceCompliance?.withholding?.recipientResidency ?? "resident",
+		);
+		setSellerTin(nextSellerTin);
+		setShowSellerTin(Boolean(nextSellerTin));
+		setSellerRcNumber(nextSellerRc);
+		setShowSellerRc(Boolean(nextSellerRc));
+		setSellerProfileType(
+			nextSellerTaxStatus === "vat_registered" || nextSellerTin || nextSellerRc
+				? "business"
+				: "freelancer",
+		);
+		if (invoiceCompliance?.seller?.legalName) {
+			setFromName(invoiceCompliance.seller.legalName);
+		}
+		if (invoiceCompliance?.seller?.email) {
+			setFromEmail(invoiceCompliance.seller.email);
+		}
+
+		const shipment = initialInvoice.shipmentDetails;
+		setShipmentWeight(shipment?.weight ?? "");
+		setShipmentPackageCount(
+			shipment?.packageCount ? String(shipment.packageCount) : "",
+		);
+		setShipmentHsCode(shipment?.hsCode ?? "");
+		setShipmentIncoterms(shipment?.incoterms ?? "");
+		setShipmentPortOfLoading(shipment?.portOfLoading ?? "");
+		setShipmentPortOfDischarge(shipment?.portOfDischarge ?? "");
+		const deposit = initialInvoice.depositRequest;
+		setDepositEnabled(Boolean(deposit));
+		setDepositKind(deposit?.kind ?? "percentage");
+		setDepositValue(deposit ? String(deposit.value) : "50");
+		setDepositDueDate(deposit?.dueDate ?? "");
+
+		setLineItems(
+			initialInvoice.lineItems.map((item) => ({
+				id: item.id,
+				name: item.name,
+				quantity: clampQuantity(item.quantity),
+				price: Math.max(0, item.price),
+				productId: item.productId,
+				unit: item.unit,
+				vatCategory: item.vatCategory,
+				classificationCode: item.classificationCode,
+				discount: item.discount,
+			})),
+		);
+		setPriceDrafts({});
+		setQuantityDrafts({});
+
+		// Point autosave/Save draft at the existing row so persistence UPDATES
+		// it instead of creating a second invoice.
+		autosaveDraftIdRef.current = initialInvoice.id;
+		autosaveTokenRef.current =
+			initialInvoice.token || `pub-${crypto.randomUUID()}`;
+		prefillAutosaveAlignRef.current = true;
+	}, [initialInvoice, initialDocumentType]);
 
 	const sellerTinForSubmission =
 		showSellerTin && sellerTin.trim() ? sellerTin.trim() : "";
@@ -1632,6 +1788,37 @@ export function CreateInvoicePanel({
 		});
 	};
 
+	const saveEdits = async () => {
+		if (submitting) return;
+		setSubmitting(true);
+		try {
+			const saved = await persistAutosaveDraft({ force: true });
+			if (saved) {
+				toast({
+					title: "Changes saved",
+					description: "Your edits to this draft invoice were saved.",
+					variant: "success",
+				});
+				onSaved?.(autosaveDraftIdRef.current ?? initialInvoice?.id ?? "");
+				return;
+			}
+			if (autosaveInFlightRef.current || autosavePendingRef.current) {
+				toast({
+					title: "Saving changes",
+					description: "Your latest changes are still being saved.",
+				});
+				return;
+			}
+			toast({
+				title: "Could not save changes",
+				description: "Check your connection and try again.",
+				variant: "error",
+			});
+		} finally {
+			setSubmitting(false);
+		}
+	};
+
 	autosaveNowRef.current = () => {
 		void persistAutosaveDraft();
 	};
@@ -1643,6 +1830,17 @@ export function CreateInvoicePanel({
 			!tinIsValid ||
 			!rcIsValid
 		) {
+			return;
+		}
+
+		// First autosave pass after an edit-mode prefill: align the saved
+		// signature with the prefilled content instead of writing a no-op
+		// update just because the editor was opened. The re-render settles the
+		// status pill; the effect does not re-run (its deps are unchanged).
+		if (prefillAutosaveAlignRef.current) {
+			prefillAutosaveAlignRef.current = false;
+			autosaveSignatureRef.current = autosaveSignature;
+			forceAutosaveAlign((tick) => tick + 1);
 			return;
 		}
 
@@ -2656,7 +2854,7 @@ export function CreateInvoicePanel({
 					>
 						<div className="@container flex min-h-0 flex-1 flex-col">
 							<div className="invoice-paper-controls @container flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-5 pb-16 pt-5 @sm:px-6 @md:px-8 @md:pt-7 @lg:px-10">
-								{!isSheetMode ? (
+								{!isSheetMode && !isEditing ? (
 									<ol
 										aria-label="Create your first invoice in three steps"
 										className="mb-5 grid gap-x-4 gap-y-3 border-b border-rule pb-5 text-[12px] text-ink-2 sm:grid-cols-2 lg:grid-cols-3"
@@ -4367,104 +4565,124 @@ export function CreateInvoicePanel({
 										<ExternalLink className="h-4 w-4" />
 									</Button>
 
-									<Button
-										type="button"
-										variant="ghost"
-										onClick={() => void saveDraft()}
-										disabled={!canSaveDraft}
-										data-testid="invoice-save-draft"
-										className={footerGhostButtonClass}
-										title="Save this invoice as a draft without issuing it"
-									>
-										Save draft
-									</Button>
+									{isEditing ? (
+										<Button
+											type="button"
+											variant="ghost"
+											onClick={() => void saveEdits()}
+											disabled={submitting}
+											data-testid="invoice-save-changes"
+											className="inline-flex h-10 items-center rounded-md border border-brand bg-brand-hi px-5 text-[13px] font-medium text-brand-ink transition-[background-color,border-color,color] duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] hover:brightness-90 disabled:border-rule disabled:bg-rule disabled:text-ink-3"
+											title="Save your changes to this draft invoice"
+										>
+											{submitting ? "Saving..." : "Save changes"}
+										</Button>
+									) : (
+										<>
+											<Button
+												type="button"
+												variant="ghost"
+												onClick={() => void saveDraft()}
+												disabled={!canSaveDraft}
+												data-testid="invoice-save-draft"
+												className={footerGhostButtonClass}
+												title="Save this invoice as a draft without issuing it"
+											>
+												Save draft
+											</Button>
 
-									<TooltipProvider>
-										<Tooltip>
-											<TooltipTrigger asChild>
-												<div
-													className="flex overflow-hidden rounded-md border border-brand"
-													tabIndex={!canIssue ? 0 : undefined}
-													aria-label={!canIssue ? submitBlockerText : undefined}
-												>
-													<button
-														type="button"
-														aria-disabled={!canIssue}
-														data-tour="invoice-preview"
-														onClick={() =>
-															canIssue ? openPreview() : focusSubmitBlocker()
-														}
-														className={cn(
-															"inline-flex h-10 items-center bg-brand-hi px-5 text-[13px] font-medium text-brand-ink transition-[background-color,border-color,color] duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] hover:brightness-90 aria-disabled:cursor-not-allowed aria-disabled:bg-rule aria-disabled:text-ink-3",
-														)}
-													>
-														{submitting ? "Working..." : "Preview invoice"}
-													</button>
-													<DropdownMenu>
-														<DropdownMenuTrigger asChild>
+											<TooltipProvider>
+												<Tooltip>
+													<TooltipTrigger asChild>
+														<div
+															className="flex overflow-hidden rounded-md border border-brand"
+															tabIndex={!canIssue ? 0 : undefined}
+															aria-label={
+																!canIssue ? submitBlockerText : undefined
+															}
+														>
 															<button
 																type="button"
-																disabled={!canIssue}
-																aria-label="Choose invoice delivery action"
-																className="inline-flex h-10 w-10 items-center justify-center border-l border-brand-line bg-brand-hi text-brand-ink transition-[background-color,border-color,color] duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] hover:brightness-90 disabled:bg-rule"
+																aria-disabled={!canIssue}
+																data-tour="invoice-preview"
+																onClick={() =>
+																	canIssue
+																		? openPreview()
+																		: focusSubmitBlocker()
+																}
+																className={cn(
+																	"inline-flex h-10 items-center bg-brand-hi px-5 text-[13px] font-medium text-brand-ink transition-[background-color,border-color,color] duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] hover:brightness-90 aria-disabled:cursor-not-allowed aria-disabled:bg-rule aria-disabled:text-ink-3",
+																)}
 															>
-																<ChevronDown className="h-4 w-4" />
+																{submitting ? "Working..." : "Preview invoice"}
 															</button>
-														</DropdownMenuTrigger>
-														<DropdownMenuContent
-															side="top"
-															align="end"
-															className="w-64 border-rule bg-paper p-2"
-														>
-															{(
-																[
-																	["create", "Issue invoice"],
-																	["create_and_send", "Send"],
-																	["scheduled", "Schedule"],
-																] as const
-															).map(([value, label]) => (
-																<DropdownMenuItem
-																	key={value}
-																	onClick={() => setDeliveryType(value)}
-																>
-																	{label}
-																</DropdownMenuItem>
-															))}
-															{deliveryType === "scheduled" ? (
-																<div className="space-y-1 border-t border-rule px-2 pt-2">
-																	<label
-																		htmlFor="invoice-scheduled-at"
-																		className="text-xs text-ink-3"
+															<DropdownMenu>
+																<DropdownMenuTrigger asChild>
+																	<button
+																		type="button"
+																		disabled={!canIssue}
+																		aria-label="Choose invoice delivery action"
+																		className="inline-flex h-10 w-10 items-center justify-center border-l border-brand-line bg-brand-hi text-brand-ink transition-[background-color,border-color,color] duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] hover:brightness-90 disabled:bg-rule"
 																	>
-																		Send at
-																	</label>
-																	<Input
-																		id="invoice-scheduled-at"
-																		type="datetime-local"
-																		min={new Date(Date.now() + 60_000)
-																			.toISOString()
-																			.slice(0, 16)}
-																		value={scheduledAt}
-																		onChange={(event) =>
-																			setScheduledAt(event.target.value)
-																		}
-																	/>
-																</div>
-															) : null}
-														</DropdownMenuContent>
-													</DropdownMenu>
-												</div>
-											</TooltipTrigger>
-											{!canIssue && submitBlockerText ? (
-												<TooltipContent
-													side="top"
-													className="border-rule bg-paper text-ink"
-												>
-													{submitBlockerText}
-												</TooltipContent>
-											) : null}
-										</Tooltip>
-									</TooltipProvider>
+																		<ChevronDown className="h-4 w-4" />
+																	</button>
+																</DropdownMenuTrigger>
+																<DropdownMenuContent
+																	side="top"
+																	align="end"
+																	className="w-64 border-rule bg-paper p-2"
+																>
+																	{(
+																		[
+																			["create", "Issue invoice"],
+																			["create_and_send", "Send"],
+																			["scheduled", "Schedule"],
+																		] as const
+																	).map(([value, label]) => (
+																		<DropdownMenuItem
+																			key={value}
+																			onClick={() => setDeliveryType(value)}
+																		>
+																			{label}
+																		</DropdownMenuItem>
+																	))}
+																	{deliveryType === "scheduled" ? (
+																		<div className="space-y-1 border-t border-rule px-2 pt-2">
+																			<label
+																				htmlFor="invoice-scheduled-at"
+																				className="text-xs text-ink-3"
+																			>
+																				Send at
+																			</label>
+																			<Input
+																				id="invoice-scheduled-at"
+																				type="datetime-local"
+																				min={new Date(Date.now() + 60_000)
+																					.toISOString()
+																					.slice(0, 16)}
+																				value={scheduledAt}
+																				onChange={(event) =>
+																					setScheduledAt(event.target.value)
+																				}
+																			/>
+																		</div>
+																	) : null}
+																</DropdownMenuContent>
+															</DropdownMenu>
+														</div>
+													</TooltipTrigger>
+													{!canIssue && submitBlockerText ? (
+														<TooltipContent
+															side="top"
+															className="border-rule bg-paper text-ink"
+														>
+															{submitBlockerText}
+														</TooltipContent>
+													) : null}
+												</Tooltip>
+											</TooltipProvider>
+										</>
+									)}
 								</div>
 							</div>
 						</div>

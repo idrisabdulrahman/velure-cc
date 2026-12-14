@@ -58,4 +58,16 @@ describe("invoice workbench UI contract", () => {
 		expect(panelSource).toContain('className="min-h-[52px] shrink-0"');
 		expect(panelSource).not.toContain("max-h-[250px] overflow-y-auto");
 	});
+
+	it("routes draft editing from the details sheet to the full composer", () => {
+		// The details sheet still owns the issued surface, but a draft hands off
+		// to the composer through the same "Edit invoice" surface the row action
+		// uses. This keeps one editor for drafts instead of a second inline form.
+		expect(listSource).toContain("onEditDraft={openInvoiceComposer}");
+		const composer = listSource.slice(
+			listSource.indexOf("const openInvoiceComposer"),
+			listSource.indexOf("const closeActiveInvoice"),
+		);
+		expect(composer).toContain('setInvoiceSurface("edit")');
+	});
 });

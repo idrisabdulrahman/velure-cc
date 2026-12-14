@@ -140,7 +140,12 @@ const TABLES: TableSpec[] = [
 		anchor: "workspace",
 		marker: "provider_payment_id",
 	},
-	{ table: "payment_charges", anchor: "workspace", marker: "account_name" },
+	{
+		table: "payment_charges",
+		anchor: "workspace",
+		marker: "account_name",
+		serverOnly: true,
+	},
 	{ table: "payment_claims", anchor: "workspace", marker: "claim_reference" },
 	{ table: "expenses", anchor: "workspace", marker: "note" },
 	{
@@ -263,15 +268,9 @@ async function seedRow(
 			amount: 1000,
 			currency: "NGN",
 		},
-		payment_charges: {
-			...base,
-			invoice_id: seeded.get("invoices")?.id,
-			reference: `wp3-charge-${suffix}`,
-			status: "pending",
-			amount: 1000,
-			currency: "NGN",
-			expires_at: "2026-10-02T00:00:00Z",
-		},
+		// Server-only: INSERT is service_role-only (Bachs webhook path), so this
+		// cannot be seeded through the browser and the probe asserts refusal.
+		payment_charges: {},
 		payment_claims: {
 			...base,
 			invoice_id: seeded.get("invoices")?.id,

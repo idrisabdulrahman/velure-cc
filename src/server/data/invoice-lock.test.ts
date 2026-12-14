@@ -365,6 +365,39 @@ describe("drafts stay editable", () => {
 		expect(blocked).toHaveLength(0);
 	});
 
+	it("preserves internal notes, payment link/provider, reminder and lifecycle on update", async () => {
+		const { client, tables } = createFakeSupabase(
+			seed({
+				invoices: [
+					issuedRow() as never,
+					invoiceRow(DRAFT, {
+						internal_notes: "keep me",
+						payment_link: "https://pay.example/x",
+						payment_provider: "bachs",
+						lifecycle: { pipelineStage: "won" },
+						reminder: { stage: "before_due", paused: true, enabled: true },
+					}) as never,
+				],
+			}),
+		);
+		// The composer carries none of these fields. Omitting them must not
+		// clear the stored row — editing a pipeline/import draft otherwise
+		// wiped its internal notes, payment link and reminder state.
+		await autosaveDraft(client, USER, {
+			...invoiceInput,
+			id: DRAFT,
+			customerName: "Edited",
+		});
+		expect(row(tables, DRAFT)?.customer_name).toBe("Edited");
+		expect(row(tables, DRAFT)?.internal_notes).toBe("keep me");
+		expect(row(tables, DRAFT)?.payment_link).toBe("https://pay.example/x");
+		expect(row(tables, DRAFT)?.payment_provider).toBe("bachs");
+		expect(row(tables, DRAFT)?.lifecycle).toMatchObject({
+			pipelineStage: "won",
+		});
+		expect(row(tables, DRAFT)?.reminder).toMatchObject({ paused: true });
+	});
+
 	it("hard deletes an untouched draft and logs the delete", async () => {
 		const { client, tables } = createFakeSupabase(seed());
 		await remove(client, USER, DRAFT);

@@ -316,7 +316,7 @@ test.describe("dashboard shell", () => {
 		expect(errors, JSON.stringify(errors)).toEqual([]);
 	});
 
-	test("theme toggle flips the theme, persists to velure.theme and survives reload", async ({
+	test("theme toggle flips the theme, persists to invoicly.theme and survives reload", async ({
 		page,
 	}) => {
 		const errors = collectPageErrors(page);
@@ -329,7 +329,7 @@ test.describe("dashboard shell", () => {
 
 		const readState = () =>
 			page.evaluate(() => ({
-				stored: window.localStorage.getItem("velure.theme"),
+				stored: window.localStorage.getItem("invoicly.theme"),
 				htmlClass: document.documentElement.className,
 			}));
 
@@ -367,7 +367,7 @@ test.describe("dashboard shell", () => {
 		expect(errors, JSON.stringify(errors)).toEqual([]);
 	});
 
-	test("text-size toggle cycles, persists to velure.textSize and survives reload", async ({
+	test("text-size toggle cycles, persists to invoicly.textSize and survives reload", async ({
 		page,
 	}) => {
 		const errors = collectPageErrors(page);
@@ -378,7 +378,7 @@ test.describe("dashboard shell", () => {
 
 		const readState = () =>
 			page.evaluate(() => ({
-				stored: window.localStorage.getItem("velure.textSize"),
+				stored: window.localStorage.getItem("invoicly.textSize"),
 				htmlClass: document.documentElement.className,
 			}));
 

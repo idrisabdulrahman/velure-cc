@@ -76,17 +76,27 @@ async function mintFor(userId: string) {
 		.sign(await importJWK({ ...jwk, key_ops: ["sign"] }, "ES256"));
 }
 
-/** PostgREST exactly as the browser's supabase-js client calls it. */
+/**
+ * PostgREST exactly as the browser's supabase-js client calls it.
+ *
+ * The project's publishable and secret keys are opaque (`sb_…`), not JWTs, so
+ * they belong in the `apikey` header only. `Authorization: Bearer` is reserved
+ * for real minted user JWTs; an opaque key there makes PostgREST reject the
+ * request with PGRST301 ("Expected 3 parts in JWT; got 1"). Service-role calls
+ * authenticate as service_role via `apikey`, so they send no bearer.
+ */
 async function rest(
 	method: string,
 	path: string,
 	options: { token?: string | null; body?: unknown; prefer?: string } = {},
 ) {
+	const isService = options.token === SERVICE_KEY;
 	const headers: Record<string, string> = {
-		apikey: ANON_KEY,
+		apikey: isService ? SERVICE_KEY : ANON_KEY,
 		prefer: options.prefer ?? "return=representation",
 	};
-	if (options.token) headers.authorization = `Bearer ${options.token}`;
+	if (options.token && !isService)
+		headers.authorization = `Bearer ${options.token}`;
 	if (options.body !== undefined) headers["content-type"] = "application/json";
 	const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
 		method,
@@ -249,13 +259,15 @@ gate("account write guard (live)", () => {
 	it("judges UPDATE on the existing row, not the payload", async () => {
 		// Seed a real row in the expired workspace with service_role, then try
 		// to edit it as the (expired) owner.
-		const seeded = await admin("POST", "clients?select=id", {
-			body: scratchClient({
+		const seeded = await admin(
+			"POST",
+			"clients?select=id",
+			scratchClient({
 				workspace_id: workspaceExpired,
 				owner_id: EXPIRED,
 				name: "Ent guard seeded",
 			}),
-		});
+		);
 		expect(seeded.status, seeded.text).toBe(201);
 		const id = (rows(seeded.body)[0] as { id: string }).id;
 
@@ -284,13 +296,15 @@ gate("account write guard (live)", () => {
 	});
 
 	it("refuses an expired owner's DELETE of an existing row", async () => {
-		const seeded = await admin("POST", "clients?select=id", {
-			body: scratchClient({
+		const seeded = await admin(
+			"POST",
+			"clients?select=id",
+			scratchClient({
 				workspace_id: workspaceExpired,
 				owner_id: EXPIRED,
 				name: "Ent guard delete",
 			}),
-		});
+		);
 		expect(seeded.status, seeded.text).toBe(201);
 		const id = (rows(seeded.body)[0] as { id: string }).id;
 
@@ -319,12 +333,14 @@ gate("account write guard (live)", () => {
 	});
 
 	it("never gates service_role writes", async () => {
-		const write = await admin("POST", "clients?select=id", {
-			body: scratchClient({
+		const write = await admin(
+			"POST",
+			"clients?select=id",
+			scratchClient({
 				workspace_id: workspaceExpired,
 				owner_id: EXPIRED,
 			}),
-		});
+		);
 		expect(write.status, write.text).toBe(201);
 		const id = (rows(write.body)[0] as { id: string }).id;
 		await admin("DELETE", `clients?id=eq.${id}`);

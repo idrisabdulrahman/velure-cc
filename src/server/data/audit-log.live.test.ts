@@ -73,17 +73,26 @@ async function mintFor(userId: string) {
 		.sign(await importJWK({ ...jwk, key_ops: ["sign"] }, "ES256"));
 }
 
-/** PostgREST exactly as the browser's supabase-js client calls it. */
+/**
+ * PostgREST exactly as the browser's supabase-js client calls it.
+ *
+ * The publishable and secret keys are opaque (`sb_…`), not JWTs, so they go in
+ * the `apikey` header only. `Authorization: Bearer` is reserved for real minted
+ * user JWTs; an opaque key there makes PostgREST reject the request with
+ * PGRST301 ("Expected 3 parts in JWT; got 1").
+ */
 async function rest(
 	method: string,
 	path: string,
 	options: { token?: string | null; body?: unknown } = {},
 ) {
+	const isService = options.token === serviceKey;
 	const headers: Record<string, string> = {
-		apikey: options.token === serviceKey ? serviceKey : ANON_KEY,
+		apikey: isService ? serviceKey : ANON_KEY,
 		prefer: "return=representation",
 	};
-	if (options.token) headers.authorization = `Bearer ${options.token}`;
+	if (options.token && !isService)
+		headers.authorization = `Bearer ${options.token}`;
 	if (options.body !== undefined) headers["content-type"] = "application/json";
 	const res = await fetch(`${API}/rest/v1/${path}`, {
 		method,

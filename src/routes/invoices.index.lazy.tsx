@@ -75,6 +75,7 @@ import {
 import { toast } from "#/components/ui/use-toast";
 import { duplicateInvoiceNumberSet } from "#/features/invoices/cleanup";
 import { CreateInvoiceSheet } from "#/features/invoices/components/create-invoice-sheet";
+import { EditInvoiceDialog } from "#/features/invoices/components/edit-invoice-dialog";
 import { InvoiceDetailsSheet } from "#/features/invoices/components/invoice-details-sheet";
 import {
 	formatCompactMoney,
@@ -105,6 +106,7 @@ import { useUnifiedAuth } from "#/lib/auth-hook";
 import { assertImportFileSize } from "#/lib/import-limits";
 import { useSupabaseSession } from "#/lib/supabase-session";
 import { useCanWrite } from "#/lib/use-entitlement";
+import { isInvoiceIssued } from "#/server/data/invoice-numbering";
 import {
 	bulkDeleteOrArchive,
 	convertProformaToInvoice,
@@ -304,6 +306,12 @@ function InvoicesIndex() {
 
 	const [activeInvoiceId, setActiveInvoiceId] = useState<Id<"invoices"> | null>(
 		null,
+	);
+	// Which surface the active invoice opens in: the details sheet (default and
+	// headline click) or the full composer (drafts, from the "Edit invoice" row
+	// action). Issued invoices always fall back to the details sheet.
+	const [invoiceSurface, setInvoiceSurface] = useState<"details" | "edit">(
+		"details",
 	);
 	const [createOpen, setCreateOpen] = useState(false);
 	const [createDocumentType, setCreateDocumentType] = useState<
@@ -826,6 +834,37 @@ function InvoicesIndex() {
 	].filter(Boolean).length;
 	const hasActiveFilters = activeFilterCount > 0;
 
+	const openInvoiceDetails = (id: Id<"invoices">) => {
+		setInvoiceSurface("details");
+		setActiveInvoiceId(id);
+	};
+
+	const openInvoiceComposer = (id: Id<"invoices">) => {
+		setInvoiceSurface("edit");
+		setActiveInvoiceId(id);
+	};
+
+	const closeActiveInvoice = () => {
+		setActiveInvoiceId(null);
+		setInvoiceSurface("details");
+	};
+
+	// A draft opens the composer; an issued invoice keeps the details sheet
+	// (correction + version history) even if "Edit invoice" was the trigger.
+	const activeInvoiceIssued = Boolean(
+		activeInvoice && isInvoiceIssued(activeInvoice),
+	);
+	const openComposerEdit =
+		activeInvoiceId !== null &&
+		canMutate &&
+		invoiceSurface === "edit" &&
+		Boolean(activeInvoice) &&
+		!activeInvoiceIssued;
+	const openDetailsSheet =
+		activeInvoiceId !== null &&
+		canMutate &&
+		(invoiceSurface === "details" || activeInvoiceIssued);
+
 	const openNewInvoiceSheet = () => {
 		startTransition(() => {
 			setImportedDraft(null);
@@ -843,7 +882,7 @@ function InvoicesIndex() {
 					type="button"
 					onClick={() => {
 						if (canMutate) {
-							setActiveInvoiceId(invoice.id as Id<"invoices">);
+							openInvoiceDetails(invoice.id as Id<"invoices">);
 							return;
 						}
 						// WP-E: viewers get the public read-only view instead of
@@ -985,7 +1024,7 @@ function InvoicesIndex() {
 			>
 				{canMutate ? (
 					<DropdownMenuItem
-						onClick={() => setActiveInvoiceId(invoice.id as Id<"invoices">)}
+						onClick={() => openInvoiceComposer(invoice.id as Id<"invoices">)}
 						className="focus:bg-brand-soft"
 					>
 						<FileEdit className="mr-2 h-4 w-4" />
@@ -1739,11 +1778,12 @@ function InvoicesIndex() {
 			)}
 
 			<InvoiceDetailsSheet
-				open={activeInvoiceId !== null && canMutate}
+				open={openDetailsSheet}
 				onOpenChange={(open) => {
-					if (!open) setActiveInvoiceId(null);
+					if (!open) closeActiveInvoice();
 				}}
 				invoice={activeInvoice as InvoiceRecord | null | undefined}
+				onEditDraft={openInvoiceComposer}
 				onSave={async (invoice) => {
 					const saveable = toInvoiceSaveInput(invoice);
 					const { client, userId } = requireSupabase();
@@ -1792,6 +1832,20 @@ function InvoicesIndex() {
 				initialDraft={importedDraft}
 				initialDocumentType={createDocumentType}
 				onCreated={() => setImportedDraft(null)}
+			/>
+
+			<EditInvoiceDialog
+				open={openComposerEdit}
+				invoice={activeInvoice as InvoiceRecord | null | undefined}
+				onOpenChange={(open) => {
+					if (!open) closeActiveInvoice();
+				}}
+				onSaved={() => {
+					void queryClient.invalidateQueries({
+						queryKey: ["supabase-invoices"],
+					});
+					closeActiveInvoice();
+				}}
 			/>
 
 			<AlertDialog

@@ -34,8 +34,8 @@ vi.mock("#/server/data/workspaces", () => ({
 vi.mock("#/server/data/invoices", () => ({
 	cancelSchedule: vi.fn(),
 	reschedule: vi.fn(),
-	// M3b: the correction components import these; the sheet test never renders
-	// them (a draft is not issued), but the module mock must still expose them.
+	// M3b: the correction components import these; the issued test renders them,
+	// but the draft test never does — the module mock must still expose them.
 	correctInvoice: vi.fn(),
 	listInvoiceVersions: vi.fn(),
 	remove: vi.fn(),
@@ -43,7 +43,7 @@ vi.mock("#/server/data/invoices", () => ({
 
 import { InvoiceDetailsSheet } from "./invoice-details-sheet";
 
-const invoice: InvoiceRecord = {
+const draftInvoice: InvoiceRecord = {
 	id: "inv_1",
 	token: "tok_1",
 	invoiceNumber: "INV-0001",
@@ -67,7 +67,17 @@ const invoice: InvoiceRecord = {
 	updatedAt: Date.UTC(2026, 0, 1),
 };
 
-async function renderSheet() {
+const issuedInvoice: InvoiceRecord = {
+	...draftInvoice,
+	status: "unpaid",
+	lifecycle: { sentAt: Date.UTC(2026, 0, 2) },
+	version: 1,
+};
+
+async function renderSheet(
+	invoice: InvoiceRecord = draftInvoice,
+	onEditDraft?: (invoiceId: string) => void,
+) {
 	const container = document.createElement("div");
 	document.body.append(container);
 	const root = createRoot(container);
@@ -79,6 +89,7 @@ async function renderSheet() {
 					onOpenChange={() => undefined}
 					invoice={invoice}
 					onSave={() => undefined}
+					onEditDraft={onEditDraft}
 				/>
 			</QueryClientProvider>,
 		);
@@ -110,8 +121,59 @@ describe("invoice details sheet label association", () => {
 		await act(async () => root.unmount());
 	});
 
-	it("gives each date picker a unique input id", async () => {
+	it("points the download control at the PDF endpoint, not the no-op page param", async () => {
 		const { root } = await renderSheet();
+
+		// The control is labelled "Download invoice PDF", so it must actually
+		// download. The public page ignores `?download=1`; the real attachment
+		// lives at this endpoint (the public page uses the same URL).
+		const link = document.querySelector<HTMLAnchorElement>(
+			'a[aria-label="Download invoice PDF"]',
+		);
+		expect(link).not.toBeNull();
+		expect(link?.getAttribute("href")).toBe(
+			`/api/invoice/download/${encodeURIComponent(draftInvoice.token)}`,
+		);
+		expect(link?.getAttribute("href")).not.toContain("?download=1");
+
+		await act(async () => root.unmount());
+	});
+});
+
+describe("invoice details sheet draft surface", () => {
+	it("renders the draft read-only and hands editing to the composer", async () => {
+		const onEditDraft = vi.fn();
+		const { root } = await renderSheet(draftInvoice, onEditDraft);
+
+		const text = document.body.textContent ?? "";
+		// The document is read back…
+		expect(text).toContain("INV-0001");
+		expect(text).toContain("Acme Ltd");
+		expect(text).toContain("Consulting");
+		expect(text).toContain("Nigeria compliance");
+		expect(text).toContain("Line items");
+
+		// …with no inline document editor or old footer.
+		expect(document.querySelector("input.pr-9")).toBeNull();
+		expect(text).not.toContain("Save invoice");
+		expect(text).not.toContain("Add line item");
+		expect(text).not.toContain("Review compliance settings");
+
+		// A single action opens the full composer for this draft.
+		const edit = [...document.querySelectorAll("button")].find(
+			(button) => button.textContent?.trim() === "Edit invoice",
+		);
+		expect(edit).toBeTruthy();
+		await act(async () => edit?.click());
+		expect(onEditDraft).toHaveBeenCalledWith("inv_1");
+
+		await act(async () => root.unmount());
+	});
+});
+
+describe("invoice details sheet issued surface", () => {
+	it("gives each date picker on the issued editor a unique input id", async () => {
+		const { root } = await renderSheet(issuedInvoice);
 
 		const dateInputs = [
 			...document.querySelectorAll<HTMLInputElement>("input.pr-9"),
@@ -135,24 +197,6 @@ describe("invoice details sheet label association", () => {
 			expect(input?.className).toContain("pr-9");
 		}
 		expect(new Set(labeledInputs.map((input) => input?.id)).size).toBe(2);
-
-		await act(async () => root.unmount());
-	});
-
-	it("points the download control at the PDF endpoint, not the no-op page param", async () => {
-		const { root } = await renderSheet();
-
-		// The control is labelled "Download invoice PDF", so it must actually
-		// download. The public page ignores `?download=1`; the real attachment
-		// lives at this endpoint (the public page uses the same URL).
-		const link = document.querySelector<HTMLAnchorElement>(
-			'a[aria-label="Download invoice PDF"]',
-		);
-		expect(link).not.toBeNull();
-		expect(link?.getAttribute("href")).toBe(
-			`/api/invoice/download/${encodeURIComponent(invoice.token)}`,
-		);
-		expect(link?.getAttribute("href")).not.toContain("?download=1");
 
 		await act(async () => root.unmount());
 	});

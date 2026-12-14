@@ -2431,18 +2431,23 @@ export async function autosaveDraft(
 		paymentAmount: 0,
 		deliveredAt: undefined,
 		paymentDetails: args.paymentDetails,
-		paymentLink: args.paymentLink,
-		paymentProvider: args.paymentProvider,
+		// On UPDATE the composer is the only caller of this path and it carries
+		// no payment-link / internal-note / reminder / sync / lifecycle state,
+		// so an omitted arg must PRESERVE the stored row instead of nulling it
+		// (a pipeline draft loses its internal notes and payment link
+		// otherwise). `current` is null on INSERT, so defaults apply unchanged.
+		paymentLink: args.paymentLink ?? current?.paymentLink,
+		paymentProvider: args.paymentProvider ?? current?.paymentProvider,
 		notes: args.notes,
-		internalNotes: args.internalNotes,
+		internalNotes: args.internalNotes ?? current?.internalNotes,
 		lineItems,
 		compliance: normalizedCompliance,
 		fiscalization: current?.fiscalization ?? {
 			status: "not_configured",
 		},
-		reminder: args.reminder ?? defaultReminder(),
-		sync: args.sync ?? defaultSync(),
-		lifecycle: {},
+		reminder: args.reminder ?? current?.reminder ?? defaultReminder(),
+		sync: args.sync ?? current?.sync ?? defaultSync(),
+		lifecycle: current?.lifecycle ?? {},
 		createdAt: now,
 		updatedAt: now,
 	};
