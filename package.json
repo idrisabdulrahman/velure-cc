@@ -21,7 +21,7 @@
     "guard:identity-continuity": "node scripts/bridge-proof/identity-continuity.mjs",
     "test:a11-removal": "node scripts/verify-a11-removal.mjs",
     "hooks:install": "git config core.hooksPath .githooks",
-    "hooks:pre-commit": "biome check --staged && pnpm typecheck && pnpm test",
+    "hooks:pre-commit": "biome check --staged --no-errors-on-unmatched && pnpm typecheck && pnpm test",
     "hooks:pre-push": "pnpm build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
