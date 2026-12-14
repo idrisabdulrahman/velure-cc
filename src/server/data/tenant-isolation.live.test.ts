@@ -293,7 +293,11 @@ async function seedRow(
 			frequency: "monthly",
 			interval: 1,
 			start_date: "2026-10-01",
-			next_run_date: "2026-11-01",
+			// Far future on purpose: the recurring sweep selects schedules with
+			// `next_run_date <= today`, and mutates `next_run_date`/`updated_at`
+			// when it runs one. A due date would race this isolation check on
+			// every scheduler tick (observed live).
+			next_run_date: "2099-01-01",
 			auto_send: false,
 			customer_name: `WP3 Customer ${suffix}`,
 			currency: "NGN",
