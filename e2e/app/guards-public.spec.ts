@@ -38,7 +38,7 @@ const PROTECTED_ROUTES = [
 const MARKETING_ROUTES = [
 	{ path: "/", heading: /Send the bill/i },
 	{ path: "/features", heading: /Invoice operations without spreadsheet debt/i },
-	{ path: "/pricing", heading: /Naira pricing for serious billing work/i },
+	{ path: "/pricing", heading: /Try Invoicly free, then pick a plan/i },
 	{ path: "/privacy", heading: /Privacy policy/i },
 	{ path: "/terms", heading: /Terms/i },
 ] as const;
@@ -186,9 +186,10 @@ test.describe("guards and redirects", () => {
 		const { ctx, page } = await openSignedOut(browser);
 
 		try {
+			// /compliance and /security used to redirect to the landing page
+			// anchors; they are now real marketing pages, so only the
+			// /solutions aliases still redirect.
 			const cases = [
-				{ from: "/compliance", to: "/", hash: "#compliance" },
-				{ from: "/security", to: "/", hash: "#security" },
 				{ from: "/solutions/enterprise", to: "/features", hash: "" },
 				{ from: "/solutions/small-business", to: "/features", hash: "" },
 			] as const;
@@ -343,31 +344,38 @@ test.describe("API authorization without a session", () => {
 			storageState: SIGNED_OUT_STORAGE,
 		});
 		try {
+			// Each endpoint lists the statuses that count as "refused". The mock
+			// e-invoicing surface is gated off by default (EINVOICING_ENABLED),
+			// so it answers 404 before its auth check; when enabled it must still
+			// refuse a session-less caller with 401/403.
 			const endpoints = [
-				"/api/workspace/members",
-				"/api/invoice/submission/00000000-0000-0000-0000-000000000000",
+				{ path: "/api/workspace/members", refusedWith: [401, 403] },
+				{
+					path: "/api/invoice/submission/00000000-0000-0000-0000-000000000000",
+					refusedWith: [401, 403, 404],
+				},
 			] as const;
 
 			for (const endpoint of endpoints) {
-				const res = await ctx.request.get(endpoint);
+				const res = await ctx.request.get(endpoint.path);
 				expect(
-					[401, 403],
-					`${endpoint}: should be refused without a session`,
+					endpoint.refusedWith,
+					`${endpoint.path}: should be refused without a session`,
 				).toContain(res.status());
 
 				const body = await res.text();
-				expect(body, `${endpoint}: must not leak member data`).not.toContain(
+				expect(body, `${endpoint.path}: must not leak member data`).not.toContain(
 					"members",
 				);
-				expect(body, `${endpoint}: must not leak a member email`).not.toContain(
+				expect(body, `${endpoint.path}: must not leak a member email`).not.toContain(
 					"@",
 				);
 
 				const parsed = JSON.parse(body) as { ok?: unknown; error?: unknown };
-				expect(parsed.ok, `${endpoint}: ok must not be true`).not.toBe(true);
+				expect(parsed.ok, `${endpoint.path}: ok must not be true`).not.toBe(true);
 				expect(
 					typeof parsed.error,
-					`${endpoint}: should explain the refusal`,
+					`${endpoint.path}: should explain the refusal`,
 				).toBe("string");
 			}
 		} finally {

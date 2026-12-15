@@ -1249,51 +1249,50 @@ function InvoicesIndex() {
 		</>
 	);
 
-	// A brand-new workspace can have default filters applied on load; "no
-	// results" must not be shown as a search miss when there is nothing to
-	// search yet. Only treat it as "no match" when invoices actually exist.
-	const hasAnyInvoices = selectedCurrencySummary.totalCount > 0;
-	const invoiceEmptyState =
-		hasActiveFilters && hasAnyInvoices ? (
-			<EmptyState
-				icon={<Search className="h-4 w-4" />}
-				title="No invoices match"
-				copy="Try another status or clear the search."
-				action={
+	// With any filter or search active, an empty result reads as "no match"
+	// rather than the first-run "no invoices yet" state. Keying on the filter
+	// state (not the filtered row count) is what makes the no-match branch
+	// reachable on a ledger that does have invoices.
+	const invoiceEmptyState = hasActiveFilters ? (
+		<EmptyState
+			icon={<Search className="h-4 w-4" />}
+			title="No invoices match"
+			copy="Try another status or clear the search."
+			action={
+				<Button
+					type="button"
+					variant="outline"
+					size="sm"
+					onClick={clearFilters}
+				>
+					Clear search and filters
+				</Button>
+			}
+		/>
+	) : (
+		<EmptyState
+			icon={<ReceiptText className="h-4 w-4" />}
+			title="No invoices yet."
+			copy={
+				canMutate
+					? "Create an invoice, add a client email, then share the public invoice link."
+					: "No invoices have been created in this workspace yet."
+			}
+			action={
+				canMutate ? (
 					<Button
 						type="button"
-						variant="outline"
 						size="sm"
-						onClick={clearFilters}
+						data-tour="new-invoice"
+						onClick={openNewInvoiceSheet}
+						className="h-9 rounded-md bg-brand-hi px-3 text-sm font-medium text-brand-ink hover:brightness-90"
 					>
-						Clear search and filters
+						New invoice
 					</Button>
-				}
-			/>
-		) : (
-			<EmptyState
-				icon={<ReceiptText className="h-4 w-4" />}
-				title="No invoices yet."
-				copy={
-					canMutate
-						? "Create an invoice, add a client email, then share the public invoice link."
-						: "No invoices have been created in this workspace yet."
-				}
-				action={
-					canMutate ? (
-						<Button
-							type="button"
-							size="sm"
-							data-tour="new-invoice"
-							onClick={openNewInvoiceSheet}
-							className="h-9 rounded-md bg-brand-hi px-3 text-sm font-medium text-brand-ink hover:brightness-90"
-						>
-							New invoice
-						</Button>
-					) : undefined
-				}
-			/>
-		);
+				) : undefined
+			}
+		/>
+	);
 
 	const copyPublicLink = async (token: string) => {
 		try {
