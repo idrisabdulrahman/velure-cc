@@ -1,10 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Trash2, Upload } from "lucide-react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import {
+	ArrowRight,
+	CheckCircle2,
+	Download,
+	Landmark,
+	Trash2,
+	Upload,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { FormField } from "#/components/redesign/form-field";
 import { Panel } from "#/components/redesign/panel";
+import { SettingsSection } from "#/components/redesign/settings-section";
 import { StatusPill } from "#/components/redesign/status-pill";
+import { Tabs } from "#/components/redesign/tabs";
 import { MembersPanel } from "#/components/settings/members-panel";
 import { PlanPanel } from "#/components/settings/plan-panel";
 import {
@@ -38,6 +47,7 @@ import {
 	validateSupplierProfile,
 } from "#/features/compliance/supplier-profile";
 import { authClient } from "#/lib/auth-client";
+import { TRIAL_INVOICE_CAP } from "#/lib/entitlement";
 import {
 	LOGO_ACCEPT_ATTRIBUTE,
 	logoUploadErrorMessage,
@@ -51,6 +61,7 @@ import {
 	SUPPLIER_PROFILE_REJECTION_PREFIX,
 	upsertWorkspaceSettings,
 } from "#/server/data/compliance";
+
 export const Route = createFileRoute("/settings/")({
 	component: SettingsPage,
 });
@@ -77,6 +88,10 @@ type BusinessForm = {
 
 type FormErrors = Partial<Record<keyof BusinessForm | "logo", string>>;
 
+/** The four views of the General surface (reference: Business / Invoicing /
+ * Plan & team / Advanced). Client state — the surface stays on `/settings`. */
+type GeneralTab = "business" | "invoicing" | "plan" | "advanced";
+
 const initialForm: BusinessForm = {
 	name: "",
 	legalName: "",
@@ -96,6 +111,9 @@ const initialForm: BusinessForm = {
 	invoiceNumberPrefix: "INV",
 	nextInvoiceSequence: "1",
 };
+
+/** The seven identity fields whose completion the Business tab meters. */
+const REQUIRED_FIELD_COUNT = 7;
 
 const CURRENCY_SYMBOLS: Record<string, string> = {
 	NGN: "₦",
@@ -216,6 +234,233 @@ function validate(form: BusinessForm): FormErrors {
 	return errors;
 }
 
+/** The small accent "Required" marker used in field labels (reference `.req`). */
+function RequiredMark() {
+	return (
+		<span className="ml-1.5 text-[11px] font-semibold text-brand-on-soft">
+			Required
+		</span>
+	);
+}
+
+/** Live trial / lapsed-trial status for the page header. The Upgrade action
+ * jumps to the Plan & team tab — the single buyer surface lives there. */
+function TrialStatus({ onUpgrade }: { onUpgrade: () => void }) {
+	const { status, trialDaysRemaining, entitlement } = useEntitlement();
+
+	if (status === "trial") {
+		const used =
+			typeof entitlement?.issuedInvoiceCount === "number"
+				? entitlement.issuedInvoiceCount
+				: null;
+		return (
+			<div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-full border border-info-line bg-info-soft py-1.5 pr-1.5 pl-4 text-[13px] text-info">
+				<span className="font-semibold text-ink">Free trial</span>
+				<span className="text-ink-2">
+					{trialDaysRemaining === 1
+						? "1 day left"
+						: `${trialDaysRemaining} days left`}{" "}
+					·{" "}
+					{used === null
+						? `up to ${TRIAL_INVOICE_CAP} invoices`
+						: `${used} of ${TRIAL_INVOICE_CAP} invoices used`}
+				</span>
+				<button
+					type="button"
+					onClick={onUpgrade}
+					className="inline-flex h-7 items-center rounded-full bg-info px-3 text-xs font-semibold text-brand-ink transition-opacity hover:opacity-90"
+				>
+					Upgrade
+				</button>
+			</div>
+		);
+	}
+
+	if (status === "expired") {
+		return (
+			<div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-full border border-warn-line bg-warn-soft py-1.5 pr-1.5 pl-4 text-[13px] text-warn">
+				<span className="font-semibold text-ink">Trial ended</span>
+				<span className="text-ink-2">
+					Editing is paused. Reading and exports still work.
+				</span>
+				<button
+					type="button"
+					onClick={onUpgrade}
+					className="inline-flex h-7 items-center rounded-full bg-warn px-3 text-xs font-semibold text-brand-ink transition-opacity hover:opacity-90"
+				>
+					Upgrade
+				</button>
+			</div>
+		);
+	}
+
+	return null;
+}
+
+/** Sticky save bar pinned to the bottom of the working column (reference
+ * `.savebar`). Copy reflects the required-field meter, not just dirtiness. */
+function SaveBar({
+	dirty,
+	saving,
+	requiredInvalid,
+	requiredMissing,
+	onDiscard,
+	onSave,
+}: {
+	dirty: boolean;
+	saving: boolean;
+	requiredInvalid: boolean;
+	requiredMissing: number;
+	onDiscard: () => void;
+	onSave: () => void;
+}) {
+	const saved = !dirty && requiredMissing === 0;
+	const message = saved
+		? "All changes saved"
+		: requiredMissing > 0
+			? `${requiredMissing} required field${requiredMissing === 1 ? "" : "s"} still empty`
+			: "Unsaved changes";
+	return (
+		<div className="sticky bottom-6 z-[5] flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rule bg-paper-3/95 py-2.5 pr-2.5 pl-5 shadow-lg backdrop-blur">
+			<span className="inline-flex items-center gap-2.5 text-[13px] text-ink-2">
+				{saved ? (
+					<CheckCircle2
+						className="size-4 flex-none text-ok"
+						aria-hidden="true"
+					/>
+				) : (
+					<span
+						aria-hidden="true"
+						className="size-2 flex-none rounded-full bg-warn"
+					/>
+				)}
+				{message}
+			</span>
+			<div className="flex gap-2">
+				<Button
+					type="button"
+					variant="outline"
+					onClick={onDiscard}
+					disabled={!dirty}
+					className="h-9 rounded-md border-rule bg-transparent px-3 text-sm text-ink-2 hover:bg-paper-3"
+				>
+					Discard
+				</Button>
+				<Button
+					type="button"
+					disabled={saving || !dirty || requiredInvalid}
+					onClick={onSave}
+					className="h-9 rounded-md bg-brand-hi px-4 text-sm font-medium text-brand-ink hover:brightness-90 disabled:opacity-50"
+				>
+					{saving ? "Saving..." : "Save changes"}
+				</Button>
+			</div>
+		</div>
+	);
+}
+
+/** The sticky live invoice preview aside (reference `.prev` + `.paper`). */
+function InvoicePreview({
+	form,
+	logoPreview,
+	previewAddress,
+	previewNumber,
+	previewSymbol,
+	previewTerms,
+	previewInitial,
+}: {
+	form: BusinessForm;
+	logoPreview: string | null;
+	previewAddress: string;
+	previewNumber: string;
+	previewSymbol: string;
+	previewTerms: string;
+	previewInitial: string;
+}) {
+	return (
+		<Panel
+			title="Invoice preview"
+			sub="Updates as you type"
+			actions={<StatusPill tone="ok">Live</StatusPill>}
+		>
+			<div className="rounded-md border border-rule bg-paper-2 p-4">
+				<div className="flex items-start justify-between gap-3">
+					<div className="flex min-w-0 items-center gap-2.5">
+						{logoPreview ? (
+							<img
+								src={logoPreview}
+								alt=""
+								aria-hidden="true"
+								className="h-9 w-9 flex-none rounded-md object-cover"
+							/>
+						) : (
+							<span
+								aria-hidden="true"
+								className="grid h-9 w-9 flex-none place-items-center rounded-md bg-brand-hi font-semibold text-brand-ink"
+							>
+								{previewInitial}
+							</span>
+						)}
+						<div className="min-w-0">
+							<p className="truncate text-[13px] font-semibold text-ink">
+								{form.name.trim() || "Workspace name"}
+							</p>
+							<p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-ink-3">
+								{previewAddress || "Business address"}
+							</p>
+						</div>
+					</div>
+					<div className="flex-none text-right">
+						<p className="font-num text-[10px] font-semibold tracking-wide text-ink-3">
+							INVOICE
+						</p>
+						<p className="mt-1 font-num text-xs font-medium tabular-nums text-ink">
+							{previewNumber}
+						</p>
+					</div>
+				</div>
+				<div className="my-3.5 border-t border-rule" />
+				<div className="flex items-center justify-between text-[11px] text-ink-3">
+					<span>Bill to</span>
+					<span>Due in {previewTerms} days</span>
+				</div>
+				<p className="mt-1 text-[11px] text-ink-2">Client name</p>
+				<div className="my-3.5 border-t border-rule" />
+				<div className="grid gap-1.5 text-[11px]">
+					<div className="flex items-center justify-between gap-3">
+						<span className="min-w-0 truncate text-ink-2">
+							Solar panel 730W × 4
+						</span>
+						<span className="flex-none font-num tabular-nums text-ink">
+							{previewSymbol}620,000
+						</span>
+					</div>
+					<div className="flex items-center justify-between gap-3">
+						<span className="min-w-0 truncate text-ink-2">
+							Inverter 12KVA × 1
+						</span>
+						<span className="flex-none font-num tabular-nums text-ink">
+							{previewSymbol}1,500,000
+						</span>
+					</div>
+				</div>
+				<div className="mt-2 flex items-center justify-between text-xs font-semibold">
+					<span className="text-ink">Total</span>
+					<span className="font-num tabular-nums text-ink">
+						{previewSymbol}2,120,000
+					</span>
+				</div>
+				<div className="mt-3.5 rounded-md bg-paper-3 p-2.5 text-[11px] leading-relaxed">
+					<p className="font-semibold text-ink">Pay to</p>
+					<p className="mt-0.5 whitespace-pre-line text-ink-2">
+						{form.paymentDetails.trim() || "Bank name · Account number"}
+					</p>
+				</div>
+			</div>
+		</Panel>
+	);
+}
+
 function SettingsPage() {
 	const navigate = useNavigate();
 	const { data: session } = authClient.useSession();
@@ -232,6 +477,7 @@ function SettingsPage() {
 	});
 	const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+	const [activeTab, setActiveTab] = useState<GeneralTab>("business");
 	const [form, setForm] = useState<BusinessForm>(initialForm);
 	const [savedForm, setSavedForm] = useState<BusinessForm>(initialForm);
 	// Validation of the values from the last successful save; recomputes the
@@ -479,22 +725,61 @@ function SettingsPage() {
 	const previewTerms = form.defaultPaymentTermsDays.trim() || "14";
 	const isPrefixMode = form.invoiceNumberMode === "prefix";
 
+	// The Business tab meters completion across the seven required fields.
+	const requiredFilled = [
+		form.name,
+		form.email,
+		form.taxId,
+		form.rcNumber,
+		form.addressStreet,
+		form.addressState,
+		form.country,
+	].filter((value) => value.trim().length > 0).length;
+	const requiredMissing = REQUIRED_FIELD_COUNT - requiredFilled;
+	const profileComplete = requiredMissing === 0;
+
 	return (
-		<div className="mx-auto w-full max-w-7xl space-y-6 pb-24">
-			<div>
-				<h1 className="text-3xl font-bold tracking-[-0.02em] text-ink">
-					General
-				</h1>
-				<p className="mt-2 text-sm text-ink-3">
-					Manage your business profile, invoice defaults and payment details.
-					The preview on the right shows how it lands on an invoice.
-				</p>
-			</div>
+		<div className="flex flex-col gap-8 pb-24">
+			<header className="flex flex-wrap items-end justify-between gap-5">
+				<div className="min-w-0">
+					<h1 className="text-3xl font-semibold tracking-[-0.025em] text-ink">
+						General
+					</h1>
+					<p className="mt-2 max-w-[560px] text-sm text-ink-3">
+						Manage your business profile, invoice defaults and payment details.
+					</p>
+				</div>
+				<TrialStatus onUpgrade={() => setActiveTab("plan")} />
+			</header>
+
+			<Tabs
+				value={activeTab}
+				onChange={(value) => setActiveTab(value as GeneralTab)}
+				tabs={[
+					{
+						value: "business",
+						label: (
+							<span className="inline-flex items-center gap-2">
+								Business
+								{profileComplete ? null : (
+									<span
+										aria-hidden="true"
+										className="size-1.5 rounded-full bg-brand"
+									/>
+								)}
+							</span>
+						),
+					},
+					{ value: "invoicing", label: "Invoicing" },
+					{ value: "plan", label: "Plan & team" },
+					{ value: "advanced", label: "Advanced" },
+				]}
+			/>
 
 			{isViewer || isReadOnly ? (
 				<div
 					role="status"
-					className="rounded-md border border-rule bg-paper-2 px-4 py-3"
+					className="rounded-lg border border-rule bg-paper-2 px-4 py-3"
 				>
 					<p className="text-sm font-medium text-ink">Read-only access</p>
 					<p className="mt-1 text-sm text-ink-3">
@@ -507,678 +792,814 @@ function SettingsPage() {
 
 			{settingsPending ? <PanelLoader label="Loading settings" /> : null}
 			{!settingsPending && settingsError ? (
-				<Panel
-					title="Could not load settings"
-					sub="Check your connection and try again."
-				>
+				<div className="rounded-lg border border-rule bg-paper p-6">
+					<h2 className="text-[16px] font-semibold text-ink">
+						Could not load settings
+					</h2>
+					<p className="mt-1 text-[13px] text-ink-3">
+						Check your connection and try again.
+					</p>
 					<Button
 						type="button"
 						variant="outline"
 						onClick={() => {
 							void refetchSettings();
 						}}
-						className="h-9 rounded-md border-rule bg-transparent px-3 text-sm text-ink-2 hover:bg-paper-3"
+						className="mt-4 h-9 rounded-md border-rule bg-transparent px-3 text-sm text-ink-2 hover:bg-paper-3"
 					>
 						Retry
 					</Button>
-				</Panel>
+				</div>
 			) : null}
 
-			<div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)]">
-				<div className="grid min-w-0 gap-5">
-					<Panel
-						title="Business profile"
-						sub="Shown on every invoice you send."
-					>
-						<div className="grid gap-5">
-							{profileBanner.setupRequired ? (
-								<div
-									role="status"
-									className="rounded-md border border-rule bg-paper-2 px-4 py-3"
-								>
-									<p className="text-sm font-medium text-ink">
-										Complete your business profile
-									</p>
-									<p className="mt-1 text-sm text-ink-3">
-										Add your TIN, CAC RC number and structured address below,
-										then save. They print on every invoice you send.
-									</p>
-								</div>
-							) : null}
-							{profileFlagged ? (
-								<div
-									role="status"
-									className="rounded-md border border-warn-line bg-warn-soft px-4 py-3"
-								>
-									<p className="text-sm font-medium text-warn">
-										Supplier profile flagged for review
-									</p>
-									<p className="mt-1 text-sm text-ink-2">
-										Saved registration details are incomplete or use a
-										placeholder. Complete the TIN, CAC RC number and structured
-										address below, then save. Nothing was deleted.
-									</p>
-									{profileBanner.codes.length ? (
-										<ul className="mt-2 list-disc pl-5 text-xs text-ink-2">
-											{profileBanner.codes.map((code) => (
-												<li key={code}>
-													{supplierProfileIssueMessage(
-														code as SupplierProfileIssueCode,
-													)}
-												</li>
-											))}
-										</ul>
-									) : null}
-								</div>
-							) : null}
-							<div className="flex flex-wrap items-center gap-4">
-								<button
-									type="button"
-									onClick={() => fileInputRef.current?.click()}
-									aria-label="Upload business logo"
-									className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-md border border-dashed border-rule bg-paper-2 text-center text-lg font-semibold text-ink-2 transition-[border-color,background-color] hover:border-brand hover:bg-brand-soft focus-visible:outline-none focus-visible:shadow-[0_0_0_2px_var(--color-focus)]"
-								>
-									{logoPreview ? (
-										<img
-											src={logoPreview}
-											alt="Business logo"
-											className="h-full w-full object-cover"
-										/>
-									) : (
-										<span aria-hidden="true">{previewInitial}</span>
-									)}
-								</button>
-								<div>
-									<Button
-										type="button"
-										variant="outline"
-										onClick={() => fileInputRef.current?.click()}
-										className="h-9 rounded-md border-rule bg-transparent text-sm text-ink-2 hover:bg-paper-3"
+			{!settingsPending && !settingsError && loaded ? (
+				<>
+					{activeTab === "business" ? (
+						<div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)]">
+							<div className="flex min-w-0 flex-col gap-8">
+								{profileBanner.setupRequired ? (
+									<div
+										role="status"
+										className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-brand-line bg-brand-soft px-5 py-4"
 									>
-										<Upload className="mr-2 h-4 w-4" />
-										Upload logo
-									</Button>
-									<p className="mt-2 text-xs text-ink-3">
-										Max 2MB, square crop.
-									</p>
-								</div>
-								<input
-									ref={fileInputRef}
-									type="file"
-									accept={LOGO_ACCEPT_ATTRIBUTE}
-									className="hidden"
-									aria-label="Business logo file"
-									onChange={(event) => onLogoChange(event.target.files?.[0])}
-								/>
-							</div>
-							{errors.logo ? (
-								<p role="alert" className="text-xs text-danger">
-									{errors.logo}
-								</p>
-							) : null}
-							<div className="grid gap-5 sm:grid-cols-2">
-								<FormField label="Workspace name *" error={nameError}>
-									<Input
-										data-tour="settings-business-name"
-										value={form.name}
-										onChange={(event) =>
-											updateField("name", event.target.value)
-										}
-										className="rounded-md border-rule bg-paper text-ink focus-visible:border-brand"
-									/>
-								</FormField>
-								<FormField label="Registered business name">
-									<Input
-										value={form.legalName}
-										onChange={(event) =>
-											updateField("legalName", event.target.value)
-										}
-										placeholder="Shown on invoices when different"
-										className="rounded-md border-rule bg-paper text-ink focus-visible:border-brand"
-									/>
-								</FormField>
-								<FormField label="Business email *" error={emailError}>
-									<Input
-										type="email"
-										value={form.email}
-										onChange={(event) =>
-											updateField("email", event.target.value)
-										}
-										className="rounded-md border-rule bg-paper text-ink focus-visible:border-brand"
-									/>
-								</FormField>
-								<FormField label="Business phone" error={errors.phone}>
-									<Input
-										type="tel"
-										value={form.phone}
-										onChange={(event) =>
-											updateField("phone", formatPhone(event.target.value))
-										}
-										className="rounded-md border-rule bg-paper text-ink focus-visible:border-brand"
-									/>
-								</FormField>
-								<FormField
-									label="TIN *"
-									error={errors.taxId}
-									hint={`${NIGERIA_TIN_MIN_DIGITS}-${NIGERIA_TIN_MAX_DIGITS} digits from your tax record. Placeholder values are rejected.`}
-								>
-									<Input
-										value={form.taxId}
-										onChange={(event) =>
-											updateField(
-												"taxId",
-												event.target.value
-													.replace(/\D/g, "")
-													.slice(0, NIGERIA_TIN_MAX_DIGITS),
-											)
-										}
-										placeholder={`${NIGERIA_TIN_MIN_DIGITS}-${NIGERIA_TIN_MAX_DIGITS} digit TIN`}
-										inputMode="numeric"
-										aria-invalid={Boolean(errors.taxId)}
-										className={`rounded-md bg-paper text-ink focus-visible:border-brand ${
-											errors.taxId ? "border-danger" : "border-rule"
-										}`}
-									/>
-								</FormField>
-								<FormField
-									label="CAC RC number *"
-									error={errors.rcNumber}
-									hint="Company registration number, e.g. RC-1234567."
-								>
-									<Input
-										value={form.rcNumber}
-										onChange={(event) =>
-											updateField(
-												"rcNumber",
-												event.target.value
-													.toUpperCase()
-													.replace(/\s+/g, "")
-													.slice(0, 10),
-											)
-										}
-										placeholder="RC-1234567"
-										aria-invalid={Boolean(errors.rcNumber)}
-										className={`rounded-md bg-paper text-ink focus-visible:border-brand ${
-											errors.rcNumber ? "border-danger" : "border-rule"
-										}`}
-									/>
-								</FormField>
-							</div>
-						</div>
-					</Panel>
-
-					<Panel
-						title="Invoicing"
-						sub="Currency, terms and how invoice numbers are built."
-					>
-						<div className="grid gap-5">
-							<div className="grid gap-5 sm:grid-cols-2">
-								<FormField
-									label="Default currency"
-									error={errors.defaultCurrency}
-								>
-									<Input
-										value={form.defaultCurrency}
-										onChange={(event) =>
-											updateField(
-												"defaultCurrency",
-												event.target.value.toUpperCase().slice(0, 3),
-											)
-										}
-										aria-invalid={Boolean(errors.defaultCurrency)}
-										className={`rounded-md bg-paper text-ink focus-visible:border-brand ${
-											errors.defaultCurrency ? "border-danger" : "border-rule"
-										}`}
-									/>
-								</FormField>
-								<FormField
-									label="Payment terms"
-									error={errors.defaultPaymentTermsDays}
-								>
-									<Input
-										type="number"
-										min={1}
-										value={form.defaultPaymentTermsDays}
-										onChange={(event) =>
-											updateField("defaultPaymentTermsDays", event.target.value)
-										}
-										className="rounded-md border-rule bg-paper text-ink focus-visible:border-brand"
-									/>
-								</FormField>
-							</div>
-							<div>
-								<span
-									id="invoice-naming-label"
-									className="mb-2 block text-xs font-medium text-ink-2"
-								>
-									Invoice naming
-								</span>
-								<div
-									role="radiogroup"
-									aria-labelledby="invoice-naming-label"
-									className="grid gap-2 sm:grid-cols-2"
-								>
-									<button
-										type="button"
-										role="radio"
-										aria-checked={isPrefixMode}
-										onClick={() => updateField("invoiceNumberMode", "prefix")}
-										className={`rounded-md border px-3 py-3 text-left text-sm transition-colors focus-visible:outline-none focus-visible:shadow-[0_0_0_2px_var(--color-focus)] ${
-											isPrefixMode
-												? "border-brand bg-brand-soft text-ink"
-												: "border-rule bg-paper text-ink-3 hover:bg-paper-2"
-										}`}
-									>
-										<span className="block font-medium">
-											Use invoice prefix
-										</span>
-										<span className="mt-1 block text-xs text-ink-3">
-											Keep generated numbers like INV-2026-000001.
-										</span>
-									</button>
-									<button
-										type="button"
-										role="radio"
-										aria-checked={!isPrefixMode}
-										onClick={() =>
-											updateField("invoiceNumberMode", "business_name")
-										}
-										className={`rounded-md border px-3 py-3 text-left text-sm transition-colors focus-visible:outline-none focus-visible:shadow-[0_0_0_2px_var(--color-focus)] ${
-											!isPrefixMode
-												? "border-brand bg-brand-soft text-ink"
-												: "border-rule bg-paper text-ink-3 hover:bg-paper-2"
-										}`}
-									>
-										<span className="block font-medium">Use business name</span>
-										<span className="mt-1 block text-xs text-ink-3">
-											Build generated numbers from the business name.
-										</span>
-									</button>
-								</div>
-							</div>
-							<div className="grid gap-5 sm:grid-cols-2">
-								<FormField
-									label="Invoice prefix"
-									error={errors.invoiceNumberPrefix}
-									hint="Only used with Use invoice prefix."
-								>
-									<Input
-										value={form.invoiceNumberPrefix}
-										disabled={!isPrefixMode}
-										data-tour="settings-invoice-number"
-										onChange={(event) =>
-											updateField(
-												"invoiceNumberPrefix",
-												event.target.value
-													.toUpperCase()
-													.replace(/[^A-Z0-9]/g, "")
-													.slice(0, 12),
-											)
-										}
-										className="rounded-md border-rule bg-paper text-ink focus-visible:border-brand disabled:opacity-50"
-									/>
-								</FormField>
-								<FormField
-									label="Next invoice number"
-									error={errors.nextInvoiceSequence}
-									hint={
-										workspace?.numberingLocked
-											? "Locked: your first invoice has been issued, so numbering is now managed automatically."
-											: undefined
-									}
-								>
-									<Input
-										type="number"
-										min={1}
-										value={form.nextInvoiceSequence}
-										disabled={workspace?.numberingLocked === true}
-										onChange={(event) =>
-											updateField("nextInvoiceSequence", event.target.value)
-										}
-										className="rounded-md border-rule bg-paper text-ink focus-visible:border-brand disabled:opacity-50"
-									/>
-								</FormField>
-							</div>
-							<div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-rule bg-paper-2 px-4 py-3">
-								<div>
-									<p className="text-xs text-ink-3">Next invoice number</p>
-									<p className="mt-1 font-num text-sm font-medium tabular-nums text-ink">
-										{previewNumber}
-									</p>
-								</div>
-								<StatusPill tone="ok">Live preview</StatusPill>
-							</div>
-						</div>
-					</Panel>
-
-					<Panel
-						title="Address"
-						sub="Structured address, printed in the invoice header."
-					>
-						<div className="grid gap-5">
-							<FormField
-								label="Street address *"
-								error={errors.addressStreet}
-								hint={`Up to ${SUPPLIER_ADDRESS_MAX_LENGTHS.street} characters.`}
-							>
-								<Textarea
-									value={form.addressStreet}
-									maxLength={SUPPLIER_ADDRESS_MAX_LENGTHS.street}
-									onChange={(event) =>
-										updateField("addressStreet", event.target.value)
-									}
-									className="min-h-20 rounded-md border-rule bg-paper text-ink focus-visible:border-brand"
-								/>
-							</FormField>
-							<div className="grid gap-5 sm:grid-cols-3">
-								<FormField
-									label="LGA"
-									error={errors.addressLga}
-									hint={`Up to ${SUPPLIER_ADDRESS_MAX_LENGTHS.lga} characters.`}
-								>
-									<Input
-										value={form.addressLga}
-										maxLength={SUPPLIER_ADDRESS_MAX_LENGTHS.lga}
-										onChange={(event) =>
-											updateField("addressLga", event.target.value)
-										}
-										placeholder="Local government area"
-										className="rounded-md border-rule bg-paper text-ink focus-visible:border-brand"
-									/>
-								</FormField>
-								<FormField
-									label="State / region *"
-									error={errors.addressState}
-									hint={`Up to ${SUPPLIER_ADDRESS_MAX_LENGTHS.state} characters.`}
-								>
-									<Input
-										value={form.addressState}
-										maxLength={SUPPLIER_ADDRESS_MAX_LENGTHS.state}
-										onChange={(event) =>
-											updateField("addressState", event.target.value)
-										}
-										placeholder="e.g. Lagos"
-										className="rounded-md border-rule bg-paper text-ink focus-visible:border-brand"
-									/>
-								</FormField>
-								<FormField
-									label="Country *"
-									error={errors.country}
-									hint="2-letter code."
-								>
-									<Input
-										value={form.country}
-										onChange={(event) =>
-											updateField(
-												"country",
-												event.target.value
-													.toUpperCase()
-													.replace(/[^A-Z]/g, "")
-													.slice(0, 2),
-											)
-										}
-										placeholder="NG"
-										aria-invalid={Boolean(errors.country)}
-										className={`rounded-md bg-paper text-ink focus-visible:border-brand ${
-											errors.country ? "border-danger" : "border-rule"
-										}`}
-									/>
-								</FormField>
-							</div>
-						</div>
-					</Panel>
-
-					<Panel
-						title="Payment details"
-						sub="Where customers send money. Printed on every invoice."
-					>
-						<FormField label="Payment details" error={errors.paymentDetails}>
-							<Textarea
-								value={form.paymentDetails}
-								onChange={(event) =>
-									updateField("paymentDetails", event.target.value)
-								}
-								placeholder={
-									"Bank Name: Zenith Bank\nAccount Name: Invoicly Studio\nAccount Number: 0123456789"
-								}
-								className="min-h-28 rounded-md border-rule bg-paper text-ink focus-visible:border-brand"
-							/>
-						</FormField>
-					</Panel>
-				</div>
-
-				<div className="min-w-0 lg:sticky lg:top-6">
-					<Panel title="Invoice preview" sub="Updates as you type">
-						<div className="rounded-md border border-rule bg-paper-2 p-4">
-							<div className="flex items-start justify-between gap-3">
-								<div className="flex min-w-0 items-center gap-2.5">
-									{logoPreview ? (
-										<img
-											src={logoPreview}
-											alt=""
-											aria-hidden="true"
-											className="h-9 w-9 flex-none rounded-md object-cover"
-										/>
-									) : (
-										<span
-											aria-hidden="true"
-											className="grid h-9 w-9 flex-none place-items-center rounded-md bg-brand-hi font-semibold text-brand-ink"
-										>
-											{previewInitial}
-										</span>
-									)}
-									<div className="min-w-0">
-										<p className="truncate text-[13px] font-semibold text-ink">
-											{form.name.trim() || "Workspace name"}
-										</p>
-										<p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-ink-3">
-											{previewAddress || "Business address"}
-										</p>
+										<div className="min-w-0">
+											<p className="text-sm font-semibold text-ink">
+												Complete your business profile
+											</p>
+											<p className="mt-1 text-[13px] text-ink-2">
+												Add your TIN, CAC RC number and address. They print on
+												every invoice you send.
+											</p>
+										</div>
+										<div className="flex items-center gap-3 whitespace-nowrap text-[13px] text-ink-2">
+											<div className="flex gap-1" aria-hidden="true">
+												{Array.from({ length: REQUIRED_FIELD_COUNT }).map(
+													(_, index) => (
+														<span
+															// biome-ignore lint/suspicious/noArrayIndexKey: fixed-length static meter
+															key={index}
+															className={`h-1.5 w-5 rounded-full ${
+																index < requiredFilled ? "bg-brand" : "bg-rule"
+															}`}
+														/>
+													),
+												)}
+											</div>
+											<span>
+												{requiredFilled} of {REQUIRED_FIELD_COUNT} required
+												fields
+											</span>
+										</div>
 									</div>
-								</div>
-								<div className="flex-none text-right">
-									<p className="font-num text-[10px] font-semibold tracking-wide text-ink-3">
-										INVOICE
-									</p>
-									<p className="mt-1 font-num text-xs font-medium tabular-nums text-ink">
-										{previewNumber}
-									</p>
-								</div>
+								) : null}
+								{profileFlagged ? (
+									<div
+										role="status"
+										className="rounded-lg border border-warn-line bg-warn-soft px-4 py-3"
+									>
+										<p className="text-sm font-medium text-warn">
+											Supplier profile flagged for review
+										</p>
+										<p className="mt-1 text-sm text-ink-2">
+											Saved registration details are incomplete or use a
+											placeholder. Complete the TIN, CAC RC number and
+											structured address below, then save. Nothing was deleted.
+										</p>
+										{profileBanner.codes.length ? (
+											<ul className="mt-2 list-disc pl-5 text-xs text-ink-2">
+												{profileBanner.codes.map((code) => (
+													<li key={code}>
+														{supplierProfileIssueMessage(
+															code as SupplierProfileIssueCode,
+														)}
+													</li>
+												))}
+											</ul>
+										) : null}
+									</div>
+								) : null}
+
+								<SettingsSection
+									title="Business profile"
+									sub="Shown on every invoice you send."
+								>
+									<div className="flex flex-col gap-5">
+										<div className="flex flex-wrap items-center gap-5">
+											<button
+												type="button"
+												onClick={() => fileInputRef.current?.click()}
+												aria-label="Upload business logo"
+												className="flex h-[72px] w-[72px] flex-none items-center justify-center overflow-hidden rounded-lg border border-dashed border-brand-line bg-brand-soft text-2xl font-semibold text-brand-on-soft transition-[border-color,background-color] hover:border-brand focus-visible:outline-none focus-visible:shadow-[0_0_0_2px_var(--color-focus)]"
+											>
+												{logoPreview ? (
+													<img
+														src={logoPreview}
+														alt="Business logo"
+														className="h-full w-full object-cover"
+													/>
+												) : (
+													<span aria-hidden="true">{previewInitial}</span>
+												)}
+											</button>
+											<div>
+												<Button
+													type="button"
+													variant="outline"
+													onClick={() => fileInputRef.current?.click()}
+													className="h-10 rounded-md border-rule bg-transparent text-sm text-ink-2 hover:bg-paper-3"
+												>
+													<Upload className="mr-2 h-4 w-4" />
+													Upload logo
+												</Button>
+												<p className="mt-2 text-xs text-ink-3">
+													Max 2MB · square crop
+												</p>
+											</div>
+											<input
+												ref={fileInputRef}
+												type="file"
+												accept={LOGO_ACCEPT_ATTRIBUTE}
+												className="hidden"
+												aria-label="Business logo file"
+												onChange={(event) =>
+													onLogoChange(event.target.files?.[0])
+												}
+											/>
+										</div>
+										{errors.logo ? (
+											<p role="alert" className="text-xs text-danger">
+												{errors.logo}
+											</p>
+										) : null}
+										<div className="grid gap-5 sm:grid-cols-2">
+											<FormField
+												label={
+													<>
+														Workspace name
+														<RequiredMark />
+													</>
+												}
+												error={nameError}
+											>
+												<Input
+													data-tour="settings-business-name"
+													value={form.name}
+													onChange={(event) =>
+														updateField("name", event.target.value)
+													}
+													className="rounded-md border-rule bg-paper text-ink focus-visible:border-brand"
+												/>
+											</FormField>
+											<FormField label="Registered business name">
+												<Input
+													value={form.legalName}
+													onChange={(event) =>
+														updateField("legalName", event.target.value)
+													}
+													placeholder="Shown on invoices when different"
+													className="rounded-md border-rule bg-paper text-ink focus-visible:border-brand"
+												/>
+											</FormField>
+											<FormField
+												label={
+													<>
+														Business email
+														<RequiredMark />
+													</>
+												}
+												error={emailError}
+											>
+												<Input
+													type="email"
+													value={form.email}
+													onChange={(event) =>
+														updateField("email", event.target.value)
+													}
+													className="rounded-md border-rule bg-paper text-ink focus-visible:border-brand"
+												/>
+											</FormField>
+											<FormField label="Business phone" error={errors.phone}>
+												<Input
+													type="tel"
+													value={form.phone}
+													onChange={(event) =>
+														updateField(
+															"phone",
+															formatPhone(event.target.value),
+														)
+													}
+													className="rounded-md border-rule bg-paper text-ink focus-visible:border-brand"
+												/>
+											</FormField>
+											<FormField
+												label={
+													<>
+														TIN
+														<RequiredMark />
+													</>
+												}
+												error={errors.taxId}
+												hint={`${NIGERIA_TIN_MIN_DIGITS}-${NIGERIA_TIN_MAX_DIGITS} digits from your tax record. Placeholder values are rejected.`}
+											>
+												<Input
+													value={form.taxId}
+													onChange={(event) =>
+														updateField(
+															"taxId",
+															event.target.value
+																.replace(/\D/g, "")
+																.slice(0, NIGERIA_TIN_MAX_DIGITS),
+														)
+													}
+													placeholder={`${NIGERIA_TIN_MIN_DIGITS}-${NIGERIA_TIN_MAX_DIGITS} digit TIN`}
+													inputMode="numeric"
+													aria-invalid={Boolean(errors.taxId)}
+													className={`rounded-md bg-paper text-ink focus-visible:border-brand ${
+														errors.taxId ? "border-danger" : "border-rule"
+													}`}
+												/>
+											</FormField>
+											<FormField
+												label={
+													<>
+														CAC RC number
+														<RequiredMark />
+													</>
+												}
+												error={errors.rcNumber}
+												hint="Company registration number, e.g. RC-1234567."
+											>
+												<Input
+													value={form.rcNumber}
+													onChange={(event) =>
+														updateField(
+															"rcNumber",
+															event.target.value
+																.toUpperCase()
+																.replace(/\s+/g, "")
+																.slice(0, 10),
+														)
+													}
+													placeholder="RC-1234567"
+													aria-invalid={Boolean(errors.rcNumber)}
+													className={`rounded-md bg-paper text-ink focus-visible:border-brand ${
+														errors.rcNumber ? "border-danger" : "border-rule"
+													}`}
+												/>
+											</FormField>
+										</div>
+									</div>
+								</SettingsSection>
+
+								<SettingsSection
+									title="Address"
+									sub="Printed in the invoice header."
+								>
+									<div className="flex flex-col gap-5">
+										<FormField
+											label={
+												<span className="flex items-center justify-between gap-3">
+													<span>
+														Street address
+														<RequiredMark />
+													</span>
+													<span className="font-num text-[11px] font-normal text-ink-3 tabular-nums">
+														{form.addressStreet.length} /{" "}
+														{SUPPLIER_ADDRESS_MAX_LENGTHS.street}
+													</span>
+												</span>
+											}
+											error={errors.addressStreet}
+											hint={`Up to ${SUPPLIER_ADDRESS_MAX_LENGTHS.street} characters.`}
+										>
+											<Textarea
+												value={form.addressStreet}
+												maxLength={SUPPLIER_ADDRESS_MAX_LENGTHS.street}
+												onChange={(event) =>
+													updateField("addressStreet", event.target.value)
+												}
+												placeholder="Street, building number, area"
+												className="min-h-20 rounded-md border-rule bg-paper text-ink focus-visible:border-brand"
+											/>
+										</FormField>
+										<div className="grid gap-5 sm:grid-cols-3">
+											<FormField
+												label="LGA"
+												error={errors.addressLga}
+												hint={`Up to ${SUPPLIER_ADDRESS_MAX_LENGTHS.lga} characters.`}
+											>
+												<Input
+													value={form.addressLga}
+													maxLength={SUPPLIER_ADDRESS_MAX_LENGTHS.lga}
+													onChange={(event) =>
+														updateField("addressLga", event.target.value)
+													}
+													placeholder="Local government area"
+													className="rounded-md border-rule bg-paper text-ink focus-visible:border-brand"
+												/>
+											</FormField>
+											<FormField
+												label={
+													<>
+														State / region
+														<RequiredMark />
+													</>
+												}
+												error={errors.addressState}
+												hint={`Up to ${SUPPLIER_ADDRESS_MAX_LENGTHS.state} characters.`}
+											>
+												<Input
+													value={form.addressState}
+													maxLength={SUPPLIER_ADDRESS_MAX_LENGTHS.state}
+													onChange={(event) =>
+														updateField("addressState", event.target.value)
+													}
+													placeholder="e.g. Lagos"
+													className="rounded-md border-rule bg-paper text-ink focus-visible:border-brand"
+												/>
+											</FormField>
+											<FormField
+												label={
+													<>
+														Country
+														<RequiredMark />
+													</>
+												}
+												error={errors.country}
+												hint="2-letter code."
+											>
+												<Input
+													value={form.country}
+													onChange={(event) =>
+														updateField(
+															"country",
+															event.target.value
+																.toUpperCase()
+																.replace(/[^A-Z]/g, "")
+																.slice(0, 2),
+														)
+													}
+													placeholder="NG"
+													aria-invalid={Boolean(errors.country)}
+													className={`rounded-md bg-paper text-ink focus-visible:border-brand ${
+														errors.country ? "border-danger" : "border-rule"
+													}`}
+												/>
+											</FormField>
+										</div>
+									</div>
+								</SettingsSection>
+
+								{!isViewer && !isReadOnly ? (
+									<SaveBar
+										dirty={dirty}
+										saving={saving}
+										requiredInvalid={requiredInvalid}
+										requiredMissing={requiredMissing}
+										onDiscard={resetForm}
+										onSave={() => {
+											void saveChanges();
+										}}
+									/>
+								) : null}
 							</div>
-							<div className="my-3.5 border-t border-rule" />
-							<div className="flex items-center justify-between text-[11px] text-ink-3">
-								<span>Bill to</span>
-								<span>Due in {previewTerms} days</span>
+
+							<aside className="min-w-0 lg:sticky lg:top-6">
+								<InvoicePreview
+									form={form}
+									logoPreview={logoPreview}
+									previewAddress={previewAddress}
+									previewNumber={previewNumber}
+									previewSymbol={previewSymbol}
+									previewTerms={previewTerms}
+									previewInitial={previewInitial}
+								/>
+							</aside>
+						</div>
+					) : null}
+
+					{activeTab === "invoicing" ? (
+						<div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)]">
+							<div className="flex min-w-0 flex-col gap-8">
+								<SettingsSection
+									title="Defaults"
+									sub="Currency and terms applied to every new invoice."
+								>
+									<div className="grid gap-5 sm:grid-cols-2">
+										<FormField
+											label="Default currency"
+											error={errors.defaultCurrency}
+										>
+											<Input
+												value={form.defaultCurrency}
+												onChange={(event) =>
+													updateField(
+														"defaultCurrency",
+														event.target.value.toUpperCase().slice(0, 3),
+													)
+												}
+												aria-invalid={Boolean(errors.defaultCurrency)}
+												className={`rounded-md bg-paper text-ink focus-visible:border-brand ${
+													errors.defaultCurrency
+														? "border-danger"
+														: "border-rule"
+												}`}
+											/>
+										</FormField>
+										{/* Inlined rather than wrapped in FormField: the visible
+										    "days" suffix needs a relative wrapper, and FormField
+										    clones its direct child to attach the label id, which
+										    would land on the wrapper instead of the input and break
+										    the label→control association. */}
+										<div>
+											<label
+												htmlFor="settings-payment-terms"
+												className="mb-1.5 block text-xs font-medium text-ink-2"
+											>
+												Payment terms
+											</label>
+											<div className="relative">
+												<Input
+													id="settings-payment-terms"
+													type="number"
+													min={1}
+													value={form.defaultPaymentTermsDays}
+													onChange={(event) =>
+														updateField(
+															"defaultPaymentTermsDays",
+															event.target.value,
+														)
+													}
+													aria-invalid={Boolean(errors.defaultPaymentTermsDays)}
+													className="rounded-md border-rule bg-paper pr-14 text-ink focus-visible:border-brand"
+												/>
+												<span
+													aria-hidden="true"
+													className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-[13px] text-ink-3"
+												>
+													days
+												</span>
+											</div>
+											{errors.defaultPaymentTermsDays ? (
+												<p
+													role="alert"
+													className="mt-1.5 text-[11.5px] text-danger"
+												>
+													{errors.defaultPaymentTermsDays}
+												</p>
+											) : (
+												<p className="mt-1.5 text-[11.5px] text-ink-3">
+													Due in {previewTerms} days, counted from the issue
+													date.
+												</p>
+											)}
+										</div>
+									</div>
+								</SettingsSection>
+
+								<SettingsSection
+									title="Invoice numbering"
+									sub="Choose how invoice numbers are built."
+								>
+									<div className="flex flex-col gap-5">
+										<div
+											role="radiogroup"
+											aria-label="Invoice naming"
+											className="grid gap-3 sm:grid-cols-2"
+										>
+											<button
+												type="button"
+												role="radio"
+												aria-checked={isPrefixMode}
+												onClick={() =>
+													updateField("invoiceNumberMode", "prefix")
+												}
+												className={`flex items-start gap-3 rounded-md border p-4 text-left text-sm transition-colors focus-visible:outline-none focus-visible:shadow-[0_0_0_2px_var(--color-focus)] ${
+													isPrefixMode
+														? "border-brand bg-brand-soft text-ink"
+														: "border-rule bg-paper text-ink-2 hover:border-ink-3/50"
+												}`}
+											>
+												<span
+													aria-hidden="true"
+													className={`mt-0.5 grid size-[18px] flex-none place-items-center rounded-full border-[1.5px] ${
+														isPrefixMode
+															? "border-brand bg-brand"
+															: "border-ink-3"
+													}`}
+												>
+													{isPrefixMode ? (
+														<span className="size-1.5 rounded-full bg-brand-ink" />
+													) : null}
+												</span>
+												<span className="min-w-0">
+													<span className="block font-semibold">
+														Use invoice prefix
+													</span>
+													<span className="mt-0.5 block text-xs leading-5 text-ink-3">
+														Keep generated numbers like INV-2026-000001.
+													</span>
+												</span>
+											</button>
+											<button
+												type="button"
+												role="radio"
+												aria-checked={!isPrefixMode}
+												onClick={() =>
+													updateField("invoiceNumberMode", "business_name")
+												}
+												className={`flex items-start gap-3 rounded-md border p-4 text-left text-sm transition-colors focus-visible:outline-none focus-visible:shadow-[0_0_0_2px_var(--color-focus)] ${
+													!isPrefixMode
+														? "border-brand bg-brand-soft text-ink"
+														: "border-rule bg-paper text-ink-2 hover:border-ink-3/50"
+												}`}
+											>
+												<span
+													aria-hidden="true"
+													className={`mt-0.5 grid size-[18px] flex-none place-items-center rounded-full border-[1.5px] ${
+														!isPrefixMode
+															? "border-brand bg-brand"
+															: "border-ink-3"
+													}`}
+												>
+													{!isPrefixMode ? (
+														<span className="size-1.5 rounded-full bg-brand-ink" />
+													) : null}
+												</span>
+												<span className="min-w-0">
+													<span className="block font-semibold">
+														Use business name
+													</span>
+													<span className="mt-0.5 block text-xs leading-5 text-ink-3">
+														Build generated numbers from the business name.
+													</span>
+												</span>
+											</button>
+										</div>
+										<div className="grid gap-5 sm:grid-cols-2">
+											<FormField
+												label="Invoice prefix"
+												error={errors.invoiceNumberPrefix}
+												hint="Only used when naming by invoice prefix."
+											>
+												<Input
+													value={form.invoiceNumberPrefix}
+													disabled={!isPrefixMode}
+													data-tour="settings-invoice-number"
+													onChange={(event) =>
+														updateField(
+															"invoiceNumberPrefix",
+															event.target.value
+																.toUpperCase()
+																.replace(/[^A-Z0-9]/g, "")
+																.slice(0, 12),
+														)
+													}
+													className="rounded-md border-rule bg-paper text-ink focus-visible:border-brand disabled:opacity-50"
+												/>
+											</FormField>
+											<FormField
+												label="Next invoice number"
+												error={errors.nextInvoiceSequence}
+												hint={
+													workspace?.numberingLocked
+														? "Locked: your first invoice has been issued, so numbering is now managed automatically."
+														: undefined
+												}
+											>
+												<Input
+													type="number"
+													min={1}
+													value={form.nextInvoiceSequence}
+													disabled={workspace?.numberingLocked === true}
+													onChange={(event) =>
+														updateField(
+															"nextInvoiceSequence",
+															event.target.value,
+														)
+													}
+													className="rounded-md border-rule bg-paper text-ink focus-visible:border-brand disabled:opacity-50"
+												/>
+											</FormField>
+										</div>
+										<div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-dashed border-rule bg-paper-2 px-4 py-3.5">
+											<div>
+												<p className="text-xs text-ink-3">
+													Your next invoice will be numbered
+												</p>
+												<p className="mt-1 font-num text-[15px] font-semibold tabular-nums text-ink">
+													{previewNumber}
+												</p>
+											</div>
+											<StatusPill tone="ok">Live preview</StatusPill>
+										</div>
+									</div>
+								</SettingsSection>
+
+								<SettingsSection
+									title="Payment details"
+									sub="Where customers send money. Printed on every invoice."
+								>
+									<FormField
+										label="Bank details"
+										error={errors.paymentDetails}
+										hint="Shown in the Pay to box at the bottom of each invoice."
+									>
+										<Textarea
+											value={form.paymentDetails}
+											onChange={(event) =>
+												updateField("paymentDetails", event.target.value)
+											}
+											placeholder={
+												"Bank Name: Zenith Bank\nAccount Name: Invoicly Studio\nAccount Number: 0123456789"
+											}
+											className="min-h-28 rounded-md border-rule bg-paper text-ink focus-visible:border-brand"
+										/>
+									</FormField>
+								</SettingsSection>
+
+								{!isViewer && !isReadOnly ? (
+									<SaveBar
+										dirty={dirty}
+										saving={saving}
+										requiredInvalid={requiredInvalid}
+										requiredMissing={requiredMissing}
+										onDiscard={resetForm}
+										onSave={() => {
+											void saveChanges();
+										}}
+									/>
+								) : null}
 							</div>
-							<p className="mt-1 text-[11px] text-ink-2">Client name</p>
-							<div className="my-3.5 border-t border-rule" />
-							<div className="grid gap-1.5 text-[11px]">
-								<div className="flex items-center justify-between gap-3">
-									<span className="min-w-0 truncate text-ink-2">
-										Solar panel 730W × 4
-									</span>
-									<span className="flex-none font-num tabular-nums text-ink">
-										{previewSymbol}620,000
-									</span>
-								</div>
-								<div className="flex items-center justify-between gap-3">
-									<span className="min-w-0 truncate text-ink-2">
-										Inverter 12KVA × 1
-									</span>
-									<span className="flex-none font-num tabular-nums text-ink">
-										{previewSymbol}1,500,000
-									</span>
-								</div>
-							</div>
-							<div className="mt-2 flex items-center justify-between text-xs font-semibold">
-								<span className="text-ink">Total</span>
-								<span className="font-num tabular-nums text-ink">
-									{previewSymbol}2,120,000
-								</span>
-							</div>
-							<div className="mt-3.5 rounded-md bg-paper-3 p-2.5 text-[11px] leading-relaxed">
-								<p className="font-semibold text-ink">Pay to</p>
-								<p className="mt-0.5 whitespace-pre-line text-ink-2">
-									{form.paymentDetails.trim() || "Bank name · Account number"}
-								</p>
+
+							<aside className="min-w-0 lg:sticky lg:top-6">
+								<InvoicePreview
+									form={form}
+									logoPreview={logoPreview}
+									previewAddress={previewAddress}
+									previewNumber={previewNumber}
+									previewSymbol={previewSymbol}
+									previewTerms={previewTerms}
+									previewInitial={previewInitial}
+								/>
+							</aside>
+						</div>
+					) : null}
+
+					{activeTab === "plan" ? (
+						<div className="max-w-[840px]">
+							<div className="flex flex-col gap-8">
+								<SettingsSection
+									title="Plan"
+									sub={`Member since ${memberSince}`}
+								>
+									<PlanPanel />
+								</SettingsSection>
+								<MembersPanel canInvite={workspace?.role === "owner"} />
 							</div>
 						</div>
-					</Panel>
-				</div>
-			</div>
+					) : null}
 
-			<MembersPanel canInvite={workspace?.role === "owner"} />
+					{activeTab === "advanced" ? (
+						<div className="max-w-[840px]">
+							<div className="flex flex-col gap-8">
+								<AiDraftingSettingsPanel />
 
-			<Panel title="Account info">
-				<div className="grid gap-3 sm:grid-cols-2">
-					<ReadOnlyItem label="Member Since" value={memberSince} />
-					<PlanPanel />
-				</div>
-			</Panel>
-
-			<AiDraftingSettingsPanel />
-
-			<Panel title="Backup and tax notes">
-				<div className="grid gap-3 sm:grid-cols-2">
-					<div className="rounded-md border border-rule bg-paper-2 px-4 py-3">
-						<p className="text-sm font-medium text-ink">Your data is yours.</p>
-						<p className="mt-1 text-sm text-ink-3">
-							Export invoices as PDF or CSV anytime. Use Compliance exports for
-							invoice CSV, tax summary CSV, and customer ledger CSV.
-						</p>
-					</div>
-					<div className="rounded-md border border-rule bg-paper-2 px-4 py-3">
-						<p className="text-sm font-medium text-ink">Tax disclaimer</p>
-						<p className="mt-1 text-sm text-ink-3">
-							Invoicly helps structure invoice data for Nigerian finance
-							workflows. Confirm VAT, WHT, and filing treatment with your
-							accountant or tax advisor.
-						</p>
-					</div>
-				</div>
-			</Panel>
-
-			<Panel
-				title="Danger Zone"
-				sub="Permanently remove this account."
-				className="border-danger-line"
-			>
-				<div className="flex flex-wrap items-center justify-between gap-4">
-					<p className="text-sm text-ink-3">
-						This cannot be undone. Your workspace, invoices, clients, exports,
-						reminders, sessions, and sign-in records will be permanently
-						deleted.
-					</p>
-					<AlertDialog>
-						<AlertDialogTrigger asChild>
-							<Button
-								type="button"
-								variant="outline"
-								className="h-10 rounded-md border-danger-line bg-transparent px-4 text-sm text-danger hover:bg-danger-soft"
-							>
-								<Trash2 className="mr-2 h-4 w-4" />
-								Delete Account
-							</Button>
-						</AlertDialogTrigger>
-						<AlertDialogContent className="border-danger-line bg-paper-2 text-ink">
-							<AlertDialogHeader>
-								<AlertDialogTitle className="text-danger">
-									Delete account?
-								</AlertDialogTitle>
-								<AlertDialogDescription className="text-ink-3">
-									This cannot be undone. Your workspace, invoices, clients,
-									exports, reminders, sessions, and sign-in records will be
-									permanently deleted. Type{" "}
-									{deleteKeyword ? (
-										<strong className="font-semibold text-ink">
-											{deleteKeyword}
-										</strong>
-									) : (
-										"your business name"
-									)}{" "}
-									to confirm.
-								</AlertDialogDescription>
-							</AlertDialogHeader>
-							<Input
-								value={deleteConfirm}
-								onChange={(event) => setDeleteConfirm(event.target.value)}
-								placeholder={deleteKeyword || "Business name"}
-								aria-label={
-									deleteKeyword
-										? `Type ${deleteKeyword} to confirm account deletion`
-										: "Type your business name to confirm account deletion"
-								}
-								autoComplete="off"
-								className="rounded-md border-danger-line bg-paper text-ink placeholder:text-ink-3 focus-visible:border-danger-line"
-							/>
-							<AlertDialogFooter>
-								<AlertDialogCancel
-									disabled={deletingAccount}
-									onClick={() => setDeleteConfirm("")}
-									className="border-rule bg-transparent text-ink-2 hover:bg-paper-3"
+								<SettingsSection
+									title="Backup and tax notes"
+									sub="Where your data lives, and what to confirm with your accountant."
 								>
-									Cancel
-								</AlertDialogCancel>
-								<AlertDialogAction
-									disabled={!canDeleteAccount}
-									onClick={(event) => {
-										event.preventDefault();
-										void handleDeleteAccount();
-									}}
-									className="bg-danger text-paper hover:bg-danger disabled:bg-paper-3 disabled:text-ink-3"
-								>
-									{deletingAccount ? "Deleting..." : "Delete Account"}
-								</AlertDialogAction>
-							</AlertDialogFooter>
-						</AlertDialogContent>
-					</AlertDialog>
-				</div>
-			</Panel>
+									<div className="grid gap-3 sm:grid-cols-2">
+										<div className="flex gap-4 rounded-md border border-rule bg-paper-2 p-5">
+											<span
+												aria-hidden="true"
+												className="grid size-10 flex-none place-items-center rounded-md border border-rule bg-paper text-brand-on-soft"
+											>
+												<Download className="h-[18px] w-[18px]" />
+											</span>
+											<div className="min-w-0">
+												<p className="text-sm font-semibold text-ink">
+													Your data is yours
+												</p>
+												<p className="mt-1 text-[13px] leading-5 text-ink-3">
+													Export invoices as PDF or CSV anytime. Use Compliance
+													exports for invoice CSV, tax summary CSV, and customer
+													ledger CSV.
+												</p>
+												<Link
+													to="/settings/compliance"
+													className="mt-3 inline-flex items-center gap-1 text-[13px] font-semibold text-brand-on-soft"
+												>
+													Open Compliance
+													<ArrowRight className="h-3.5 w-3.5" />
+												</Link>
+											</div>
+										</div>
+										<div className="flex gap-4 rounded-md border border-rule bg-paper-2 p-5">
+											<span
+												aria-hidden="true"
+												className="grid size-10 flex-none place-items-center rounded-md border border-rule bg-paper text-brand-on-soft"
+											>
+												<Landmark className="h-[18px] w-[18px]" />
+											</span>
+											<div className="min-w-0">
+												<p className="text-sm font-semibold text-ink">
+													Tax disclaimer
+												</p>
+												<p className="mt-1 text-[13px] leading-5 text-ink-3">
+													Invoicly helps structure invoice data for Nigerian
+													finance workflows. Confirm VAT, WHT, and filing
+													treatment with your accountant or tax advisor.
+												</p>
+											</div>
+										</div>
+									</div>
+								</SettingsSection>
 
-			{!isViewer && !isReadOnly ? (
-				<div
-					className={`pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-5 transition-transform duration-200 ${
-						dirty ? "translate-y-0" : "translate-y-[120%]"
-					}`}
-				>
-					<div className="pointer-events-auto flex items-center gap-4 rounded-lg border border-rule bg-paper-2 py-2.5 pr-2.5 pl-4 shadow-lg">
-						<span className="flex items-center gap-2.5 text-[13px] text-ink">
-							<span
-								aria-hidden="true"
-								className="h-2 w-2 rounded-full bg-warn"
-							/>
-							Unsaved changes
-						</span>
-						<Button
-							type="button"
-							variant="outline"
-							onClick={resetForm}
-							className="h-9 rounded-md border-rule bg-transparent px-3 text-sm text-ink-2 hover:bg-paper-3"
-						>
-							Discard
-						</Button>
-						<Button
-							type="button"
-							disabled={saving || requiredInvalid}
-							onClick={() => {
-								void saveChanges();
-							}}
-							className="h-9 rounded-md bg-brand-hi px-4 text-sm font-medium text-brand-ink hover:brightness-90 disabled:opacity-50"
-						>
-							{saving ? "Saving..." : "Save changes"}
-						</Button>
-					</div>
-				</div>
+								<SettingsSection
+									title="Danger zone"
+									sub="Permanently remove this account."
+									danger
+									className="border-danger-line"
+								>
+									<div className="flex flex-wrap items-center justify-between gap-4">
+										<p className="text-sm text-ink-3">
+											This cannot be undone. Your workspace, invoices, clients,
+											exports, reminders, sessions, and sign-in records will be
+											permanently deleted.
+										</p>
+										<AlertDialog>
+											<AlertDialogTrigger asChild>
+												<Button
+													type="button"
+													variant="outline"
+													className="h-10 rounded-md border-danger-line bg-transparent px-4 text-sm text-danger hover:bg-danger-soft"
+												>
+													<Trash2 className="mr-2 h-4 w-4" />
+													Delete account
+												</Button>
+											</AlertDialogTrigger>
+											<AlertDialogContent className="border-danger-line bg-paper-2 text-ink">
+												<AlertDialogHeader>
+													<AlertDialogTitle className="text-danger">
+														Delete account?
+													</AlertDialogTitle>
+													<AlertDialogDescription className="text-ink-3">
+														This cannot be undone. Your workspace, invoices,
+														clients, exports, reminders, sessions, and sign-in
+														records will be permanently deleted. Type{" "}
+														{deleteKeyword ? (
+															<strong className="font-semibold text-ink">
+																{deleteKeyword}
+															</strong>
+														) : (
+															"your business name"
+														)}{" "}
+														to confirm.
+													</AlertDialogDescription>
+												</AlertDialogHeader>
+												<Input
+													value={deleteConfirm}
+													onChange={(event) =>
+														setDeleteConfirm(event.target.value)
+													}
+													placeholder={deleteKeyword || "Business name"}
+													aria-label={
+														deleteKeyword
+															? `Type ${deleteKeyword} to confirm account deletion`
+															: "Type your business name to confirm account deletion"
+													}
+													autoComplete="off"
+													className="rounded-md border-danger-line bg-paper text-ink placeholder:text-ink-3 focus-visible:border-danger-line"
+												/>
+												<AlertDialogFooter>
+													<AlertDialogCancel
+														disabled={deletingAccount}
+														onClick={() => setDeleteConfirm("")}
+														className="border-rule bg-transparent text-ink-2 hover:bg-paper-3"
+													>
+														Cancel
+													</AlertDialogCancel>
+													<AlertDialogAction
+														disabled={!canDeleteAccount}
+														onClick={(event) => {
+															event.preventDefault();
+															void handleDeleteAccount();
+														}}
+														className="bg-danger text-paper hover:bg-danger disabled:bg-paper-3 disabled:text-ink-3"
+													>
+														{deletingAccount ? "Deleting..." : "Delete account"}
+													</AlertDialogAction>
+												</AlertDialogFooter>
+											</AlertDialogContent>
+										</AlertDialog>
+									</div>
+								</SettingsSection>
+							</div>
+						</div>
+					) : null}
+				</>
 			) : null}
-		</div>
-	);
-}
-
-function ReadOnlyItem({ label, value }: { label: string; value: string }) {
-	return (
-		<div className="rounded-md border border-rule bg-paper-2 px-4 py-3">
-			<p className="text-xs text-ink-3">{label}</p>
-			<p className="mt-2 truncate text-sm text-ink-3">{value}</p>
 		</div>
 	);
 }

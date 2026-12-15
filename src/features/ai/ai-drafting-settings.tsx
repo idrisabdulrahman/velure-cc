@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Panel } from "#/components/redesign/panel";
+import { SettingsSection } from "#/components/redesign/settings-section";
 import { Switch } from "#/components/ui/switch";
 import { toast } from "#/components/ui/use-toast";
 
 /**
- * M5 — the workspace AI drafting opt-in toggle.
+ * M5 — the workspace AI drafting opt-in toggle, on Settings › General ›
+ * Advanced.
  *
  * Off by default and reversible. The API is the authority: it resolves the
  * workspace owner from the verified session, so a member sees the state but the
@@ -82,20 +83,23 @@ export function AiDraftingSettingsPanel() {
 	};
 
 	return (
-		<Panel
+		<SettingsSection
 			title="AI drafting"
-			sub="Draft line items with AI. Off by default; drafts only; always reversible."
+			sub="Draft line items with AI. Off by default; drafts only, always reversible."
 		>
 			{loading ? (
 				<p className="text-sm text-ink-3">Loading...</p>
 			) : state ? (
-				<div className="grid gap-3">
-					<div className="flex items-start justify-between gap-4">
+				<div className="flex flex-col gap-4">
+					<div className="flex items-start justify-between gap-6">
 						<div className="min-w-0">
-							<p className="text-sm font-medium text-ink">
+							<p className="flex items-center gap-2.5 text-[15px] font-semibold text-ink">
 								Draft line items with AI
+								<span className="rounded-full border border-brand-line bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand-on-soft">
+									Pro
+								</span>
 							</p>
-							<p className="mt-1 text-sm text-ink-3">
+							<p className="mt-1.5 max-w-[560px] text-[13px] leading-5 text-ink-3">
 								AI proposes line items and unit prices on a draft. Every
 								suggestion is labelled and can be undone individually. AI never
 								changes a document that has been issued.
@@ -108,6 +112,7 @@ export function AiDraftingSettingsPanel() {
 								void toggle(value);
 							}}
 							aria-label="Draft line items with AI"
+							className="mt-1 flex-none"
 						/>
 					</div>
 					{!state.owner ? (
@@ -116,10 +121,16 @@ export function AiDraftingSettingsPanel() {
 						</p>
 					) : null}
 					{state.owner && !state.planAllowed ? (
-						<p className="text-xs text-warn">
-							AI drafting is a Pro capability. You can opt in now; suggestions
-							are refused until the plan includes it.
-						</p>
+						<div className="flex items-start gap-2.5 rounded-md border border-warn-line bg-warn-soft px-3.5 py-3 text-[13px] leading-5 text-warn">
+							<span
+								aria-hidden="true"
+								className="mt-1.5 block size-2 flex-none rounded-full bg-current"
+							/>
+							<p>
+								AI drafting is a Pro capability. You can opt in now; suggestions
+								are refused until the plan includes it.
+							</p>
+						</div>
 					) : null}
 					{error ? (
 						<p role="alert" className="text-xs text-danger">
@@ -132,6 +143,6 @@ export function AiDraftingSettingsPanel() {
 					{error ?? "Could not load AI drafting settings."}
 				</p>
 			)}
-		</Panel>
+		</SettingsSection>
 	);
 }

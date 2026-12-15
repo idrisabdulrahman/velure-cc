@@ -25,6 +25,7 @@ import { Route as SecurityRouteImport } from './routes/security'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as VerifyEmailRouteImport } from './routes/verify-email'
+import { Route as ApiOnboardingRouteImport } from './routes/api/onboarding'
 import { Route as ClientsIndexRouteImport } from './routes/clients.index'
 import { Route as ClientsNewRouteImport } from './routes/clients.new'
 import { Route as ExpensesIndexRouteImport } from './routes/expenses.index'
@@ -62,10 +63,6 @@ import { Route as InvoicesProductsIdRouteImport } from './routes/invoices.produc
 import { Route as InvoicesProductsNewRouteImport } from './routes/invoices.products.new'
 import { Route as ApiAuthFirstSecondRouteImport } from './routes/api/auth/$first/$second'
 import { Route as ApiEmailResendWebhookRouteImport } from './routes/api/email/resend/webhook'
-import { Route as ApiIntegrationsQuickbooksCallbackRouteImport } from './routes/api/integrations/quickbooks/callback'
-import { Route as ApiIntegrationsQuickbooksConnectRouteImport } from './routes/api/integrations/quickbooks/connect'
-import { Route as ApiIntegrationsXeroCallbackRouteImport } from './routes/api/integrations/xero/callback'
-import { Route as ApiIntegrationsXeroConnectRouteImport } from './routes/api/integrations/xero/connect'
 import { Route as ApiInvoiceClaimsIndexRouteImport } from './routes/api/invoice/claims.index'
 import { Route as ApiInvoiceClaimsIdRouteImport } from './routes/api/invoice/claims/$id'
 import { Route as ApiInvoiceDownloadIdRouteImport } from './routes/api/invoice/download/$id'
@@ -159,6 +156,11 @@ const TermsRoute = TermsRouteImport.update({
 const VerifyEmailRoute = VerifyEmailRouteImport.update({
   id: '/verify-email',
   path: '/verify-email',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiOnboardingRoute = ApiOnboardingRouteImport.update({
+  id: '/api/onboarding',
+  path: '/api/onboarding',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ClientsIndexRoute = ClientsIndexRouteImport.update({
@@ -356,30 +358,6 @@ const ApiEmailResendWebhookRoute = ApiEmailResendWebhookRouteImport.update({
   path: '/api/email/resend/webhook',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiIntegrationsQuickbooksCallbackRoute =
-  ApiIntegrationsQuickbooksCallbackRouteImport.update({
-    id: '/api/integrations/quickbooks/callback',
-    path: '/api/integrations/quickbooks/callback',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiIntegrationsQuickbooksConnectRoute =
-  ApiIntegrationsQuickbooksConnectRouteImport.update({
-    id: '/api/integrations/quickbooks/connect',
-    path: '/api/integrations/quickbooks/connect',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiIntegrationsXeroCallbackRoute =
-  ApiIntegrationsXeroCallbackRouteImport.update({
-    id: '/api/integrations/xero/callback',
-    path: '/api/integrations/xero/callback',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiIntegrationsXeroConnectRoute =
-  ApiIntegrationsXeroConnectRouteImport.update({
-    id: '/api/integrations/xero/connect',
-    path: '/api/integrations/xero/connect',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const ApiInvoiceClaimsIndexRoute = ApiInvoiceClaimsIndexRouteImport.update({
   id: '/api/invoice/claims/',
   path: '/api/invoice/claims/',
@@ -474,6 +452,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRouteWithChildren
   '/terms': typeof TermsRoute
   '/verify-email': typeof VerifyEmailRoute
+  '/api/onboarding': typeof ApiOnboardingRoute
   '/clients/new': typeof ClientsNewRoute
   '/i/$token': typeof ITokenRoute
   '/invoices/new': typeof InvoicesNewRoute
@@ -511,10 +490,6 @@ export interface FileRoutesByFullPath {
   '/invoices/products/new': typeof InvoicesProductsNewRoute
   '/api/auth/$first/$second': typeof ApiAuthFirstSecondRoute
   '/api/email/resend/webhook': typeof ApiEmailResendWebhookRoute
-  '/api/integrations/quickbooks/callback': typeof ApiIntegrationsQuickbooksCallbackRoute
-  '/api/integrations/quickbooks/connect': typeof ApiIntegrationsQuickbooksConnectRoute
-  '/api/integrations/xero/callback': typeof ApiIntegrationsXeroCallbackRoute
-  '/api/integrations/xero/connect': typeof ApiIntegrationsXeroConnectRoute
   '/api/invoice/claims/$id': typeof ApiInvoiceClaimsIdRoute
   '/api/invoice/download/$id': typeof ApiInvoiceDownloadIdRoute
   '/api/invoice/public/$token': typeof ApiInvoicePublicTokenRoute
@@ -541,6 +516,7 @@ export interface FileRoutesByTo {
   '/security': typeof SecurityRoute
   '/terms': typeof TermsRoute
   '/verify-email': typeof VerifyEmailRoute
+  '/api/onboarding': typeof ApiOnboardingRoute
   '/clients/new': typeof ClientsNewRoute
   '/i/$token': typeof ITokenRoute
   '/invoices/new': typeof InvoicesNewRoute
@@ -578,10 +554,6 @@ export interface FileRoutesByTo {
   '/invoices/products/new': typeof InvoicesProductsNewRoute
   '/api/auth/$first/$second': typeof ApiAuthFirstSecondRoute
   '/api/email/resend/webhook': typeof ApiEmailResendWebhookRoute
-  '/api/integrations/quickbooks/callback': typeof ApiIntegrationsQuickbooksCallbackRoute
-  '/api/integrations/quickbooks/connect': typeof ApiIntegrationsQuickbooksConnectRoute
-  '/api/integrations/xero/callback': typeof ApiIntegrationsXeroCallbackRoute
-  '/api/integrations/xero/connect': typeof ApiIntegrationsXeroConnectRoute
   '/api/invoice/claims/$id': typeof ApiInvoiceClaimsIdRoute
   '/api/invoice/download/$id': typeof ApiInvoiceDownloadIdRoute
   '/api/invoice/public/$token': typeof ApiInvoicePublicTokenRoute
@@ -615,6 +587,7 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRouteWithChildren
   '/terms': typeof TermsRoute
   '/verify-email': typeof VerifyEmailRoute
+  '/api/onboarding': typeof ApiOnboardingRoute
   '/clients/new': typeof ClientsNewRoute
   '/i/$token': typeof ITokenRoute
   '/invoices/new': typeof InvoicesNewRoute
@@ -652,10 +625,6 @@ export interface FileRoutesById {
   '/invoices/products/new': typeof InvoicesProductsNewRoute
   '/api/auth/$first/$second': typeof ApiAuthFirstSecondRoute
   '/api/email/resend/webhook': typeof ApiEmailResendWebhookRoute
-  '/api/integrations/quickbooks/callback': typeof ApiIntegrationsQuickbooksCallbackRoute
-  '/api/integrations/quickbooks/connect': typeof ApiIntegrationsQuickbooksConnectRoute
-  '/api/integrations/xero/callback': typeof ApiIntegrationsXeroCallbackRoute
-  '/api/integrations/xero/connect': typeof ApiIntegrationsXeroConnectRoute
   '/api/invoice/claims/$id': typeof ApiInvoiceClaimsIdRoute
   '/api/invoice/download/$id': typeof ApiInvoiceDownloadIdRoute
   '/api/invoice/public/$token': typeof ApiInvoicePublicTokenRoute
@@ -690,6 +659,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/terms'
     | '/verify-email'
+    | '/api/onboarding'
     | '/clients/new'
     | '/i/$token'
     | '/invoices/new'
@@ -727,10 +697,6 @@ export interface FileRouteTypes {
     | '/invoices/products/new'
     | '/api/auth/$first/$second'
     | '/api/email/resend/webhook'
-    | '/api/integrations/quickbooks/callback'
-    | '/api/integrations/quickbooks/connect'
-    | '/api/integrations/xero/callback'
-    | '/api/integrations/xero/connect'
     | '/api/invoice/claims/$id'
     | '/api/invoice/download/$id'
     | '/api/invoice/public/$token'
@@ -757,6 +723,7 @@ export interface FileRouteTypes {
     | '/security'
     | '/terms'
     | '/verify-email'
+    | '/api/onboarding'
     | '/clients/new'
     | '/i/$token'
     | '/invoices/new'
@@ -794,10 +761,6 @@ export interface FileRouteTypes {
     | '/invoices/products/new'
     | '/api/auth/$first/$second'
     | '/api/email/resend/webhook'
-    | '/api/integrations/quickbooks/callback'
-    | '/api/integrations/quickbooks/connect'
-    | '/api/integrations/xero/callback'
-    | '/api/integrations/xero/connect'
     | '/api/invoice/claims/$id'
     | '/api/invoice/download/$id'
     | '/api/invoice/public/$token'
@@ -830,6 +793,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/terms'
     | '/verify-email'
+    | '/api/onboarding'
     | '/clients/new'
     | '/i/$token'
     | '/invoices/new'
@@ -867,10 +831,6 @@ export interface FileRouteTypes {
     | '/invoices/products/new'
     | '/api/auth/$first/$second'
     | '/api/email/resend/webhook'
-    | '/api/integrations/quickbooks/callback'
-    | '/api/integrations/quickbooks/connect'
-    | '/api/integrations/xero/callback'
-    | '/api/integrations/xero/connect'
     | '/api/invoice/claims/$id'
     | '/api/invoice/download/$id'
     | '/api/invoice/public/$token'
@@ -904,6 +864,7 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRouteWithChildren
   TermsRoute: typeof TermsRoute
   VerifyEmailRoute: typeof VerifyEmailRoute
+  ApiOnboardingRoute: typeof ApiOnboardingRoute
   ITokenRoute: typeof ITokenRoute
   SolutionsEnterpriseRoute: typeof SolutionsEnterpriseRoute
   SolutionsSmallBusinessRoute: typeof SolutionsSmallBusinessRoute
@@ -925,10 +886,6 @@ export interface RootRouteChildren {
   ApiWorkspaceMembersRoute: typeof ApiWorkspaceMembersRoute
   ApiAuthFirstSecondRoute: typeof ApiAuthFirstSecondRoute
   ApiEmailResendWebhookRoute: typeof ApiEmailResendWebhookRoute
-  ApiIntegrationsQuickbooksCallbackRoute: typeof ApiIntegrationsQuickbooksCallbackRoute
-  ApiIntegrationsQuickbooksConnectRoute: typeof ApiIntegrationsQuickbooksConnectRoute
-  ApiIntegrationsXeroCallbackRoute: typeof ApiIntegrationsXeroCallbackRoute
-  ApiIntegrationsXeroConnectRoute: typeof ApiIntegrationsXeroConnectRoute
   ApiInvoiceClaimsIdRoute: typeof ApiInvoiceClaimsIdRoute
   ApiInvoiceDownloadIdRoute: typeof ApiInvoiceDownloadIdRoute
   ApiInvoicePublicTokenRoute: typeof ApiInvoicePublicTokenRoute
@@ -1057,6 +1014,13 @@ declare module '@tanstack/react-router' {
       path: '/verify-email'
       fullPath: '/verify-email'
       preLoaderRoute: typeof VerifyEmailRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/onboarding': {
+      id: '/api/onboarding'
+      path: '/api/onboarding'
+      fullPath: '/api/onboarding'
+      preLoaderRoute: typeof ApiOnboardingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/clients/': {
@@ -1318,34 +1282,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiEmailResendWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/integrations/quickbooks/callback': {
-      id: '/api/integrations/quickbooks/callback'
-      path: '/api/integrations/quickbooks/callback'
-      fullPath: '/api/integrations/quickbooks/callback'
-      preLoaderRoute: typeof ApiIntegrationsQuickbooksCallbackRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/integrations/quickbooks/connect': {
-      id: '/api/integrations/quickbooks/connect'
-      path: '/api/integrations/quickbooks/connect'
-      fullPath: '/api/integrations/quickbooks/connect'
-      preLoaderRoute: typeof ApiIntegrationsQuickbooksConnectRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/integrations/xero/callback': {
-      id: '/api/integrations/xero/callback'
-      path: '/api/integrations/xero/callback'
-      fullPath: '/api/integrations/xero/callback'
-      preLoaderRoute: typeof ApiIntegrationsXeroCallbackRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/integrations/xero/connect': {
-      id: '/api/integrations/xero/connect'
-      path: '/api/integrations/xero/connect'
-      fullPath: '/api/integrations/xero/connect'
-      preLoaderRoute: typeof ApiIntegrationsXeroConnectRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/invoice/claims/': {
       id: '/api/invoice/claims/'
       path: '/api/invoice/claims'
@@ -1563,6 +1499,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRouteWithChildren,
   TermsRoute: TermsRoute,
   VerifyEmailRoute: VerifyEmailRoute,
+  ApiOnboardingRoute: ApiOnboardingRoute,
   ITokenRoute: ITokenRoute,
   SolutionsEnterpriseRoute: SolutionsEnterpriseRoute,
   SolutionsSmallBusinessRoute: SolutionsSmallBusinessRoute,
@@ -1584,11 +1521,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiWorkspaceMembersRoute: ApiWorkspaceMembersRoute,
   ApiAuthFirstSecondRoute: ApiAuthFirstSecondRoute,
   ApiEmailResendWebhookRoute: ApiEmailResendWebhookRoute,
-  ApiIntegrationsQuickbooksCallbackRoute:
-    ApiIntegrationsQuickbooksCallbackRoute,
-  ApiIntegrationsQuickbooksConnectRoute: ApiIntegrationsQuickbooksConnectRoute,
-  ApiIntegrationsXeroCallbackRoute: ApiIntegrationsXeroCallbackRoute,
-  ApiIntegrationsXeroConnectRoute: ApiIntegrationsXeroConnectRoute,
   ApiInvoiceClaimsIdRoute: ApiInvoiceClaimsIdRoute,
   ApiInvoiceDownloadIdRoute: ApiInvoiceDownloadIdRoute,
   ApiInvoicePublicTokenRoute: ApiInvoicePublicTokenRoute,

@@ -9,6 +9,29 @@ import {
 } from "#/components/marketing/MarketingLayout";
 
 export const Route = createFileRoute("/features")({
+	// Own metadata: without this the route inherits the root "Invoicly" title
+	// and ships no description, so every public page looks identical to a
+	// crawler and to an AI answer engine.
+	head: () => ({
+		meta: [
+			{ title: "Features — Invoicly" },
+			{
+				name: "description",
+				content:
+					"Invoicing, client records, payment reminders, VAT and WHT fields, PDF delivery and accountant-ready exports in one workspace for Nigerian businesses.",
+			},
+			{ property: "og:title", content: "Features — Invoicly" },
+			{
+				property: "og:description",
+				content:
+					"Create invoices, track what is owed, and export clean records for your accountant — built for Nigerian tax and payment habits.",
+			},
+			{ property: "og:type", content: "website" },
+			{ property: "og:url", content: "https://invoicly.cv/features" },
+			{ name: "twitter:card", content: "summary" },
+		],
+		links: [{ rel: "canonical", href: "https://invoicly.cv/features" }],
+	}),
 	component: FeaturesPage,
 });
 
@@ -54,11 +77,6 @@ function FeaturesPage() {
 							"Keep clients, payment terms, and invoice history in one place.",
 						description:
 							"Store client contacts, billing terms, tax IDs, currency, internal notes, and invoice history together.",
-					},
-					{
-						title: "Accounting connection points.",
-						description:
-							"Prepare cleaned invoice and client records for QuickBooks or Xero import when finance needs system-of-record continuity.",
 					},
 				]}
 			/>

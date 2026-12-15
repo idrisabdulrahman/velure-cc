@@ -38,10 +38,12 @@ function formatDate(value: string | null) {
 }
 
 /**
- * The Account info → Plan card. Shows the real entitlement state instead of the
- * old decorative "Free Plan" pill, and opens a one-time Bachs NGN checkout for
- * either purchasable tier (Starter or Pro), monthly or annually. Amounts come
- * from the shared catalog, so the panel and checkout cannot drift.
+ * Settings › General › Plan & team — the Plan section content (the page wraps
+ * it in a `SettingsSection`; the section header lives there). Shows the real
+ * entitlement state instead of the old decorative "Free Plan" pill, and opens a
+ * one-time Bachs NGN checkout for either purchasable tier (Starter or Pro),
+ * monthly or annually. Amounts come from the shared catalog, so the panel and
+ * checkout cannot drift.
  */
 export function PlanPanel() {
 	const {
@@ -108,6 +110,15 @@ export function PlanPanel() {
 	const showPurchase =
 		canPurchase && !isPending && (status !== "active" || withinRenewalWindow);
 
+	const usedInvoices =
+		typeof entitlement?.issuedInvoiceCount === "number"
+			? entitlement.issuedInvoiceCount
+			: null;
+	const usagePercent =
+		usedInvoices === null
+			? 0
+			: Math.min(100, Math.round((usedInvoices / TRIAL_INVOICE_CAP) * 100));
+
 	const selected = PLAN_CATALOG[plan];
 	const amount = period === "annual" ? selected.annual : selected.monthly;
 	const renewing = status === "active" && planId === plan;
@@ -142,29 +153,87 @@ export function PlanPanel() {
 		}
 	};
 
+	// Status-row headline next to the pill.
+	const statusTitle = isPending
+		? "Checking…"
+		: isError
+			? "Unavailable"
+			: status === null
+				? "No workspace"
+				: status === "internal"
+					? "Internal access"
+					: status === "active"
+						? `${tierLabel} plan`
+						: status === "trial"
+							? trialDaysRemaining === 1
+								? "1 day left"
+								: `${trialDaysRemaining} days left`
+							: "Read-only";
+	const statusSub = isPending
+		? "Reading your plan"
+		: isError
+			? "We could not read your plan just now."
+			: status === null
+				? "You do not own a workspace yet."
+				: status === "internal"
+					? "Nothing is billed."
+					: status === "active"
+						? paidUntil
+							? `Active until ${paidUntil}`
+							: `Billed as ${planId}.`
+						: status === "trial"
+							? trialEnds
+								? `Ends ${trialEnds}`
+								: "14-day trial"
+							: "Editing is paused.";
+
 	return (
-		<div className="rounded-md border border-rule bg-paper-2 px-4 py-3">
-			<p className="text-xs text-ink-3">Plan</p>
-			<div className="mt-2 flex items-center justify-between gap-3">
-				{isPending ? (
-					<StatusPill tone="mute">Loading</StatusPill>
-				) : isError ? (
-					<StatusPill tone="warn">Unavailable</StatusPill>
-				) : status === null ? (
-					<StatusPill tone="mute">No workspace</StatusPill>
-				) : status === "internal" ? (
-					<StatusPill tone="ok">Internal</StatusPill>
-				) : status === "active" ? (
-					<StatusPill tone="ok">{tierLabel}</StatusPill>
-				) : status === "trial" ? (
-					<StatusPill tone="info">Free trial</StatusPill>
-				) : (
-					<StatusPill tone="warn">Free</StatusPill>
-				)}
+		<div className="flex flex-col gap-6">
+			<div className="flex flex-wrap items-center justify-between gap-5">
+				<div className="flex items-center gap-3.5">
+					{isPending ? (
+						<StatusPill tone="mute">Loading</StatusPill>
+					) : isError ? (
+						<StatusPill tone="warn">Unavailable</StatusPill>
+					) : status === null ? (
+						<StatusPill tone="mute">No workspace</StatusPill>
+					) : status === "internal" ? (
+						<StatusPill tone="ok">Internal</StatusPill>
+					) : status === "active" ? (
+						<StatusPill tone="ok">{tierLabel}</StatusPill>
+					) : status === "trial" ? (
+						<StatusPill tone="info">Free trial</StatusPill>
+					) : (
+						<StatusPill tone="warn">Free</StatusPill>
+					)}
+					<div className="min-w-0">
+						<p className="text-[15px] font-semibold text-ink">{statusTitle}</p>
+						<p className="mt-0.5 text-xs text-ink-3">{statusSub}</p>
+					</div>
+				</div>
+				{status === "trial" ? (
+					<div className="min-w-[200px] max-w-[320px] flex-1">
+						<div className="mb-2 flex justify-between text-xs text-ink-3">
+							<span>Trial invoices</span>
+							<span className="font-num tabular-nums">
+								{usedInvoices === null
+									? `0 of ${TRIAL_INVOICE_CAP}`
+									: `${usedInvoices} of ${TRIAL_INVOICE_CAP}`}{" "}
+								used
+							</span>
+						</div>
+						<div className="h-1.5 overflow-hidden rounded-full bg-rule">
+							<div
+								className="h-full rounded-full bg-brand"
+								style={{ width: `${usagePercent}%` }}
+							/>
+						</div>
+					</div>
+				) : null}
 			</div>
 
 			{isError ? (
-				<p className="mt-2 text-xs leading-5 text-ink-3">
+				<p className="text-xs leading-5 text-ink-3">
 					We could not read your plan just now.{" "}
 					<button
 						type="button"
@@ -176,11 +245,11 @@ export function PlanPanel() {
 					.
 				</p>
 			) : status === "internal" ? (
-				<p className="mt-2 text-xs leading-5 text-ink-3">
+				<p className="text-[13px] leading-5 text-ink-3">
 					Always-on access for this account. Nothing is billed.
 				</p>
 			) : status === "active" ? (
-				<p className="mt-2 text-xs leading-5 text-ink-3">
+				<p className="text-[13px] leading-5 text-ink-3">
 					{planId === "pro" ? (
 						<>Pro is active{paidUntil ? ` until ${paidUntil}` : ""}.</>
 					) : planId === "starter" ? (
@@ -198,7 +267,7 @@ export function PlanPanel() {
 						: ""}
 				</p>
 			) : status === "expired" ? (
-				<p className="mt-2 text-xs leading-5 text-ink-3">
+				<p className="text-[13px] leading-5 text-ink-3">
 					{readOnlyReason === "invoice_limit"
 						? `You have used all ${TRIAL_INVOICE_CAP} trial invoices, so editing is paused.`
 						: readOnlyReason === "plan_ended"
@@ -208,19 +277,12 @@ export function PlanPanel() {
 					exports, and workspace switching still work. Upgrade to resume.
 				</p>
 			) : status === "trial" ? (
-				<p className="mt-2 text-xs leading-5 text-ink-3">
-					Free trial:{" "}
-					<span className="font-medium text-ink">
-						{trialDaysRemaining === 1
-							? "1 day left"
-							: `${trialDaysRemaining} days left`}
-					</span>
-					{trialEnds ? ` (ends ${trialEnds})` : ""}. Create, preview and issue
-					up to {TRIAL_INVOICE_CAP} invoices, after which the workspace becomes
-					read-only.
+				<p className="text-[13px] leading-5 text-ink-3">
+					Create, preview and issue up to {TRIAL_INVOICE_CAP} invoices during
+					the trial. After that, the workspace becomes read-only.
 				</p>
 			) : (
-				<p className="mt-2 text-xs leading-5 text-ink-3">
+				<p className="text-[13px] leading-5 text-ink-3">
 					{isPending
 						? "Checking your plan status…"
 						: "You do not own a workspace yet. Create one to begin the 14-day trial."}
@@ -228,8 +290,8 @@ export function PlanPanel() {
 			)}
 
 			{showPurchase ? (
-				<div className="mt-3 space-y-3">
-					<div className="grid grid-cols-2 gap-2">
+				<div className="flex flex-col gap-4">
+					<div className="grid gap-3 sm:grid-cols-2">
 						{(["starter", "pro"] as const).map((option) => {
 							const definition = PLAN_CATALOG[option];
 							const active = plan === option;
@@ -240,25 +302,40 @@ export function PlanPanel() {
 									onClick={() => setPlan(option)}
 									aria-pressed={active}
 									disabled={opening}
-									className={`min-w-0 rounded-md border px-3 py-2 text-left transition-colors ${
+									className={`flex min-w-0 items-start gap-3 rounded-md border px-4 py-3.5 text-left transition-colors ${
 										active
-											? "border-ink bg-paper-3"
-											: "border-rule bg-paper hover:border-ink-3"
+											? "border-brand bg-brand-soft"
+											: "border-rule bg-paper hover:border-ink-3/50"
 									}`}
 								>
-									<span className="block text-xs font-medium text-ink">
-										{definition.id === "pro" ? "Pro" : "Starter"}
+									<span
+										aria-hidden="true"
+										className={`mt-0.5 grid size-[18px] flex-none place-items-center rounded-full border-[1.5px] ${
+											active ? "border-brand bg-brand" : "border-ink-3"
+										}`}
+									>
+										{active ? (
+											<span className="size-1.5 rounded-full bg-brand-ink" />
+										) : null}
 									</span>
-									<span className="mt-0.5 block text-[11px] leading-4 text-ink-3">
-										{naira(definition.monthly)}/month
+									<span className="min-w-0">
+										<span className="flex items-baseline gap-2">
+											<span className="text-sm font-semibold text-ink">
+												{definition.id === "pro" ? "Pro" : "Starter"}
+											</span>
+											<span className="font-num text-sm text-ink-2 tabular-nums">
+												{naira(definition.monthly)}
+												<span className="text-ink-3">/month</span>
+											</span>
+										</span>
 									</span>
 								</button>
 							);
 						})}
 					</div>
-					<p className="text-[11px] leading-4 text-ink-3">{PLAN_BLURB[plan]}</p>
+					<p className="text-[13px] text-ink-3">{PLAN_BLURB[plan]}</p>
 
-					<div className="grid grid-cols-2 gap-2">
+					<div className="inline-flex w-fit gap-1 rounded-md border border-rule bg-paper-2 p-1">
 						{(["monthly", "annual"] as const).map((option) => {
 							const active = period === option;
 							return (
@@ -268,44 +345,51 @@ export function PlanPanel() {
 									onClick={() => setPeriod(option)}
 									aria-pressed={active}
 									disabled={opening}
-									className={`min-w-0 rounded-md border px-3 py-2 text-xs font-medium transition-colors ${
+									className={`inline-flex h-9 items-center rounded-[var(--hm-r-btn)] px-4 text-sm font-medium transition-colors ${
 										active
-											? "border-ink bg-paper-3 text-ink"
-											: "border-rule bg-paper text-ink-3 hover:border-ink-3"
+											? "bg-paper text-ink shadow-[0_0_0_1px_var(--hm-rule)]"
+											: "text-ink-2 hover:text-ink"
 									}`}
 								>
-									{option === "monthly"
-										? "Monthly"
-										: `Annual — save ${selected.savingPercent}%`}
+									{option === "monthly" ? (
+										"Monthly"
+									) : (
+										<>
+											Annual
+											<span className="ml-2 text-[11px] font-semibold text-brand-on-soft">
+												Save {selected.savingPercent}%
+											</span>
+										</>
+									)}
 								</button>
 							);
 						})}
 					</div>
 
-					<p className="text-xs leading-5 text-ink-2">
-						<span className="font-medium text-ink">{naira(amount)}</span>{" "}
-						{period === "annual" ? (
-							<>
-								per year ({naira(selected.annualMonthly)}/month equivalent,
-								saving {selected.savingPercent}%).
-							</>
-						) : (
-							"per month, billed monthly."
-						)}
-					</p>
-
-					<Button
-						type="button"
-						onClick={startCheckout}
-						disabled={opening}
-						className="h-9 w-full rounded-md text-xs"
-					>
-						{opening ? "Opening checkout…" : actionLabel}
-						<ArrowRight className="ml-1 h-3.5 w-3.5" aria-hidden="true" />
-					</Button>
-					<p className="text-[11px] leading-4 text-ink-3">
-						One-time payment, no auto-renew. Card or bank transfer.
-					</p>
+					<div className="flex flex-wrap items-end justify-between gap-4 border-t border-rule pt-5">
+						<div className="min-w-0">
+							<p className="text-[15px] font-semibold text-ink">
+								{naira(amount)}{" "}
+								<span className="font-normal text-ink-2">
+									{period === "annual"
+										? `per year (${naira(selected.annualMonthly)}/month equivalent, saving ${selected.savingPercent}%).`
+										: "per month, billed monthly."}
+								</span>
+							</p>
+							<p className="mt-1 text-xs text-ink-3">
+								One-time payment, no auto-renew. Card or bank transfer.
+							</p>
+						</div>
+						<Button
+							type="button"
+							onClick={startCheckout}
+							disabled={opening}
+							className="h-11 rounded-[var(--hm-r-btn)]"
+						>
+							{opening ? "Opening checkout…" : actionLabel}
+							<ArrowRight className="ml-1 h-4 w-4" aria-hidden="true" />
+						</Button>
+					</div>
 				</div>
 			) : null}
 		</div>

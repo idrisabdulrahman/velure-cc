@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { Lock } from "lucide-react";
 import { useState } from "react";
-import { Panel } from "#/components/redesign/panel";
+import { SettingsSection } from "#/components/redesign/settings-section";
 import { StatusPill } from "#/components/redesign/status-pill";
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
@@ -11,7 +12,7 @@ import { hasCapability } from "#/lib/entitlement";
 import { useEntitlement } from "#/lib/use-entitlement";
 
 /**
- * WP-E — the Members panel on Settings › General.
+ * WP-E — the Members section on Settings › General › Plan & team.
  *
  * Lists the workspace's members with role and email and, for an owner whose
  * plan grants `team_roles` (Pro/internal), invites an accountant as a
@@ -44,6 +45,12 @@ const ROLE_LABEL: Record<WorkspaceMemberView["role"], string> = {
 	viewer: "Viewer (read-only)",
 };
 
+const ROLE_TONE: Record<WorkspaceMemberView["role"], "info" | "mute" | "ok"> = {
+	owner: "ok",
+	member: "info",
+	viewer: "mute",
+};
+
 async function loadMembers(): Promise<WorkspaceMemberView[]> {
 	const response = await fetch("/api/workspace/members", {
 		headers: { accept: "application/json" },
@@ -69,6 +76,11 @@ async function inviteMember(email: string): Promise<void> {
 	if (!response.ok || !body?.ok) {
 		throw new Error(body?.error ?? "Could not send the invite.");
 	}
+}
+
+function memberInitial(email: string | null) {
+	const source = (email ?? "").trim();
+	return (source.charAt(0) || "?").toUpperCase();
 }
 
 export function MembersPanel({ canInvite }: { canInvite: boolean }) {
@@ -114,7 +126,7 @@ export function MembersPanel({ canInvite }: { canInvite: boolean }) {
 	const members = membersQuery.data ?? [];
 
 	return (
-		<Panel
+		<SettingsSection
 			title="Members"
 			sub="Who can read this workspace, and the owner who can change it."
 		>
@@ -137,13 +149,19 @@ export function MembersPanel({ canInvite }: { canInvite: boolean }) {
 					</Button>
 				</div>
 			) : (
-				<ul aria-label="Workspace members" className="flex flex-col">
+				<ul aria-label="Workspace members" className="flex flex-col gap-3">
 					{members.map((member) => (
 						<li
 							key={member.userId}
-							className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-rule/60 py-3 last:border-b-0"
+							className="flex min-w-0 items-center gap-3.5"
 						>
-							<div className="min-w-0">
+							<span
+								aria-hidden="true"
+								className="grid size-9 flex-none place-items-center rounded-full border border-brand-line bg-brand-soft text-sm font-semibold text-brand-on-soft"
+							>
+								{memberInitial(member.email)}
+							</span>
+							<div className="min-w-0 flex-1">
 								<p
 									className="truncate text-sm text-ink"
 									title={member.email ?? "Account not linked"}
@@ -156,7 +174,7 @@ export function MembersPanel({ canInvite }: { canInvite: boolean }) {
 										: "Workspace access"}
 								</p>
 							</div>
-							<StatusPill tone={member.role === "viewer" ? "mute" : "info"}>
+							<StatusPill tone={ROLE_TONE[member.role]}>
 								{ROLE_LABEL[member.role]}
 							</StatusPill>
 						</li>
@@ -166,11 +184,11 @@ export function MembersPanel({ canInvite }: { canInvite: boolean }) {
 
 			{canInvite ? (
 				planPending ? (
-					<p className="mt-4 border-t border-rule/60 pt-4 text-xs text-ink-3">
+					<p className="mt-5 border-t border-rule/60 pt-5 text-xs text-ink-3">
 						Checking your plan…
 					</p>
 				) : planError ? (
-					<div className="mt-4 flex flex-col items-start gap-2 border-t border-rule/60 pt-4">
+					<div className="mt-5 flex flex-col items-start gap-2 border-t border-rule/60 pt-5">
 						<p role="alert" className="text-xs text-danger">
 							We could not check your plan just now.
 						</p>
@@ -187,7 +205,7 @@ export function MembersPanel({ canInvite }: { canInvite: boolean }) {
 					</div>
 				) : canUseTeamRoles ? (
 					<form
-						className="mt-4 flex flex-col gap-3 border-t border-rule/60 pt-4 sm:flex-row sm:items-end"
+						className="mt-5 flex flex-col gap-3 border-t border-rule/60 pt-5 sm:flex-row sm:items-end"
 						onSubmit={(event) => {
 							event.preventDefault();
 							const value = email.trim();
@@ -225,24 +243,25 @@ export function MembersPanel({ canInvite }: { canInvite: boolean }) {
 						</Button>
 					</form>
 				) : (
-					<div className="mt-4 border-t border-rule/60 pt-4">
-						<p className="text-xs leading-5 text-ink-3">
+					<div className="mt-5 flex flex-wrap items-center gap-x-2 gap-y-2 border-t border-rule/60 pt-5 text-[13px] text-ink-3">
+						<Lock className="size-4 flex-none text-ink-3" aria-hidden="true" />
+						<p className="min-w-0 flex-1">
 							Inviting members is part of Pro. Your current plan can still list
 							everyone with access.
 						</p>
 						<Link
 							to="/pricing"
-							className="mt-2 inline-block text-xs font-medium text-ink underline underline-offset-2"
+							className="font-semibold text-brand-on-soft underline underline-offset-2"
 						>
 							See plans
 						</Link>
 					</div>
 				)
 			) : (
-				<p className="mt-4 border-t border-rule/60 pt-4 text-xs text-ink-3">
+				<p className="mt-5 border-t border-rule/60 pt-5 text-xs text-ink-3">
 					Only the workspace owner can invite members.
 				</p>
 			)}
-		</Panel>
+		</SettingsSection>
 	);
 }

@@ -12,6 +12,19 @@ export const Route = createFileRoute("/")({
 				content:
 					"Invoices, clients, VAT and WHT fields, reminders, PDFs and exports in one workspace for Nigerian businesses.",
 			},
+			{
+				property: "og:title",
+				content: "Invoicly — Send the bill. Track the trail.",
+			},
+			{
+				property: "og:description",
+				content:
+					"Invoices, clients, VAT and WHT fields, reminders, PDFs and exports in one workspace for Nigerian businesses.",
+			},
+			{ property: "og:type", content: "website" },
+			{ property: "og:url", content: "https://invoicly.cv/" },
+			{ name: "twitter:card", content: "summary" },
 		],
+		links: [{ rel: "canonical", href: "https://invoicly.cv/" }],
 	}),
 });

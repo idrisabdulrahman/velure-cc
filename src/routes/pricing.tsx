@@ -4,8 +4,32 @@ import {
 	SplitSection,
 } from "#/components/marketing/MarketingLayout";
 import { PricingCards } from "#/components/marketing/PricingSection";
+import { buildPricingSchema, PRICING_URL } from "#/lib/pricing-schema";
 
 export const Route = createFileRoute("/pricing")({
+	// Own metadata plus Product/Offer JSON-LD so both crawlers and AI answer
+	// engines can quote the plans and their real naira amounts.
+	head: () => ({
+		meta: [
+			{ title: "Pricing — Invoicly" },
+			{
+				name: "description",
+				content:
+					"Two plans in naira: Starter at ₦6,000/month to send invoices and share public links, Pro at ₦14,000/month to add your accountant and teammates. 14-day trial, no credit card.",
+			},
+			{ property: "og:title", content: "Pricing — Invoicly" },
+			{
+				property: "og:description",
+				content:
+					"Starter to send the invoice, Pro to share the work. Naira pricing, monthly or annual, no auto-renew.",
+			},
+			{ property: "og:type", content: "website" },
+			{ property: "og:url", content: PRICING_URL },
+			{ name: "twitter:card", content: "summary" },
+			{ "script:ld+json": buildPricingSchema() },
+		],
+		links: [{ rel: "canonical", href: PRICING_URL }],
+	}),
 	component: PricingPage,
 });
 
@@ -42,7 +66,7 @@ function PricingPage() {
 					teammates. Plans are one-time naira payments by card or bank transfer:
 					no auto-renew, and we email you before access lapses. Bank transfer
 					collection is in pilot and switches on per workspace as Bachs accounts
-					are verified. QuickBooks and Xero connections are coming later.
+					are verified.
 				</p>
 			</section>
 			<SplitSection

@@ -626,10 +626,6 @@ const ROUTE_CLASSIFICATIONS: Record<string, Classification> = {
 	// the resolved workspace and re-checks the owner|member write role.
 	"pipeline/board.ts": "session",
 	"pipeline/opportunities.ts": "session",
-	"integrations/quickbooks/callback.ts": "session",
-	"integrations/quickbooks/connect.ts": "session",
-	"integrations/xero/callback.ts": "session",
-	"integrations/xero/connect.ts": "session",
 	// identity + active workspace derived from the session; body is untrusted
 	"invoice/audit.ts": "session",
 	// `$id` is the public share token, not a row id

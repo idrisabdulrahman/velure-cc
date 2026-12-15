@@ -1,8 +1,10 @@
+import type { ReactNode } from "react";
 import { cn } from "#/lib/utils.ts";
 
 export interface TabOption {
 	value: string;
-	label: string;
+	/** A string label, or a node (e.g. a label plus a status dot). */
+	label: ReactNode;
 	count?: string | number;
 }
 

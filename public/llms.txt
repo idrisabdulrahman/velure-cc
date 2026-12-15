@@ -1,0 +1,47 @@
+# Invoicly
+
+> Invoicing workspace for Nigerian businesses. Create an invoice, share a public
+> link or send it by email, record payment, and hand an accountant clean records.
+> Built around Nigerian VAT (7.5%) and WHT treatment.
+
+Invoicly is invoicing and accounts-receivable software for Nigerian small and
+mid-sized businesses. It is not an ERP, an accounting general ledger, a bank, or
+a payroll system. It does not present any result as cleared by the NRS or MBS.
+
+## What it does
+
+- Create standard, pro-forma, credit and debit documents with VAT and WHT fields.
+- Share a customer-safe public invoice link, or send a hosted PDF by email.
+- Queue automatic payment reminders before, on, and after the due date.
+- Record payments and track what remains outstanding.
+- Export tax summaries and customer ledgers as CSV for an accountant.
+- Invite an accountant as a read-only viewer, or teammates as members (Pro).
+
+## Pricing (naira, one-time payment, no auto-renew)
+
+- Starter: ₦6,000 per month, or ₦57,600 per year. Adds delivery — invoice email,
+  public link, hosted client PDF.
+- Pro: ₦14,000 per month, or ₦134,400 per year. Adds team roles and optional AI
+  draft line items.
+- Every account starts with a 14-day trial of up to 10 invoices. No credit card.
+- When the trial ends or the invoice limit is reached the workspace becomes
+  read-only; data stays readable and exports keep working.
+
+## Honest limits
+
+- Not NRS-certified. No invoice is submitted to the NRS and none can be cleared
+  through the MBS.
+- E-invoicing is a labelled mock sandbox.
+- Bank-transfer collection is a pilot and switches on per workspace.
+
+## Pages
+
+- [Home](https://invoicly.cv/)
+- [Features](https://invoicly.cv/features)
+- [Pricing](https://invoicly.cv/pricing)
+- [Privacy](https://invoicly.cv/privacy)
+- [Terms](https://invoicly.cv/terms)
+
+## Contact
+
+support@invoicly.cv

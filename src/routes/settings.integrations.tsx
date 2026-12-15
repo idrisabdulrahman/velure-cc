@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { CreditCard, FileSpreadsheet, Lock, ReceiptText } from "lucide-react";
+import { CreditCard, Lock } from "lucide-react";
 import type { ReactNode } from "react";
 
 export const Route = createFileRoute("/settings/integrations")({
@@ -9,18 +9,8 @@ export const Route = createFileRoute("/settings/integrations")({
 const upcomingIntegrations = [
 	{
 		title: "Bachs",
-		body: "Confirm bank transfers automatically on public invoices.",
+		body: "Confirm bank transfers automatically on public invoices. Running in sandbox — not yet live for every workspace.",
 		icon: <CreditCard className="h-5 w-5" />,
-	},
-	{
-		title: "QuickBooks",
-		body: "Send invoice and customer records to your accounting workspace.",
-		icon: <ReceiptText className="h-5 w-5" />,
-	},
-	{
-		title: "Xero",
-		body: "Keep sales records export-ready for accountant review.",
-		icon: <FileSpreadsheet className="h-5 w-5" />,
 	},
 ];
 
@@ -32,8 +22,7 @@ function IntegrationsSettingsPage() {
 					Integrations
 				</h1>
 				<p className="mt-2 max-w-2xl text-sm text-ink-3">
-					Connect Invoicly with payment and accounting tools. This area is not
-					open yet.
+					Connect Invoicly with payment tools. This area is not open yet.
 				</p>
 			</div>
 
@@ -52,7 +41,7 @@ function IntegrationsSettingsPage() {
 					</div>
 				</div>
 
-				<div className="mt-6 grid gap-3 md:grid-cols-3">
+				<div className="mt-6 grid gap-3 md:grid-cols-2">
 					{upcomingIntegrations.map((integration) => (
 						<IntegrationCard key={integration.title} {...integration} />
 					))}

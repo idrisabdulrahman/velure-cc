@@ -86,21 +86,33 @@ test.describe("settings surfaces", () => {
 			timeout: 30_000,
 		});
 
-		// Business profile — the identity fields shown on every invoice.
+		// The redesigned surface is tabbed: Business / Invoicing / Plan & team /
+		// Advanced. Business is the default view.
+		const tabs = page.getByRole("tablist");
+		await expect(tabs).toBeVisible();
+		await expect(page.getByRole("tab", { name: /^Business/ })).toBeVisible();
+		await expect(page.getByRole("tab", { name: /^Invoicing/ })).toBeVisible();
+		await expect(page.getByRole("tab", { name: /^Plan & team/ })).toBeVisible();
+		await expect(page.getByRole("tab", { name: /^Advanced/ })).toBeVisible();
+
+		// ── Business ─────────────────────────────────────────────────────────
+		// Business profile — the identity fields shown on every invoice. The
+		// required ones now carry a trailing "Required" marker, so match on the
+		// leading label text.
 		await expect(
-			page.getByRole("heading", { level: 3, name: "Business profile" }),
+			page.getByRole("heading", { level: 2, name: "Business profile" }),
 		).toBeVisible();
 		for (const label of [
-			"Workspace name *",
-			"Registered business name",
-			"Business email *",
-			"Business phone",
-			"TIN *",
-			"CAC RC number *",
+			/^Workspace name/,
+			/^Registered business name/,
+			/^Business email/,
+			/^Business phone/,
+			/^TIN/,
+			/^CAC RC number/,
 		]) {
 			await expect(
-				page.getByLabel(label, { exact: true }),
-				`field "${label}" should exist`,
+				page.getByLabel(label),
+				`field ${label} should exist`,
 			).toBeVisible();
 		}
 		// Logo upload controls exist (we do not pick a file).
@@ -109,12 +121,34 @@ test.describe("settings surfaces", () => {
 		).toBeVisible();
 		await expect(page.getByLabel("Business logo file")).toBeAttached();
 
-		// Invoicing — currency, terms, numbering mode.
+		// Address — structured fields printed in the invoice header.
 		await expect(
-			page.getByRole("heading", { level: 3, name: "Invoicing" }),
+			page.getByRole("heading", { level: 2, name: "Address" }),
+		).toBeVisible();
+		for (const label of [
+			/^Street address/,
+			/^LGA/,
+			/^State \/ region/,
+			/^Country/,
+		]) {
+			await expect(page.getByLabel(label)).toBeVisible();
+		}
+
+		// The live invoice preview rides alongside the Business form.
+		await expect(
+			page.getByRole("heading", { level: 3, name: "Invoice preview" }),
+		).toBeVisible();
+
+		// ── Invoicing ────────────────────────────────────────────────────────
+		await page.getByRole("tab", { name: /^Invoicing/ }).click();
+		await expect(
+			page.getByRole("heading", { level: 2, name: "Defaults" }),
 		).toBeVisible();
 		await expect(page.getByLabel("Default currency")).toBeVisible();
 		await expect(page.getByLabel("Payment terms")).toBeVisible();
+		await expect(
+			page.getByRole("heading", { level: 2, name: "Invoice numbering" }),
+		).toBeVisible();
 		await expect(
 			page.getByRole("radiogroup", { name: "Invoice naming" }),
 		).toBeVisible();
@@ -126,60 +160,39 @@ test.describe("settings surfaces", () => {
 		).toBeVisible();
 		await expect(page.getByLabel("Invoice prefix")).toBeVisible();
 		await expect(page.getByLabel("Next invoice number")).toBeVisible();
-
-		// Address — structured fields printed in the invoice header.
-		await expect(
-			page.getByRole("heading", { level: 3, name: "Address" }),
-		).toBeVisible();
-		for (const label of [
-			"Street address *",
-			"LGA",
-			"State / region *",
-			"Country *",
-		]) {
-			await expect(page.getByLabel(label, { exact: true })).toBeVisible();
-		}
-
-		// Payment details and the live invoice preview.
-		await expect(
-			page.getByRole("heading", { level: 3, name: "Payment details" }),
-		).toBeVisible();
-		await expect(
-			page.getByRole("heading", { level: 3, name: "Invoice preview" }),
-		).toBeVisible();
 		await expect(page.getByText("Live preview")).toBeVisible();
-
-		// Members panel.
 		await expect(
-			page.getByRole("heading", { level: 3, name: "Members" }),
+			page.getByRole("heading", { level: 2, name: "Payment details" }),
+		).toBeVisible();
+
+		// ── Plan & team ──────────────────────────────────────────────────────
+		await page.getByRole("tab", { name: /^Plan & team/ }).click();
+		await expect(
+			page.getByRole("heading", { level: 2, name: "Plan" }),
+		).toBeVisible();
+		await expect(
+			page.getByRole("heading", { level: 2, name: "Members" }),
 		).toBeVisible();
 		await expect(
 			page.getByText(
-				/Invite an accountant \(read-only viewer\)|Only the workspace owner can invite members/,
+				/Invite an accountant \(read-only viewer\)|Only the workspace owner can invite members|Inviting members is part of Pro/,
 			),
 		).toBeVisible();
 
-		// Account info — plan section.
+		// ── Advanced ─────────────────────────────────────────────────────────
+		await page.getByRole("tab", { name: /^Advanced/ }).click();
 		await expect(
-			page.getByRole("heading", { level: 3, name: "Account info" }),
+			page.getByRole("heading", { level: 2, name: "AI drafting" }),
 		).toBeVisible();
-		await expect(page.getByText("Free Plan")).toBeVisible();
-		// `exact` avoids also matching the "Products" sidebar link (substring).
 		await expect(
-			page.getByRole("link", { name: "PRO", exact: true }),
+			page.getByRole("heading", { level: 2, name: "Backup and tax notes" }),
 		).toBeVisible();
-
-		// Backup / tax notes panel.
-		await expect(
-			page.getByRole("heading", { level: 3, name: "Backup and tax notes" }),
-		).toBeVisible();
-
 		// Danger zone is visible. READ-ONLY: assert the trigger, do NOT click it.
 		await expect(
-			page.getByRole("heading", { level: 3, name: "Danger Zone" }),
+			page.getByRole("heading", { level: 2, name: "Danger zone" }),
 		).toBeVisible();
 		await expect(
-			page.getByRole("button", { name: "Delete Account" }),
+			page.getByRole("button", { name: /delete account/i }),
 		).toBeVisible();
 
 		expect(errors, JSON.stringify(errors)).toEqual([]);
@@ -435,14 +448,12 @@ test.describe("settings surfaces", () => {
 			page.getByRole("heading", { level: 2, name: "Coming soon" }),
 		).toBeVisible();
 
-		// The three planned integrations are listed.
-		for (const name of ["Bachs", "QuickBooks", "Xero"]) {
-			await expect(page.getByText(name, { exact: true })).toBeVisible();
-		}
-
-		// Each card is flagged "Soon" (i.e. not actionable). No connect toggle or
-		// connect/disconnect button exists in the source, so none is asserted.
-		await expect(page.getByText("Soon", { exact: true })).toHaveCount(3);
+		// Only Bachs is planned — the accounting connections were removed
+		// because they are not built and their presence implied otherwise.
+		await expect(page.getByText("Bachs", { exact: true })).toBeVisible();
+		await expect(page.getByText("QuickBooks", { exact: true })).toHaveCount(0);
+		await expect(page.getByText("Xero", { exact: true })).toHaveCount(0);
+		await expect(page.getByText("Soon", { exact: true })).toHaveCount(1);
 		await expect(page.getByRole("switch")).toHaveCount(0);
 
 		expect(errors, JSON.stringify(errors)).toEqual([]);

@@ -86,8 +86,37 @@ const SHELL_TIMEOUT_MS = 60_000;
  */
 const AUTH_BOUNCE_ATTEMPTS = 3;
 
+/**
+ * Suppresses the first-run onboarding surfaces for the life of the page.
+ *
+ * A Playwright context starts with empty localStorage (the saved storage state
+ * carries no `origins`), so `OnboardingTour` sees `hasSeenTour === false` and
+ * auto-starts the guided tour ~700 ms after the shell mounts. Its first step is
+ * a selector-less "Welcome" popover whose full-screen overlay intercepts pointer
+ * events everywhere, so any spec that clicks a control times out under it. The
+ * app reads the "seen"/"dismissed" flags with strict `=== "1"` comparisons, so
+ * an init script (run before the app's own scripts on every navigation) that
+ * answers those reads with "1" keeps the surfaces closed without touching app
+ * code. No `app` spec audits the tour itself.
+ */
+async function suppressOnboarding(page: Page): Promise<void> {
+	await page.addInitScript(() => {
+		const SUPPRESSED_PREFIXES = [
+			"invoicly.onboarding.tour.seen",
+			"invoicly.onboarding.checklist.dismissed",
+		];
+		const getItem = Storage.prototype.getItem;
+		Storage.prototype.getItem = function (key: string) {
+			return SUPPRESSED_PREFIXES.some((prefix) => key.startsWith(prefix))
+				? "1"
+				: getItem.call(this, key);
+		};
+	});
+}
+
 /** Navigates to a dashboard route and waits for the shell. */
 export async function gotoApp(page: Page, path: string): Promise<void> {
+	await suppressOnboarding(page);
 	const shell = page.getByRole("navigation", { name: "Primary" });
 	let outcome: "shell" | "auth" | "other" = "other";
 
