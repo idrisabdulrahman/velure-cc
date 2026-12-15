@@ -45,6 +45,11 @@ function FeaturesPage() {
 							"Model VAT, WHT deductions, TIN checks, CAC RC fields, and foreign-currency notices before invoices leave your team.",
 					},
 					{
+						title: "Draft line items with AI.",
+						description:
+							"Describe the work and a Pro workspace can propose line items for you. Every suggestion is labelled, removable, and draft-only — the tax engine still computes every amount on save.",
+					},
+					{
 						title:
 							"Keep clients, payment terms, and invoice history in one place.",
 						description:

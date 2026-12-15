@@ -42,8 +42,12 @@ describe("pricing cards", () => {
 
 	it("advertises no unbuilt capability", () => {
 		const lower = html.toLowerCase();
-		for (const unbuilt of ["multi-currency", "ai drafting", "crm", "growth"]) {
+		for (const unbuilt of ["multi-currency", "crm", "growth"]) {
 			expect(lower).not.toContain(unbuilt);
 		}
+	});
+
+	it("advertises AI drafting, which is now built", () => {
+		expect(html.toLowerCase()).toContain("ai");
 	});
 });

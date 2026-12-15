@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Icons } from "#/components/ui/icons";
 import { Textarea } from "#/components/ui/textarea";
@@ -24,6 +24,8 @@ export type AiDraftPanelProps = {
 	ensureDraftSaved: () => Promise<string | null>;
 	onApply: (suggestion: AiDraftSuggestion) => void;
 	onUndo: (suggestionId: string) => void;
+	/** Whether the workspace has already opted in (mirrors workspace settings). */
+	initialOptIn?: boolean;
 };
 
 type DraftResponse =
@@ -52,6 +54,7 @@ export function AiDraftPanel({
 	ensureDraftSaved,
 	onApply,
 	onUndo,
+	initialOptIn = true,
 }: AiDraftPanelProps) {
 	const [open, setOpen] = useState(false);
 	const [prompt, setPrompt] = useState("");
@@ -60,6 +63,68 @@ export function AiDraftPanel({
 	const [notice, setNotice] = useState<string>();
 	const [suggestions, setSuggestions] = useState<AiDraftSuggestion[]>([]);
 	const [applied, setApplied] = useState<Set<string>>(new Set());
+	// Opt-in state is resolved lazily: an opted-out Pro owner sees a one-click
+	// "Turn on" row here instead of having to find Settings, and a workspace
+	// whose plan does not include AI drafting sees nothing.
+	const [gate, setGate] = useState<
+		"loading" | "enabled" | "disabled" | "unavailable"
+	>(initialOptIn ? "enabled" : "loading");
+	const [owner, setOwner] = useState(false);
+	const [enabling, setEnabling] = useState(false);
+
+	useEffect(() => {
+		if (initialOptIn) return;
+		let active = true;
+		fetch("/api/ai/opt-in", { credentials: "include" })
+			.then(async (response) =>
+				response.ok
+					? ((await response.json()) as {
+							ok?: boolean;
+							enabled?: boolean;
+							owner?: boolean;
+							planAllowed?: boolean;
+						})
+					: null,
+			)
+			.then((data) => {
+				if (!active) return;
+				if (!data?.ok || data.planAllowed !== true) {
+					setGate("unavailable");
+					return;
+				}
+				setOwner(data.owner === true);
+				setGate(data.enabled === true ? "enabled" : "disabled");
+			})
+			.catch(() => {
+				if (active) setGate("unavailable");
+			});
+		return () => {
+			active = false;
+		};
+	}, [initialOptIn]);
+
+	const enable = async () => {
+		setEnabling(true);
+		setError(undefined);
+		try {
+			const response = await fetch("/api/ai/opt-in", {
+				method: "POST",
+				credentials: "include",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ enabled: true }),
+			});
+			const data = (await response.json()) as { ok?: boolean; error?: string };
+			if (response.ok && data.ok) {
+				setGate("enabled");
+			} else {
+				setError(data.error ?? "Could not turn on AI drafting.");
+			}
+		} catch {
+			setError("Could not turn on AI drafting.");
+		} finally {
+			setEnabling(false);
+		}
+	};
 
 	const submit = async () => {
 		const instruction = prompt.trim();
@@ -119,6 +184,41 @@ export function AiDraftPanel({
 			return next;
 		});
 	};
+
+	if (gate === "loading" || gate === "unavailable") return null;
+
+	if (gate === "disabled") {
+		return (
+			<div className="mb-3 rounded-md border border-rule bg-paper-2 px-3 py-2.5">
+				<div className="flex flex-wrap items-center justify-between gap-3">
+					<div className="flex items-center gap-2 text-[13px] text-ink-2">
+						<Icons.AI className="h-4 w-4 text-info" aria-hidden />
+						Draft with AI
+						<span className="text-[11px] text-ink-3">Pro · optional</span>
+					</div>
+					{owner ? (
+						<Button
+							type="button"
+							onClick={() => void enable()}
+							disabled={enabling}
+							className="h-8 rounded-md bg-brand-hi px-3 text-[13px] font-medium text-brand-ink hover:brightness-90 disabled:opacity-50"
+						>
+							{enabling ? "Turning on..." : "Turn on"}
+						</Button>
+					) : (
+						<span className="text-[11px] text-ink-3">
+							Only the workspace owner can enable AI drafting.
+						</span>
+					)}
+				</div>
+				{error ? (
+					<p role="alert" className="mt-2 text-[12px] text-danger">
+						{error}
+					</p>
+				) : null}
+			</div>
+		);
+	}
 
 	return (
 		<div className="mb-3 rounded-md border border-rule bg-paper-2 px-3 py-2.5">

@@ -3952,8 +3952,9 @@ export function CreateInvoicePanel({
 									</div>
 								</div>
 
-								{workspace?.aiDraftingOptIn ? (
+								{workspace ? (
 									<AiDraftPanel
+										initialOptIn={workspace.aiDraftingOptIn}
 										currency={currency}
 										customerName={customerName}
 										getInvoiceId={() => autosaveDraftIdRef.current}

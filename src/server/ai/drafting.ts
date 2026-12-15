@@ -40,6 +40,14 @@ export const AI_DRAFT_PROVIDER = "workers-ai";
  */
 export const AI_DRAFT_MODEL = "@cf/meta/llama-4-scout-17b-16e-instruct";
 
+/**
+ * Tried if the primary model is retired or errors. Model ids get deprecated on
+ * a schedule (llama-3.2-1b died on 2026-11-20 and took drafting down with it),
+ * so a second current model keeps the feature alive across a deprecation.
+ */
+export const AI_DRAFT_FALLBACK_MODEL =
+	"@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+
 /** Hard cap on suggestions returned in one response. */
 export const AI_DRAFT_MAX_SUGGESTIONS = 25;
 
@@ -361,17 +369,30 @@ export function resolveAiDraftProvider(
 ): AiDraftProvider | null {
 	const binding = resolveWorkersAiBinding(env);
 	if (!binding) return null;
+	const input = ({ system, user }: { system: string; user: string }) => ({
+		messages: [
+			{ role: "system", content: system },
+			{ role: "user", content: user },
+		],
+		max_tokens: 700,
+		temperature: 0.2,
+	});
 	return {
 		provider: AI_DRAFT_PROVIDER,
 		model: AI_DRAFT_MODEL,
-		generate: ({ system, user }) =>
-			binding.run(AI_DRAFT_MODEL, {
-				messages: [
-					{ role: "system", content: system },
-					{ role: "user", content: user },
-				],
-				max_tokens: 700,
-				temperature: 0.2,
-			}),
+		generate: async (args) => {
+			try {
+				return await binding.run(AI_DRAFT_MODEL, input(args));
+			} catch (error) {
+				// A retired primary model must not take drafting down: try the
+				// fallback once, logging that the switch happened.
+				logServerEvent("warn", "ai.draft_model_fallback", {
+					primary: AI_DRAFT_MODEL,
+					fallback: AI_DRAFT_FALLBACK_MODEL,
+					reason: error instanceof Error ? error.name : "unknown",
+				});
+				return binding.run(AI_DRAFT_FALLBACK_MODEL, input(args));
+			}
+		},
 	};
 }

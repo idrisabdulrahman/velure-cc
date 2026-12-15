@@ -53,6 +53,7 @@ export const plans: MarketingPlan[] = [
 		features: [
 			"Everything in Starter",
 			"Invite your accountant and teammates as owners, members or viewers",
+			"Draft line items with AI — optional, drafts only, always reversible",
 		],
 	},
 ];
