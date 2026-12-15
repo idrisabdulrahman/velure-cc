@@ -58,6 +58,10 @@ type Classification =
 const CLASSIFICATIONS: Record<string, Classification> = {
 	// audit-client.ts
 	recordInvoiceAudit: "server-admin",
+	// onboarding.ts — server-owned per-user onboarding state. Callers pass a
+	// service-role client and a session-derived user id (never the body).
+	readUserOnboarding: "server-admin",
+	markUserOnboarding: "server-admin",
 	// audit.ts
 	INVOICE_AUDIT_ACTIONS: "pure",
 	// M6a pipeline actions reuse the ONE audit service; pure constant lists.
@@ -597,6 +601,9 @@ const ROUTE_CLASSIFICATIONS: Record<string, Classification> = {
 	// M5: per-workspace AI drafting opt-in. Identity from the verified session;
 	// the write is owner-only (resolved server-side).
 	"ai/opt-in.ts": "session",
+	// Onboarding state: identity from the verified session; read/write run
+	// through the service-role client against the server-owned table.
+	"onboarding.ts": "session",
 	"auth/$.ts": "session",
 	"auth/$first/$second.ts": "session",
 	"auth/supabase-session.ts": "session",

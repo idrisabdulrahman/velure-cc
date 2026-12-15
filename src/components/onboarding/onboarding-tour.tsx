@@ -7,6 +7,11 @@ import type { Driver } from "driver.js";
 import type { Checklist } from "driver.js/checklist";
 import { firstVisible } from "#/lib/onboarding/dom";
 import {
+	fetchOnboardingState,
+	pushChecklistDismissed,
+	pushTourSeen,
+} from "#/lib/onboarding/server-state";
+import {
 	hasSeenTour,
 	isChecklistDismissed,
 	markChecklistDismissed,
@@ -57,11 +62,19 @@ export function OnboardingTour({
 		let teardown: (() => void) | undefined;
 
 		void (async () => {
-			const [{ driver }, { checklist }] = await Promise.all([
+			const [server, { driver }, { checklist }] = await Promise.all([
+				fetchOnboardingState(),
 				import("driver.js"),
 				import("driver.js/checklist"),
 			]);
 			if (disposed) return;
+
+			// Server truth wins across devices: an account that has already seen
+			// the tour or dismissed the checklist is not prompted again, even on a
+			// browser whose localStorage is empty (the reported "logged into an
+			// old account and it still asks" case).
+			if (server?.tourSeen) markTourSeen(userId);
+			if (server?.checklistDismissed) markChecklistDismissed(userId);
 
 			const reduceMotion = window.matchMedia(
 				"(prefers-reduced-motion: reduce)",
@@ -95,6 +108,7 @@ export function OnboardingTour({
 				// checklist tour item follows the same flag, so a tour the user has
 				// already been shown never nags them to take it again.
 				markTourSeen(userId);
+				pushTourSeen();
 				checklistUi?.complete(CHECKLIST_ITEM_IDS.tour);
 				tour.drive();
 			};
@@ -135,11 +149,44 @@ export function OnboardingTour({
 					autoHideTimer = window.setTimeout(() => {
 						checklistUi?.hide();
 						markChecklistDismissed(userId);
+						pushChecklistDismissed();
 					}, 4000);
 				},
 			});
 
-			if (!isChecklistDismissed(userId)) checklistUi.show();
+			// Lets the user cancel the launcher: driver.js gives the checklist no
+			// per-launcher dismiss, so a small × is appended to the launcher and
+			// records the dismissal locally and on the server.
+			const attachChecklistDismiss = (instance: Checklist) => {
+				const launcher = document.querySelector<HTMLElement>(
+					".driver-checklist.invoicly-checklist .driver-checklist-launcher",
+				);
+				if (!launcher || launcher.querySelector(".invoicly-checklist-dismiss"))
+					return;
+				const close = document.createElement("span");
+				close.className = "invoicly-checklist-dismiss";
+				close.setAttribute("role", "button");
+				close.setAttribute("tabindex", "0");
+				close.setAttribute("aria-label", "Hide the Get started checklist");
+				close.textContent = "\u00d7";
+				const dismiss = (event: Event) => {
+					event.preventDefault();
+					event.stopPropagation();
+					instance.hide();
+					markChecklistDismissed(userId);
+					pushChecklistDismissed();
+				};
+				close.addEventListener("click", dismiss);
+				close.addEventListener("keydown", (event) => {
+					if (event.key === "Enter" || event.key === " ") dismiss(event);
+				});
+				launcher.appendChild(close);
+			};
+
+			if (!isChecklistDismissed(userId)) {
+				checklistUi.show();
+				attachChecklistDismiss(checklistUi);
+			}
 
 			const onStartEvent = () => beginTour();
 			window.addEventListener(START_TOUR_EVENT, onStartEvent);

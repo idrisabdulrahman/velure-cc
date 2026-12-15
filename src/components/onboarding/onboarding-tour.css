@@ -125,6 +125,31 @@
 	font-size: 12px;
 	font-weight: 500;
 	padding: 8px 14px;
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+}
+
+/* The dismiss "×" appended to the launcher so the user can cancel it. */
+.driver-checklist.invoicly-checklist .invoicly-checklist-dismiss {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	margin-left: 2px;
+	border-radius: 9999px;
+	font-size: 13px;
+	line-height: 1;
+	color: var(--hm-ink-3);
+	cursor: pointer;
+}
+
+.driver-checklist.invoicly-checklist .invoicly-checklist-dismiss:hover,
+.driver-checklist.invoicly-checklist .invoicly-checklist-dismiss:focus-visible {
+	color: var(--hm-ink);
+	background: var(--hm-rule);
+	outline: none;
 }
 
 .driver-checklist.invoicly-checklist .driver-checklist-launcher:hover,

@@ -31,14 +31,14 @@ import { logServerEvent } from "#/server/observability";
 export const AI_DRAFT_PROVIDER = "workers-ai";
 
 /**
- * The smallest text-generation model on Workers AI. Chosen for the free plan:
- * Workers AI's daily free allowance is measured in Neurons and the 1B Llama
- * model is the cheapest text model, so the smallest model is the most drafts
- * per free Neuron. Output is parsed strictly, so a weaker model that drifts
- * produces *no* applied suggestion rather than a wrong one. Change this one
- * constant to move to a larger model if drafting quality is not acceptable.
+ * The smallest current text-generation model on Workers AI.
+ *
+ * `@cf/meta/llama-3.2-1b-instruct` was deprecated on 2026-11-20, which made
+ * every draft fail with `AiError 5028`. The 8B FP8 model is the closest
+ * still-supported small model (cheap per Neuron on the free plan). Change this
+ * one constant to move to a larger model if drafting quality is not acceptable.
  */
-export const AI_DRAFT_MODEL = "@cf/meta/llama-3.2-1b-instruct";
+export const AI_DRAFT_MODEL = "@cf/meta/llama-4-scout-17b-16e-instruct";
 
 /** Hard cap on suggestions returned in one response. */
 export const AI_DRAFT_MAX_SUGGESTIONS = 25;
@@ -156,21 +156,35 @@ const OUTPUT_SCHEMA = z.object({
  * double or a future provider may hand back a string or the object directly.
  * Anything else returns `null`, which fails the parse and yields no suggestion.
  */
+function parseJsonText(text: string): unknown {
+	const trimmed = text.trim();
+	// Models often wrap JSON in a ```json … ``` fence; unwrap before parsing.
+	const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+	const body = fenced ? fenced[1].trim() : trimmed;
+	try {
+		return JSON.parse(body);
+	} catch {
+		return null;
+	}
+}
+
 function extractOutput(raw: unknown): unknown {
 	if (typeof raw === "string") {
-		try {
-			return JSON.parse(raw);
-		} catch {
-			return null;
-		}
+		return parseJsonText(raw);
 	}
 	if (raw && typeof raw === "object") {
 		const record = raw as Record<string, unknown>;
 		if (typeof record.response === "string") {
-			try {
-				return JSON.parse(record.response);
-			} catch {
-				return null;
+			return parseJsonText(record.response);
+		}
+		// OpenAI-compatible chat shape (newer Workers AI models return
+		// `{ choices: [{ message: { content } }] }` instead of `{ response }`).
+		const choices = record.choices;
+		if (Array.isArray(choices) && choices.length > 0) {
+			const content = (choices[0] as { message?: { content?: unknown } })
+				?.message?.content;
+			if (typeof content === "string" && content.trim()) {
+				return parseJsonText(content);
 			}
 		}
 		return raw;
@@ -241,6 +255,8 @@ export function buildAiDraftPrompt(context: AiDraftContext): {
 		"`price` is the unit price in major units of the invoice currency.",
 		"Never include totals, subtotals, tax amounts, discount amounts, invoice numbers, dates or any compliance field.",
 		"Do not add keys other than the ones listed. Return no prose.",
+		"If a unit price is not stated, propose a plausible one in the invoice currency.",
+		"Always return at least one item when the instruction describes something billable.",
 	].join(" ");
 	const existing = (context.existingLineItems ?? [])
 		.map((item) => item.name.trim())
@@ -283,6 +299,7 @@ export async function generateDraftSuggestions(input: {
 			provider: input.provider.provider,
 			model: input.provider.model,
 			reason: error instanceof Error ? error.name : "unknown",
+			message: error instanceof Error ? error.message : String(error),
 		});
 		throw new AiDraftUnavailableError();
 	}

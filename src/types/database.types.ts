@@ -2154,6 +2154,30 @@ export type Database = {
           },
         ]
       }
+      user_onboarding: {
+        Row: {
+          checklist_dismissed_at: string | null
+          created_at: string
+          tour_seen_at: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          checklist_dismissed_at?: string | null
+          created_at?: string
+          tour_seen_at?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          checklist_dismissed_at?: string | null
+          created_at?: string
+          tour_seen_at?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       workspace_members: {
         Row: {
           created_at: string
